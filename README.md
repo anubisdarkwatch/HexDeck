@@ -2,6 +2,8 @@
 
 **COMMAND THE SPECTRUM.** · Anubis Darkwatch
 
+HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED and M5Stack Tab5. Survey channels, inspect BLE advertisements, monitor devices, and log results to microSD. Install over USB from your browser.
+
 [Open the USB firmware installer](https://anubisdarkwatch.github.io/HexDeck/) · [LILYGO guide](boards/lilygo-p4/) · [Tab5 guide](boards/tab5/)
 
 ![HEXDECK on the LILYGO T-Display-P4 AMOLED, rendered from the firmware](docs/assets/lily-menu.png)
