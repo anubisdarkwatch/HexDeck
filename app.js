@@ -1,0 +1,124 @@
+import {images} from './images.js';
+import {program,selectImage} from './installer.js';
+const $=s=>document.querySelector(s);
+const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5'};
+const modal=$('#modal'),button=$('#connect'),status=$('#status'),progress=$('#progress');
+let board='lily',scene='menu',busy=false;
+function update(){
+  $('#device').classList.toggle('tab',board==='tab');
+  $('#preview').src='assets/'+board+'-'+scene+'.png';
+  $('#preview').alt=boards[board]+' '+scene+' preview';
+  document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===scene));
+}
+function tell(msg,kind=''){status.textContent=msg;status.dataset.kind=kind}
+function ready(){
+  progress.hidden=true;
+  if(!navigator.serial)tell('USB flashing needs desktop Chrome or Edge. You can still download the BIN.','error');
+  else tell('Ready to connect');
+}
+ready();
+$('#boards').onchange=e=>{board=e.target.value;update();ready()};
+document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{scene=b.dataset.scene;update()});
+function show(name,title){
+  for(const id of ['guideBody','downloads','confirmBody'])$('#'+id).hidden=id!==name;
+  $('#title').textContent=title;
+  modal.returnValue='';
+  modal.showModal();
+}
+$('#guide').onclick=()=>show('guideBody','Flash guide');
+$('#close').onclick=()=>modal.close('cancel');
+$('#download').onclick=()=>{
+  const d=$('#downloads');
+  d.replaceChildren();
+  const title=document.createElement('p');title.textContent=boards[board];d.append(title);
+  for(const item of images.filter(i=>i.board===board)){
+    const a=document.createElement('a');
+    a.textContent=(item.min===1?'P4 rev 0.01–1.99':'P4 rev 3.01–3.99')+' · v'+item.version+' BIN';
+    a.href='firmware/'+item.file;a.download=item.file;d.append(a);
+  }
+  const hint=document.createElement('p');hint.textContent='Choose the silicon revision reported by esptool. Flash one merged BIN at 0x0. This resets internal settings.';d.append(hint);
+  show('downloads','Manual download');
+};
+function confirmBoard(item,rev){
+  $('#target').textContent=boards[board]+' · HEXDECK v'+item.version+' · ESP32-P4 rev '+Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
+  $('#install').onclick=()=>modal.close('install');
+  show('confirmBody','Confirm installation');
+  return new Promise(resolve=>modal.addEventListener('close',()=>resolve(modal.returnValue==='install'),{once:true}));
+}
+function lock(on){
+  busy=on;
+  for(const el of [button,$('#boards'),$('#guide'),$('#download')])el.disabled=on;
+  $('#connect span').textContent=on?'Working…':'Connect device';
+}
+window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
+button.onclick=async()=>{
+  if(busy)return;
+  if(!navigator.serial){show('guideBody','USB browser support');return}
+  let transport,loader,connected=false,port;
+  lock(true);progress.hidden=true;
+  try{
+    tell('Choose the P4 USB port…','busy');
+    port=await navigator.serial.requestPort();
+    const {ESPLoader,Transport,md5}=await import('./serial.js');
+    transport=new Transport(port,false);
+    const terminal={clean(){},write(){},writeLine(){}};
+    loader=new ESPLoader({transport,baudrate:460800,terminal});
+    tell('Reading chip revision…','busy');
+    await loader.main();
+    connected=true;
+    if(loader.secureDownloadMode || loader.chip.CHIP_NAME!=='ESP32-P4') throw Error('An unlocked ESP32-P4 is required. Nothing written.');
+    const security=await loader.getSecurityInfo();
+    if(security.parsedFlags.SECURE_BOOT_EN || security.flashCryptCnt!==0)throw Error("Protected flash is unsupported. Nothing written.");
+    const rev=await loader.chip.getChipRevision(loader);
+    const item=selectImage(board,loader.chip.CHIP_NAME,rev);
+    const capacity=await loader.detectFlashSize();
+    if(!capacity || loader.flashSizeBytes(capacity)<16*1024*1024)throw Error('Could not confirm 16 MB of flash. Nothing written.');
+    tell('Check the selected device','busy');
+    if(!await confirmBoard(item,rev)){tell('Cancelled. No firmware written.');return}
+    tell('Checking the firmware checksum…','busy');
+    const r=await fetch('firmware/'+item.file,{cache:'no-store'});
+    if(!r.ok)throw Error('Firmware unavailable. Reload and try again.');
+    const data=new Uint8Array(await r.arrayBuffer());
+    progress.value=0;progress.hidden=false;
+    await program(loader,item,data,md5,percent=>{
+      progress.value=percent;
+      tell(percent>=99?'Verifying flash…':'Writing firmware · '+percent+'%','busy');
+    });
+    tell('Verified. Press RESET if the board stays in boot mode.','done');
+  }catch(e){
+    progress.hidden=true;
+    if(e.name==='NotFoundError')tell('Port selection cancelled.');
+    else tell((e.message||'Connection failed.')+' See Flash guide.','error');
+  }finally{
+    if(connected)try{await loader.after('hard_reset')}catch{}
+    if(transport)try{await transport.disconnect()}catch{}
+    if(port?.readable)try{await port.close()}catch{}
+    lock(false);
+  }
+};
+const canvas=$('#rain'),ctx=canvas.getContext('2d'),atlas=new Image();
+const motion=$('#motion');
+let enabled=!matchMedia('(prefers-reduced-motion: reduce)').matches,timer;
+function draw(){
+  const w=canvas.width,h=canvas.height;
+  ctx.clearRect(0,0,w,h);
+  const tick=performance.now()/1000;
+  for(let x=8,i=0;x<w;x+=38,i++){
+    const head=Math.floor((tick*(1.4+(i%5)*.3)+i*13.9)%(h/32+15));
+    for(let j=0;j<14;j++){
+      const row=head-j;
+      if(row<0)break;
+      ctx.globalAlpha=(1-j/14)*.52;
+      ctx.drawImage(atlas,((i*41+row*13)%48)*24,0,24,24,x,row*32,22,22);
+    }
+  }
+}
+function animate(){
+  clearInterval(timer);
+  canvas.width=innerWidth;canvas.height=innerHeight;
+  motion.setAttribute('aria-pressed',String(enabled));
+  if(enabled && atlas.naturalWidth){draw();timer=setInterval(draw,160)}
+}
+atlas.onload=animate;atlas.src='assets/glyphs.png';
+motion.onclick=()=>{enabled=!enabled;animate()};
+window.addEventListener('resize',animate);
