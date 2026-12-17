@@ -1,0 +1,740 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <WiFi.h>
+#include <Preferences.h>
+#include <ESPmDNS.h>
+#include <ping/ping_sock.h>
+#include "Monitor.h"
+#include "ColorBoard.h"
+#include "Radio.h"
+#include <esp_random.h>
+#include "FieldCard.h"
+#include <algorithm>
+
+
+namespace {
+ColorDisplay display;
+constexpr int Rows = 5, Capacity = 128;
+enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings };
+Page page = Page::Home;
+bool bluetooth = false;
+int fieldPage = 0, fieldPages = 1;
+uint32_t scanStart = 0;
+struct AccessPoint {
+    char name[33], address[18];
+    int rssi, channel;
+    wifi_auth_mode_t security;
+};
+AccessPoint aps[Capacity];
+int total = 0, count = 0, focus = 0, first = 0;
+bool ready = false, touchReady = false, failed = false;
+const char *security(wifi_auth_mode_t s) {
+    switch (s) {
+    case WIFI_AUTH_OPEN: return "Open";
+    case WIFI_AUTH_WEP: return "WEP";
+    case WIFI_AUTH_WPA_PSK: return "WPA";
+    case WIFI_AUTH_WPA2_PSK: return "WPA2";
+    case WIFI_AUTH_WPA_WPA2_PSK: return "WPA/WPA2";
+    case WIFI_AUTH_WPA3_PSK: case WIFI_AUTH_WPA3_EXT_PSK: return "WPA3";
+    case WIFI_AUTH_WPA3_EXT_PSK_MIXED_MODE: return "WPA3 mixed";
+    case WIFI_AUTH_WPA2_WPA3_PSK: return "WPA2/WPA3";
+    case WIFI_AUTH_ENTERPRISE: return "WPA2 Enterprise";
+    case WIFI_AUTH_WPA_ENTERPRISE: return "WPA Enterprise";
+    case WIFI_AUTH_WPA3_ENTERPRISE: return "WPA3 Enterprise";
+    case WIFI_AUTH_WPA2_WPA3_ENTERPRISE: return "WPA2/3 Enterprise";
+    case WIFI_AUTH_WPA3_ENT_192: return "WPA3 Ent. 192";
+    case WIFI_AUTH_OWE: return "Enhanced Open";
+    case WIFI_AUTH_DPP: return "DPP";
+    case WIFI_AUTH_WAPI_PSK: return "WAPI";
+    default: return "Unknown";
+    }
+}
+void label(int x,int y,const char *value,int size=2) {
+    int left=ColorDisplay::px(x),top=ColorDisplay::py(y);
+    auto &face=(size==1 || strlen(value)*18+left>W-4)?assets::small:assets::data;
+    uint16_t color=size==3?gold:light;
+    if (!strncmp(value,"ALERT:",6)) color=red;
+    if (size==3 && darkwatch::measure(assets::bold,value)+left<W-4) {
+        darkwatch::text(left,top-4,value,assets::bold,color);
+        return;
+    }
+    int width=(W-left-2)/face.width;
+    if (width<=0) return;
+    for (int i=0;value[i];) {
+        std::string line(value+i,std::min<size_t>(width,strlen(value+i)));
+        darkwatch::text(left,top-4,line.c_str(),face,color);
+        top+=face.height;
+        i+=line.size();
+    }
+}
+Preferences prefs;
+bool prefsReady=false;
+uint8_t logIndex=1,watchIndex=1;
+const int logTimes[]={30,60,120,300},watchTimes[]={10,30,60,120};
+int watchSeconds(){return watchTimes[watchIndex];}
+void header(const char *title) {
+    darkwatch::heading(title,page==Page::Detail);
+}
+void button(int x,int width,const char *name,bool selected=false) {
+    int left=ColorDisplay::px(x);
+    darkwatch::control(left,ColorDisplay::px(x+width)-left,name,selected);
+}
+#include "Results.h"
+void home() {
+    page=Page::Home;
+    darkwatch::menu(touchReady);
+}
+void showList() {
+    page = Page::List;
+    header(bluetooth ? "BLE EXPLORER" : "WI-FI SURVEY");
+    char info[96];
+    if (failed) snprintf(info,sizeof(info),"C6 radio error. Retry or check ESP-Hosted firmware.");
+    else if (!count) snprintf(info,sizeof(info),"No %s heard. Tap Rescan.",bluetooth?"advertisers":"access points");
+    else if (bluetooth) snprintf(info,sizeof(info),"%d advertisers%s  |  %d-%d  |  strongest first",count,count==ble::Limit?" (limit)":"",first+1,std::min(first+Rows,count));
+    else snprintf(info,sizeof(info),"%d APs heard  |  %d-%d of %d  |  strongest first",
+                  total, first+1, std::min(first+Rows,count), count);
+    label(15,72,info);
+    surveyRows();
+    button(0,160,"Home");
+    button(160,240,"Rescan");
+    button(400,200,"Prev page");
+    button(600,200,"Next page");
+
+}
+void details() {
+    page = Page::Detail;
+    if (bluetooth) {
+        const auto &d=ble::devices[focus];
+        auto fields=adv::decode(d.payload,d.length);
+        fields.lines.push_back(d.length ? "Raw  "+adv::hex(d.payload,d.length) : "No advertising payload");
+        constexpr int perPage=5;
+        fieldPages=(fields.lines.size()+perPage-1)/perPage;
+        header("BLE ADVERTISEMENT");
+        label(16,75,d.name,3);
+        char line[100];
+        snprintf(line,sizeof(line),"%s  |  %s address  |  %d dBm",d.address,d.randomAddress?"Random":"Public",d.rssi);
+        label(16,126,line);
+        snprintf(line,sizeof(line),"%s  |  %u bytes  |  Fields %d/%d",d.connectable?"Connectable":"Non-connectable",d.length,fieldPage+1,fieldPages);
+        label(16,165,line);
+        for (size_t i=fieldPage*perPage;i<fields.lines.size() && i<size_t((fieldPage+1)*perPage);++i) {
+            const auto &text=fields.lines[i];
+            label(16,214+39*(i%perPage),text.c_str(),text.size()>63?1:2);
+        }
+        button(0,200,"Results"); button(200,200,"Prev fields");
+        button(400,200,"Next fields"); button(600,200,"Home");
+        return;
+    }
+    auto &ap = aps[focus];
+    header("ACCESS POINT");
+    darkwatch::toolMark(0);
+    label(18,95,ap.name,3);
+    char line[80];
+    snprintf(line,sizeof(line),"BSSID     %s",ap.address); label(18,174,line);
+    snprintf(line,sizeof(line),"Channel   %d   /   %s GHz",ap.channel,ap.channel>14?"5":"2.4"); label(18,228,line);
+    snprintf(line,sizeof(line),"Signal    %d dBm",ap.rssi); label(18,282,line);
+    snprintf(line,sizeof(line),"Security  %s",security(ap.security)); label(18,336,line);
+    button(0,400,"Back to results");
+    button(400,400,"Home");
+
+}
+void scan();
+namespace logger {
+bool active=false, automatic=false;
+uint32_t nextRound=0, sessionStart=0, elapsed=0;
+unsigned saved=0, wifiCount=0;
+int lastWifi=0,lastBle=0,added=0,missing=0;
+char folder[32]{},stamp[24]{},message[90]{};
+std::vector<field::Key> previous;
+void screen() {
+    page=Page::Logger;
+    header("FIELD LOGGER");
+    darkwatch::toolMark(4);
+    label(18,82,message[0]?message:"Save Wi-Fi and BLE observations together.");
+    char line[96];
+    if (saved) {
+        snprintf(line,sizeof(line),"%s/R%06u.CSV",folder,saved); label(18,142,line);
+        snprintf(line,sizeof(line),"Last saved: %d Wi-Fi APs   %d BLE advertisers",lastWifi,lastBle);
+        label(18,198,line);
+        if (saved==1) label(18,252,"Baseline saved. Scan again to compare.");
+        else {
+            snprintf(line,sizeof(line),"%d new   |   %d not seen this round",added,missing);
+            label(18,252,line);
+        }
+    } else {
+        label(18,152,"Insert a FAT32 microSD card.");
+        label(18,211,"First round sets the comparison baseline.");
+    }
+    snprintf(line,sizeof(line),"Auto interval: %d s after save   |   %s",logTimes[logIndex],automatic?"Running":"Manual"); label(18,340,line);
+    button(0,300,"Scan + save"); button(300,280,automatic?"Auto: on":"Auto: off",automatic);
+    button(580,220,"Home");
+}
+void open() {
+    saved=0; previous.clear(); folder[0]=message[0]=0;
+    active=automatic=false; sessionStart=millis(); screen();
+}
+void error(const char *s) {
+    active=automatic=false; snprintf(message,sizeof(message),"%s",s); screen();
+}
+bool prepareFolder() {
+    field::Card card;
+    if (!card.mount()) return false;
+    if (*folder) return SD.exists(folder);
+    if (!SD.exists("/HEXDECK") && !SD.mkdir("/HEXDECK")) return false;
+    char candidate[32];
+    for (int i=0;i<8;++i) {
+        snprintf(candidate,sizeof(candidate),"/HEXDECK/%08lX",(unsigned long)esp_random());
+        if (!SD.exists(candidate) && SD.mkdir(candidate)) {
+            strcpy(folder,candidate); return true;
+        }
+    }
+    return false;
+}
+void readClock() {
+    stamp[0]=0;
+    lily::clock(stamp,sizeof(stamp));
+}
+void start() {
+    if (!prepareFolder()) { error("SD unavailable. Check FAT32 card and session folder."); return; }
+    if (saved>=999999) { error("Session full. Go Home and open a new session."); return; }
+    active=true; readClock(); elapsed=(millis()-sessionStart)/1000;
+    bluetooth=false; scan();
+}
+void toggle() {
+    automatic=!automatic;
+    if (automatic) start(); else screen();
+}
+bool save(int bleCount) {
+    field::Card card;
+    if (!card.mount() || !SD.exists(folder)) return false;
+    field::RoundFile file;
+    if (!file.begin(folder,saved+1)) return false;
+    file.line("round,rtc_local,elapsed_s,radio,status,address,address_type,name,rssi_dbm,channel,security,advertisement_hex");
+    std::string prefix=std::to_string(saved+1)+","+stamp+","+std::to_string(elapsed)+",";
+    file.line(prefix+"session,complete,,,,,,,");
+    std::vector<field::Key> current;
+    current.reserve(wifiCount+bleCount);
+    int fresh=0,gone=0;
+    auto row=[&](char kind,const char *address,const char *name,int rssi,const std::string &tail) {
+        field::Key key{}; key.kind=kind; snprintf(key.address,sizeof(key.address),"%s",address);
+        bool seen=field::contains(previous,key);
+        if (!field::contains(current,key)) { current.push_back(key); if (!seen && saved) ++fresh; }
+        const char *type=kind=='W'?"bssid":kind=='P'?"public":"random";
+        file.line(prefix+(kind=='W'?"wifi,":"ble,")+field::change(!saved,seen)+","+address+","+type+","+
+                  field::quotedName(name)+","+std::to_string(rssi)+","+tail);
+    };
+    for (unsigned i=0;i<wifiCount;++i) {
+        const auto &ap=aps[i];
+        row('W',ap.address,ap.name,ap.rssi,std::to_string(ap.channel)+","+security(ap.security)+",");
+    }
+    for (int i=0;i<bleCount;++i) {
+        const auto &d=ble::devices[i];
+        row(d.randomAddress?'R':'P',d.address,d.name,d.rssi,",,"+adv::hex(d.payload,d.length));
+    }
+    for (const auto &key:previous) if (!field::contains(current,key)) {
+        ++gone;
+        const char *type=key.kind=='W'?"bssid":key.kind=='P'?"public":"random";
+        file.line(prefix+(key.kind=='W'?"wifi,":"ble,")+"not_seen,"+key.address+","+type+",,,,,");
+    }
+    if (!file.commit()) return false;
+    previous.swap(current); ++saved; added=fresh; missing=gone; lastWifi=wifiCount; lastBle=bleCount;
+    return true;
+}
+void finish(int n) {
+    if (n<0) { error("BLE scan failed. Round was not saved. Tap to retry."); return; }
+    active=false;
+    if (!save(n)) { error("SD save failed. Check card. Tap to retry."); return; }
+    snprintf(message,sizeof(message),"Round %u saved and verified.",saved);
+    nextRound=millis()+logTimes[logIndex]*1000u; screen();
+}
+}
+
+namespace watch {
+char address[18]{},name[33]{};
+bool isBle=false,random=false,running=false,inScan=false,leave=false;
+uint32_t due=0;
+WatchHistory history;
+void screen() {
+    page=Page::Watch; header("WATCH MODE");
+    darkwatch::toolMark(3);
+    if (!address[0]) {
+        label(18,95,"Choose a Wi-Fi AP or BLE advertiser to watch.");
+        label(18,153,"Open a result and tap Watch in its detail screen.");
+    } else {
+        char line[100];
+        label(18,83,name,3);
+        snprintf(line,sizeof(line),"%s   %s",isBle?"BLE":"Wi-Fi",address); label(18,136,line);
+        if (history.missed>=3) label(18,190,"ALERT: missed in 3 or more checks",3);
+        else if (history.missed) label(18,190,"Waiting for another sighting",3);
+        else label(18,190,"Seen",3);
+        snprintf(line,sizeof(line),"Last signal %d dBm   |   %lu s since last seen",
+                 history.signal,(unsigned long)((millis()-history.lastSeen)/1000)); label(18,246,line);
+        if (isBle) label(18,293,random?"Random address; it may rotate.":"Public BLE address");
+        else {
+            snprintf(line,sizeof(line),"Channel %d   |   Changes %u   |   Previous %d",history.channel,history.channelChanges,history.oldChannel);
+            label(18,293,line,strlen(line)>52?1:2);
+        }
+        snprintf(line,sizeof(line),"%s   |   %u checks   |   %u consecutive misses",running?"Auto on":"Paused",history.checks,history.missed);
+        label(18,352,line);
+    }
+    button(0,200,"Wi-Fi target"); button(200,200,"BLE target");
+    button(400,200,running?"Pause":"Resume",running); button(600,200,"Home");
+}
+void target() {
+    isBle=bluetooth;
+    const auto &d=ble::devices[isBle?focus:0];
+    const auto &a=aps[isBle?0:focus];
+    snprintf(address,sizeof(address),"%s",isBle?d.address:a.address);
+    snprintf(name,sizeof(name),"%s",isBle?d.name:a.name);
+    random=isBle && d.randomAddress;
+    history={}; history.signal=isBle?d.rssi:a.rssi; history.channel=isBle?0:a.channel;
+    history.lastSeen=millis(); running=true; leave=false; due=millis()+watchSeconds()*1000u;
+    screen();
+}
+void complete(int n) {
+    inScan=false;
+    if (leave) { leave=running=false; home(); return; }
+    if (n<0) {
+        running=false; screen();
+        display.fillRect(0,333,800,79,black);
+        label(18,351,"Scan error. Paused; Resume to retry.");  return;
+    }
+    int idx=0;
+    for (;idx<n;++idx) {
+        if (isBle && ble::devices[idx].randomAddress!=random) continue;
+        if (!strcmp(address,isBle?ble::devices[idx].address:aps[idx].address)) break;
+    }
+    const bool found=idx<n;
+    history.observe(found,found&&!isBle?aps[idx].channel:0,
+                    found?(isBle?ble::devices[idx].rssi:aps[idx].rssi):0,millis());
+    due=millis()+watchSeconds()*1000u; screen();
+}
+void action(int item) {
+    if (item<2) { running=false; bluetooth=item==1; scan(); return; }
+    if (item==3) { running=false; home(); return; }
+    if (address[0]) { running=!running; due=millis(); screen(); }
+}
+void tick() {
+    if (running && timeDue(millis(),due)) {
+        inScan=true; leave=false; bluetooth=isBle; scan();
+    }
+}
+}
+
+namespace net {
+bool mdns=false,chartPending=false;
+uint32_t since=0;
+String note;
+int serviceType=0,serviceCount=0,serviceFirst=0;
+const char *types[]={"http","ipp","airplay"};
+void disconnect() {
+    if (mdns) { MDNS.end(); mdns=false; }
+    WiFi.disconnect(false,false);
+}
+void menu() {
+    page=Page::Network; header("NETWORK TOOLS");
+    darkwatch::toolMark(2);
+    label(18,82,Bands,3);
+    label(18,145,"For LAN tools, type Wi-Fi or use an SD profile.");
+    label(18,198,"On microSD: /HEXDECK/WIFI.TXT");
+    label(18,238,"Line 1: exact SSID   Line 2: Wi-Fi password");
+    label(18,313,note.c_str());
+    button(0,200,"Channel map"); button(200,200,"Type Wi-Fi"); button(400,200,"SD profile"); button(600,200,"Home");
+}
+#include "ChannelMap.h"
+void lan() {
+    page=Page::Lan; header("LOCAL NETWORK");
+    if (WiFi.status()==WL_CONNECTED) {
+        label(18,83,WiFi.SSID().c_str(),3);
+        char line[100];
+        snprintf(line,sizeof(line),"IP %s   Mask %s",WiFi.localIP().toString().c_str(),WiFi.subnetMask().toString().c_str()); label(18,155,line);
+        snprintf(line,sizeof(line),"Gateway %s   DNS %s",WiFi.gatewayIP().toString().c_str(),WiFi.dnsIP().toString().c_str()); label(18,214,line);
+        snprintf(line,sizeof(line),"Channel %d    Signal %d dBm",WiFi.channel(),(int)WiFi.RSSI()); label(18,270,line);
+    }
+    label(18,345,note.c_str());
+    button(0,260,"Gateway ping"); button(260,270,"mDNS services"); button(530,270,"Disconnect");
+}
+bool readProfile(char *ssid,char *pass) {
+    field::Card card;
+    if (!card.mount()) return false;
+    // Use the old card as-is until the user adds a HEXDECK profile.
+    const char *path=SD.exists("/HEXDECK/WIFI.TXT") ? "/HEXDECK/WIFI.TXT" : "/HEXINK/WIFI.TXT";
+    File f=SD.open(path,"r");
+    if (!f || f.size()>102) return false;
+    char buf[103]{}; size_t length=f.size();
+    if (!length || f.readBytes(buf,length)!=length || memchr(buf,0,length)) return false;
+    char *nl=strchr(buf,'\n');
+    if (!nl) return false;
+    *nl=0; char *second=nl+1;
+    if (nl!=buf && nl[-1]=='\r') nl[-1]=0;
+    char *end=strchr(second,'\n');
+    if (end && end[1]) return false;
+    if (end) *end=0;
+    size_t size=strlen(second);
+    if (size && second[size-1]=='\r') second[--size]=0;
+    if (!buf[0] || strlen(buf)>32 || size>63 || (size && size<8)) return false;
+    strcpy(ssid,buf); strcpy(pass,second); return true;
+}
+void connectProfile(const char *ssid,const char *pass) {
+    page=Page::Join; header("JOIN WI-FI"); label(18,124,ssid,3);
+    label(18,202,"Waiting for an IPv4 address..."); button(0,800,"Cancel");
+    if (!radio::station()) { note="Wi-Fi initialization failed."; menu(); return; }
+    WiFi.setMinSecurity(pass[0]?WIFI_AUTH_WPA2_PSK:WIFI_AUTH_OPEN);
+    WiFi.begin(ssid,pass[0]?pass:nullptr);
+    since=millis();
+}
+void join() {
+    char ssid[33]{},pass[64]{};
+    if (!readProfile(ssid,pass)) { note="Check card and the two-line WIFI.TXT profile."; menu(); return; }
+    connectProfile(ssid,pass);
+    memset(pass,0,sizeof(pass));
+}
+char typedSSID[33]{},typedPass[64]{};
+bool passwordStep=false;
+unsigned layout=0;
+const char *keys[] = {
+    "1234567890qwertyuiopasdfghjkl-zxcvbnm.,_",
+    "1234567890QWERTYUIOPASDFGHJKL-ZXCVBNM.,_",
+    "1234567890!@#$%^&*()[]{}<>;:'\",.?/\\|+=~`"
+};
+void wipeInput() {
+    memset(typedPass,0,sizeof(typedPass)); memset(typedSSID,0,sizeof(typedSSID));
+}
+void editLine() {
+    display.fillRect(0,60,800,74,black);
+    if (passwordStep) {
+        char text[80]; snprintf(text,sizeof(text),"Password: %u characters",(unsigned)strlen(typedPass));
+        label(16,81,text);
+    } else label(16,81,typedSSID[0]?typedSSID:"Type the network name",2);
+}
+void keyboard() {
+    page=Page::Keyboard;
+    header(passwordStep?"NETWORK / PASSWORD":"NETWORK / SSID");
+    editLine();
+    for (int i=0;keys[layout][i];++i) {
+        int x=(i%10)*80,y=138+(i/10)*65;
+        display.drawRect(x,y,80,65,ruby);
+        char text[]={keys[layout][i],0}; label(x+28,y+17,text,3);
+    }
+    button(0,160,layout==0?"ABC":layout==1?"Symbols":"abc");
+    button(160,160,"Space"); button(320,160,"Delete"); button(480,160,"Cancel");
+    button(640,160,passwordStep?"Join":"Next");
+}
+void editTap(int x,int y) {
+    char *value=passwordStep?typedPass:typedSSID;
+    size_t n=strlen(value),limit=passwordStep?63:32;
+    char add=0;
+    if (y>=138 && y<398) {
+        size_t i=(y-138)/65*10+x/80;
+        if (i<strlen(keys[layout])) add=keys[layout][i];
+    } else if (y>=420) {
+        switch (x/160) {
+        case 0: layout=(layout+1)%3; keyboard(); return;
+        case 1: add=' '; break;
+        case 2: if (n) value[n-1]=0; break;
+        case 3: wipeInput(); note="Cancelled."; menu(); return;
+        case 4:
+            if (!passwordStep && n) { passwordStep=true; layout=0; keyboard(); return; }
+            if (passwordStep && (!n || n>=8)) { connectProfile(typedSSID,typedPass); wipeInput(); return; }
+            display.fillRect(0,60,800,74,black);
+            label(16,81,passwordStep?"Use 8-63 characters, or leave blank for open Wi-Fi.":"Enter an SSID first.");
+            return;
+        }
+    } else return;
+    if (add && n<limit) { value[n]=add; value[n+1]=0; }
+    editLine();
+}
+void tickJoin() {
+    if (WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0) {
+        note="Connected"; lan();
+    } else if (millis()-since>=18000) {
+        disconnect(); note="Join timed out. Check SSID, password and signal."; menu();
+    }
+}
+std::atomic<bool> pingBusy{false};
+std::atomic<int> pingMs{-1};
+void pingOk(esp_ping_handle_t h,void*) {
+    uint32_t ms=0; esp_ping_get_profile(h,ESP_PING_PROF_TIMEGAP,&ms,sizeof(ms)); pingMs.store(ms);
+}
+void pingEnd(esp_ping_handle_t h,void*) { esp_ping_delete_session(h); pingBusy.store(false); }
+void ping() {
+    if (pingBusy.load()) return;
+    esp_ping_config_t cfg=ESP_PING_DEFAULT_CONFIG();
+    auto addr=WiFi.gatewayIP().toString();
+    if (!ipaddr_aton(addr.c_str(),&cfg.target_addr) || uint32_t(WiFi.gatewayIP())==0) { note="Gateway address unavailable."; lan(); return; }
+    cfg.count=1; cfg.timeout_ms=1500;
+    esp_ping_callbacks_t cb{}; cb.on_ping_success=pingOk; cb.on_ping_end=pingEnd;
+    esp_ping_handle_t h=nullptr;
+    if (esp_ping_new_session(&cfg,&cb,&h)!=ESP_OK) { note="Could not start gateway ping."; lan(); return; }
+    pingMs.store(-1); pingBusy.store(true);
+    if (esp_ping_start(h)!=ESP_OK) {
+        esp_ping_delete_session(h); pingBusy.store(false); note="Ping start failed."; lan(); return;
+    }
+    page=Page::Ping; header("GATEWAY PING"); label(18,150,addr.c_str(),3);
+}
+void services(bool query) {
+    page=Page::Services;
+    if (query) {
+        header("LOCAL SERVICES"); label(18,140,"Querying multicast DNS...");
+        if (!mdns) mdns=MDNS.begin("hexdeck");
+        serviceCount=mdns?std::max(0,MDNS.queryService(types[serviceType],"tcp")):0; serviceFirst=0;
+    }
+    header("LOCAL SERVICES"); char line[100];
+    snprintf(line,sizeof(line),"_%s._tcp   |   %d responses",types[serviceType],serviceCount); label(18,80,line);
+    if (!mdns) label(18,140,"mDNS initialization failed.");
+    else if (!serviceCount) label(18,140,"No matching service advertised during this query.");
+    for (int i=serviceFirst;i<std::min(serviceCount,serviceFirst+5);++i) {
+        String host=MDNS.hostname(i); if (!host.length()) host=MDNS.instanceName(i);
+        snprintf(line,sizeof(line),"%.33s   %s:%u",host.c_str(),MDNS.address(i).toString().c_str(),MDNS.port(i));
+        label(18,140+(i-serviceFirst)*48,line);
+    }
+    button(0,200,"Next type"); button(200,200,"Refresh"); button(400,200,"Next page"); button(600,200,"Back");
+}
+void action(int item) {
+    if (page==Page::Network) {
+        if (item==0) { startChart(); }
+        else if (item==1) { wipeInput(); passwordStep=false; layout=0; keyboard(); }
+        else if (item==2) join();
+        else home();
+    } else if (page==Page::Chart) { chartAction(item); }
+    else if (page==Page::Join) { disconnect(); note="Join cancelled."; menu(); }
+    else if (page==Page::Lan) {
+        if (item==2) { disconnect(); note="Disconnected."; menu(); }
+        else if (!item) ping();
+        else { serviceType=0; services(true); }
+    } else if (page==Page::Services) {
+        if (!item) { serviceType=(serviceType+1)%3; services(true); }
+        if (item==1) services(true);
+        if (item==2) { serviceFirst=serviceFirst+5<serviceCount?serviceFirst+5:0; services(false); }
+        if (item==3) lan();
+    }
+}
+}
+
+void finishScan(int n) {
+    failed = n < 0;
+    total = std::max(0,n);
+    count = std::min(total,Capacity);
+    for (int i = 0; i < count; ++i) {
+        auto &ap = aps[i];
+        String ssid = WiFi.SSID(i);
+        snprintf(ap.name,sizeof(ap.name),"%s",ssid.length() ? ssid.c_str() : "[Hidden]");
+        for (char *p = ap.name; *p; ++p)
+            if ((unsigned char)*p < 32 || (unsigned char)*p > 126) *p = '?';
+        WiFi.BSSIDstr(i).toCharArray(ap.address,sizeof(ap.address));
+        ap.rssi = WiFi.RSSI(i);
+        ap.channel = WiFi.channel(i);
+        ap.security = WiFi.encryptionType(i);
+    }
+    std::sort(aps,aps+count,[](const AccessPoint &a,const AccessPoint &b) { return a.rssi > b.rssi; });
+    WiFi.scanDelete();
+    first = focus = 0;
+    if (net::chartPending) { net::chart(!failed); return; }
+    if (watch::inScan) { watch::complete(failed?-1:count); return; }
+    if (logger::active) {
+        if (failed) { logger::error("Wi-Fi scan failed. Round was not saved. Tap to retry."); return; }
+        logger::wifiCount=count;
+        bluetooth=true;
+        scan();
+    } else showList();
+}
+void finishBle(int n) {
+    if (watch::inScan) { watch::complete(n); return; }
+    if (logger::active) { logger::finish(n); return; }
+    failed=n<0; count=total=std::max(n,0); first=focus=0;
+    showList();
+}
+void scan() {
+    page = Page::Scanning;
+    if (watch::inScan) header("WATCH CHECK");
+    else if (logger::active) header(bluetooth ? "FIELD LOGGER / 2 OF 2: BLE" : "FIELD LOGGER / 1 OF 2: WI-FI");
+    else header(bluetooth ? "BLE EXPLORER" : "WI-FI SURVEY");
+    darkwatch::toolMark(bluetooth?1:0);
+    if (watch::inScan) button(0,800,"Home after check");
+    if (bluetooth) {
+        label(18,165,"Listening for BLE advertisements...",3);
+        label(18,232,"6-second passive scan");
+
+        present();
+        if (!ble::start()) { finishBle(-1); return; }
+        scanStart=millis();
+        return;
+    }
+    label(18,165,Bands,3);
+    label(18,232,"Passive scan in progress...");
+
+    present();
+    int result = radio::station() ? WiFi.scanNetworks(true,true,true,300) : WIFI_SCAN_FAILED;
+    if (result != WIFI_SCAN_RUNNING) finishScan(result);
+}
+unsigned touchCount = 0;
+void testScreen(int x=-1,int y=-1) {
+    page = Page::TouchTest;
+    header("TOUCH TEST");
+    char line[100];
+    if (touchReady) snprintf(line,sizeof(line),"%s",TouchName);
+    else snprintf(line,sizeof(line),"Touch unavailable.");
+    label(20,80,line);
+    label(20,125,"Tap above the controls to check alignment.");
+    snprintf(line,sizeof(line),"Taps: %u",touchCount); label(20,170,line);
+    if (x>=0) {
+        snprintf(line,sizeof(line),"Canvas pixel: X %d   Y %d",ColorDisplay::px(x),ColorDisplay::py(y)); label(20,208,line);
+        display.mark(x,y);
+    }
+    button(400,400,"Back");
+}
+void openTest() { touchCount=0; testScreen(); }
+String settingsNote;
+void settingsScreen() {
+    page=Page::Settings; header("SETTINGS");
+    darkwatch::toolMark(5);
+    char text[90];
+    snprintf(text,sizeof(text),"Logger interval    %d seconds after each save",logTimes[logIndex]); label(18,95,text);
+    snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,156,text);
+    label(18,217,"Hieroglyph rain    Splash and home menu");
+    label(18,284,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
+    label(18,348,"HEXDECK 1.3.0  /  T-Display-P4 AMOLED  /  Anubis Darkwatch");
+    button(0,160,"Logger time");
+    button(160,160,"Watch time");
+    button(320,160,darkwatch::rain::enabled?"Rain: on":"Rain: off",darkwatch::rain::enabled);
+    button(480,160,"Touch test");
+    button(640,160,"Home");
+}
+void settingsAction(int i) {
+    if (i==4) { home(); return; }
+    if (i==3) { openTest(); return; }
+    if (i==2) {
+        darkwatch::rain::enabled=!darkwatch::rain::enabled;
+        bool saved=prefsReady && prefs.putBool("glyphRain",darkwatch::rain::enabled)==1;
+        settingsNote=saved?"Saved":"Rain changed for this session only.";
+        settingsScreen();
+        return;
+    }
+    auto &index=i==0?logIndex:watchIndex;
+    uint8_t next=(index+1)%4;
+    if (prefsReady && prefs.putUChar(i==0?"logger":"watch",next)==1) {
+        index=next; settingsNote="Saved";
+    } else settingsNote="Could not save setting.";
+    settingsScreen();
+}
+void tap(int x,int y) {
+    if (x < 0 || x >= 800 || y < 0 || y >= 480) return;
+    if (page == Page::Home) {
+        const int left[] = {12,274,536};
+        const int top[] = {84,273};
+        for (int r=0;r<2;++r) for (int c=0;c<3;++c) {
+            if (x<left[c] || x>=left[c]+253 || y<top[r] || y>=top[r]+185) continue;
+            int tile=r*3+c;
+            if (tile==0 || tile==1) { bluetooth=tile==1; scan(); return; }
+            if (tile==2) { net::note=""; net::menu(); return; }
+            if (tile==3) { watch::screen(); return; }
+            if (tile==4) { logger::open(); return; }
+            if (tile==5) { settingsNote=""; settingsScreen(); return; }
+        }
+    } else if (page==Page::Scanning && watch::inScan && y>=420) {
+        watch::leave=true;
+    } else if (page==Page::Logger && y>=420) {
+        if (x<300) logger::start();
+        else if (x<580) logger::toggle();
+        else { logger::automatic=false; home(); }
+    } else if (page==Page::Detail && x>=600 && y<58) {
+        watch::target();
+    } else if (y>=420 && (page==Page::Settings || page==Page::Watch || page==Page::Services)) {
+        int item=x/200;
+        if (page==Page::Settings) settingsAction(x/160);
+        else if (page==Page::Watch) watch::action(item);
+        else net::action(item);
+    } else if (page==Page::Keyboard) { net::editTap(x,y);
+    } else if (y>=420 && page==Page::Network) { net::action(x/200);
+    } else if (y>=420 && page==Page::Lan) { net::action(x<260?0:x<530?1:2);
+    } else if (y>=420 && page==Page::Chart) { net::action(x/400);
+    } else if (y>=420 && page==Page::Join) { net::action(0);
+    } else if (page==Page::TouchTest) {
+        if (y>=420 && x>=400) { settingsScreen(); return; }
+        ++touchCount; testScreen(x,y);
+    } else if (page == Page::Detail && y >= 420) {
+        if (!bluetooth) { if (x < 400) showList(); else home(); }
+        else if (x<200) showList();
+        else if (x>=600) home();
+        else {
+            int next=fieldPage+(x<400?-1:1);
+            if (next>=0 && next<fieldPages) { fieldPage=next; details(); }
+        }
+    } else if (page == Page::List) {
+        if (y >= 420) {
+            if (x < 160) home();
+            else if (x < 400) scan();
+            else {
+                int next = first + (x < 600 ? -Rows : Rows);
+                if (next >= 0 && next < count) { first = focus = next; showList(); }
+            }
+        } else if (x>=548) {
+            if (count && y>=101 && y<411) { fieldPage=0; details(); }
+        } else if (y >= 138 && y < 138+Rows*55 && (y-138)%55 < 50) {
+            int index = first+(y-138)/55;
+            if (index < count) { focus = index; fieldPage=0; details(); }
+        }
+    }
+}
+void input() {
+    int x,y;
+    if (touchReady && readTouch(x,y)) tap(x*800/W,y*480/H);
+}
+} // namespace
+
+void setup() {
+    ready=beginPanel();
+    if (!ready) return;
+    prefsReady=prefs.begin("hexink",false);
+    if (prefsReady) {
+        logIndex=prefs.getUChar("logger",1)%4;
+        watchIndex=prefs.getUChar("watch",1)%4;
+        darkwatch::rain::enabled=prefs.getBool("glyphRain",true);
+    }
+    darkwatch::splash();
+    present();
+    touchReady=beginTouch();
+    uint32_t started=millis();
+    while (millis()-started<(darkwatch::rain::enabled?2200u:1200u)) {
+        int x,y;
+        if (touchReady && readTouch(x,y)) break;
+        darkwatch::rain::tick(millis(),true);
+        present();
+        delay(15);
+    }
+    WiFi.setPins(18,19,14,15,16,17,lily::resetToken);
+    WiFi.persistent(false);
+    WiFi.setAutoReconnect(false);
+    WiFi.setScanTimeout(25000);
+    home();
+    present();
+}
+void loop() {
+    if (ready) {
+        input();
+        if (page==Page::Home) darkwatch::rain::tick(millis(),false);
+        if (page==Page::Watch) watch::tick();
+        if (page==Page::Join) net::tickJoin();
+        if ((page==Page::Lan || page==Page::Services) && WiFi.status()!=WL_CONNECTED) {
+            net::disconnect(); net::note="Wi-Fi link lost. Reconnect from Network Tools."; net::menu();
+        }
+        if (page==Page::Ping && !net::pingBusy.load()) {
+            int ms=net::pingMs.load();
+            net::note=ms<0?String("No ICMP echo reply from gateway."):String("Gateway replied in ")+ms+" ms";
+            net::lan();
+        }
+        if (page==Page::Logger && logger::automatic &&
+            int32_t(millis()-logger::nextRound)>=0) logger::start();
+        if (page==Page::Scanning && bluetooth) {
+            if (ble::reason.load()!=ble::Pending) finishBle(ble::finish());
+            else if (millis()-scanStart>12000) {
+                ble::cancel();
+                finishBle(-1);
+            }
+        } else if (page == Page::Scanning) {
+            int n = WiFi.scanComplete();
+            if (n != WIFI_SCAN_RUNNING) finishScan(n);
+        }
+        present();
+    }
+    delay(15);
+}
