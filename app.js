@@ -1,5 +1,5 @@
-import {images} from './images.js';
-import {program,selectImage} from './installer.js';
+import {images} from './images.js?v=3';
+import {flashProtected,program,selectImage} from './installer.js?v=3';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3'};
@@ -10,7 +10,10 @@ const chipOf=b=>images.find(i=>i.board===b).chip;
 const revNum=(chip,rev)=>chip==='ESP32'?String(rev):Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
 const revText=(chip,rev)=>chip.replace('ESP32-','')+' rev '+revNum(chip,rev);
 const modal=$('#modal'),button=$('#connect'),status=$('#status'),progress=$('#progress');
-let board='lily',scene='menu',busy=false;
+// Read the board from the radios: browsers can restore a checked radio after
+// a reload without firing change, which would leave a stale board selected.
+const checkedBoard=()=>document.querySelector('input[name=board]:checked')?.value||'lily';
+let board=checkedBoard(),scene='menu',busy=false;
 function update(){
   $('#device').className='device '+(art[board]||board);
   $('#preview').src='assets/'+(art[board]||board)+'-'+scene+'.png';
@@ -24,7 +27,8 @@ function ready(){
   else tell('Ready to connect');
 }
 ready();
-document.querySelectorAll('input[name=board]').forEach(r=>r.onchange=e=>{board=e.target.value;update();ready()});
+document.addEventListener('change',e=>{if(e.target.name==='board'){board=checkedBoard();update();ready()}});
+addEventListener('pageshow',()=>{board=checkedBoard();update()});
 document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{scene=b.dataset.scene;update()});
 function show(name,title){
   for(const id of ['guideBody','downloads','confirmBody'])$('#'+id).hidden=id!==name;
@@ -35,6 +39,7 @@ function show(name,title){
 $('#guide').onclick=()=>show('guideBody','Flash guide');
 $('#close').onclick=()=>modal.close('cancel');
 $('#download').onclick=()=>{
+  board=checkedBoard();update();
   const d=$('#downloads');
   d.replaceChildren();
   const title=document.createElement('p');title.textContent=boards[board];d.append(title);
@@ -64,10 +69,11 @@ button.onclick=async()=>{
   let transport,loader,connected=false,port;
   lock(true);progress.hidden=true;
   try{
+    board=checkedBoard();update();
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=3');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});
@@ -75,8 +81,7 @@ button.onclick=async()=>{
     await loader.main();
     connected=true;
     if(loader.secureDownloadMode || loader.chip.CHIP_NAME!==chip) throw Error('An unlocked '+chip+' is required. Nothing written.');
-    const security=await loader.getSecurityInfo();
-    if(security.parsedFlags.SECURE_BOOT_EN || security.flashCryptCnt!==0)throw Error("Protected flash is unsupported. Nothing written.");
+    if(await flashProtected(loader))throw Error("Protected flash is unsupported. Nothing written.");
     const rev=await loader.chip.getChipRevision(loader);
     const item=selectImage(board,loader.chip.CHIP_NAME,rev);
     const capacity=await loader.detectFlashSize();
