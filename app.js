@@ -1,14 +1,19 @@
 import {images} from './images.js';
 import {program,selectImage} from './installer.js';
 const $=s=>document.querySelector(s);
-const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″'};
+const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
+  s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3'};
+// The Sunton S3 boards share one UI, as do the three HEXDECK Lite boards.
+const art={s5:'s3',s7:'s3',cyd:'lite',core2:'lite',cores3:'lite'};
 const chipOf=b=>images.find(i=>i.board===b).chip;
-const revText=(chip,rev)=>chip.replace('ESP32-','')+' rev '+Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
+// esptool-js gives the original ESP32 a plain revision number (0-3).
+const revNum=(chip,rev)=>chip==='ESP32'?String(rev):Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
+const revText=(chip,rev)=>chip.replace('ESP32-','')+' rev '+revNum(chip,rev);
 const modal=$('#modal'),button=$('#connect'),status=$('#status'),progress=$('#progress');
 let board='lily',scene='menu',busy=false;
 function update(){
-  $('#device').className='device '+board;
-  $('#preview').src='assets/'+board+'-'+scene+'.png';
+  $('#device').className='device '+(art[board]||board);
+  $('#preview').src='assets/'+(art[board]||board)+'-'+scene+'.png';
   $('#preview').alt=boards[board]+' '+scene+' preview';
   document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===scene));
 }
@@ -19,7 +24,7 @@ function ready(){
   else tell('Ready to connect');
 }
 ready();
-$('#boards').onchange=e=>{board=e.target.value;update();ready()};
+document.querySelectorAll('input[name=board]').forEach(r=>r.onchange=e=>{board=e.target.value;update();ready()});
 document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{scene=b.dataset.scene;update()});
 function show(name,title){
   for(const id of ['guideBody','downloads','confirmBody'])$('#'+id).hidden=id!==name;
@@ -35,21 +40,21 @@ $('#download').onclick=()=>{
   const title=document.createElement('p');title.textContent=boards[board];d.append(title);
   for(const item of images.filter(i=>i.board===board)){
     const a=document.createElement('a');
-    a.textContent=(item.chip==='ESP32-S3'?'ESP32-S3':revText(item.chip,item.min)+'–'+revText(item.chip,item.max).split(' rev ')[1])+' · v'+item.version+' BIN';
+    a.textContent=(item.chip==='ESP32-P4'?revText(item.chip,item.min)+'–'+revText(item.chip,item.max).split(' rev ')[1]:item.chip)+' · v'+item.version+' BIN';
     a.href='firmware/'+item.file;a.download=item.file;d.append(a);
   }
   const hint=document.createElement('p');hint.textContent=(chipOf(board)==='ESP32-P4'?'Choose the silicon revision reported by esptool. ':'')+'Flash one merged BIN at 0x0. This resets internal settings.';d.append(hint);
   show('downloads','Manual download');
 };
 function confirmBoard(item,rev){
-  $('#target').textContent=boards[board]+' · HEXDECK v'+item.version+' · ESP32-'+revText(item.chip,rev);
+  $('#target').textContent=boards[board]+' · HEXDECK v'+item.version+' · '+item.chip+' rev '+revNum(item.chip,rev);
   $('#install').onclick=()=>modal.close('install');
   show('confirmBody','Confirm installation');
   return new Promise(resolve=>modal.addEventListener('close',()=>resolve(modal.returnValue==='install'),{once:true}));
 }
 function lock(on){
   busy=on;
-  for(const el of [button,$('#boards'),$('#guide'),$('#download')])el.disabled=on;
+  for(const el of [button,$('#boards'),$('#lite'),$('#guide'),$('#download')])el.disabled=on;
   $('#connect span').textContent=on?'Working…':'Connect device';
 }
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
@@ -60,7 +65,7 @@ button.onclick=async()=>{
   lock(true);progress.hidden=true;
   try{
     const chip=chipOf(board);
-    tell('Choose the '+chip.replace('ESP32-','')+' USB port…','busy');
+    tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
     const {ESPLoader,Transport,md5}=await import('./serial.js');
     transport=new Transport(port,false);
@@ -75,7 +80,7 @@ button.onclick=async()=>{
     const rev=await loader.chip.getChipRevision(loader);
     const item=selectImage(board,loader.chip.CHIP_NAME,rev);
     const capacity=await loader.detectFlashSize();
-    if(!capacity || loader.flashSizeBytes(capacity)<16*1024*1024)throw Error('Could not confirm 16 MB of flash. Nothing written.');
+    if(!capacity || loader.flashSizeBytes(capacity)<item.flash*1024*1024)throw Error('Could not confirm '+item.flash+' MB of flash. Nothing written.');
     tell('Check the selected device','busy');
     if(!await confirmBoard(item,rev)){tell('Cancelled. No firmware written.');return}
     tell('Checking the firmware checksum…','busy');
