@@ -13,11 +13,8 @@ void chart(bool success) {
         for (int ch=1;ch<=14;++ch) {
             int x=30+(ch-1)*88;
             int height=bins[ch]*270/peak;
-            panel.fillRect(x,190,68,320,panelBlack);
-            if (height) {
-                panel.fillRect(x,510-height,68,height,red);
-                panel.fillRect(x,510-height,68,4,gold);
-            }
+            darkwatch::bevel(x-4,186,76,328,panelBlack,darkwatch::darkGold,darkwatch::outline,8);
+            darkwatch::bar(x+6,510,56,height,false);
             char val[8];
             snprintf(val,sizeof(val),"%d",bins[ch]);
             darkwatch::center(x,466-height,68,42,val,assets::data,light,panelBlack);

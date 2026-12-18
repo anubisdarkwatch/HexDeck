@@ -5,10 +5,12 @@ import {images} from '../docs/images.js';
 import {ESPLoader,md5,Transport} from '../docs/serial.js';
 import {program,selectImage} from '../docs/installer.js';
 assert.equal(typeof ESPLoader,'function');assert.equal(typeof Transport,'function');
+assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','s3']));
 for(const item of images){
   const data=new Uint8Array(await readFile(new URL('../docs/firmware/'+item.file,import.meta.url)));
+  assert.equal(createHash('sha256').update(data).digest('hex'),item.sha,item.file);
   let writes=0;
-  const device={chip:{CHIP_NAME:'ESP32-P4',getChipRevision:async()=>item.min},
+  const device={chip:{CHIP_NAME:item.chip,getChipRevision:async()=>item.min},
     async writeFlash(opts){
       writes++;assert(!opts.eraseAll);
       assert.equal(opts.fileArray[0].address,0);
@@ -18,8 +20,12 @@ for(const item of images){
   const updates=[];
   await program(device,item,data,md5,n=>updates.push(n));
   assert.deepEqual(updates,[50,100]);
-  device.chip.getChipRevision=async()=>300;
+  device.chip.getChipRevision=async()=>item.max+1;
   await assert.rejects(program(device,item,data,md5,()=>{}),/Unsupported/);
+  device.chip.getChipRevision=async()=>item.min;
+  device.chip.CHIP_NAME=item.chip==='ESP32-P4'?'ESP32-S3':'ESP32-P4';
+  await assert.rejects(program(device,item,data,md5,()=>{}),/Select the/);
+  device.chip.CHIP_NAME=item.chip;
   data[5000]^=1;
   await assert.rejects(program(device,item,data,md5,()=>{}),/verification failed/);
   assert.equal(writes,1);
@@ -27,4 +33,8 @@ for(const item of images){
 for(const bad of [0,200,300,400,NaN,undefined])assert.throws(()=>selectImage('lily','ESP32-P4',bad));
 assert.throws(()=>selectImage('tab','ESP32-P4',301));
 assert.throws(()=>selectImage('lily','ESP32-C6',1));
-console.log('Board, revision, image integrity, offset and mock write tests passed.');
+assert.throws(()=>selectImage('s3','ESP32-P4',1),/ESP32-S3 port/);
+assert.throws(()=>selectImage('s3','ESP32-S3',100));
+assert.throws(()=>selectImage('nope','ESP32-S3',0),/Unknown board/);
+assert.equal(selectImage('s3','ESP32-S3',2).board,'s3');
+console.log('Board, chip, revision, image integrity, offset and mock write tests passed.');

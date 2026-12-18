@@ -1,0 +1,1 @@
+685e68f6ab8129490fc4697b6065d54d3836a7e827037924ff6da7243d05f17b  ../../docs/firmware/HexDeck-ESP32-8048S043-v1.3.0.bin

@@ -166,6 +166,45 @@ inline void menu(bool touchReady) {
     for (int i=0;i<6;++i) tile(i,24+(i%3)*417,133+(i/3)*284,titles[i]);
     rain::begin(millis(),false);
 }
+// Panel with cut corners: a bright corner edge, a fine rail and a flat
+// interior, so text drawn on the fill colour blends cleanly.
+inline void bevel(int left,int top,int w,int h,uint16_t fill,uint16_t corner,uint16_t rail,int cut=12) {
+    paint(left,top,w,h,[&](int u,int v)->uint16_t {
+        int dx=std::min(u,w-1-u),dy=std::min(v,h-1-v);
+        int edge=dx+dy-cut;
+        if (edge<0) return black;
+        if (edge<2 || (dy<2 && dx<40)) return corner;
+        if (dx==0 || dy==0) return rail;
+        // A soft inner shadow lifts the panel off the black background.
+        if (dx==1 || dy==1) return blend(fill,black,6);
+        return fill;
+    });
+}
+inline void control(int x,int w,const char *name,bool selected) {
+    uint16_t bg=selected?wine:panelBlack;
+    bevel(x+5,634,w-10,80,bg,selected?gold:red,selected?red:bronze);
+    center(x,634,w,80,name,assets::nav,selected?light:gold,bg,1);
+}
+// Signal strength as ten rising bars, red when weak and warming to gold.
+inline void signalBars(int left,int base,int dbm,uint16_t bg) {
+    int bars=std::clamp((dbm+100)/6,0,10);
+    for (int k=0;k<10;++k) {
+        int h=8+3*k;
+        uint16_t color=k<bars?blend(red,gold,std::min(15,k*2)):blend(bg,outline,5);
+        panel.fillRect(left+k*12,base-h,8,h,color);
+        if (k<bars) panel.fillRect(left+k*12,base-h,8,2,blend(color,light,6));
+    }
+}
+// Vertical bar for channel charts: ruby at the base rising to red, gold cap.
+inline void bar(int left,int base,int w,int h,bool focus) {
+    if (h<=0) return;
+    paint(left,base-h,w,h,[&](int u,int v)->uint16_t {
+        if (v<3) return focus?light:gold;
+        if (focus) return blend(gold,brass,v*15/h);
+        uint16_t c=blend(red,ruby,v*12/h);
+        return (u==0 || u==w-1)?blend(c,black,5):c;
+    });
+}
 inline void heading(const char *title,bool watchAction) {
     panel.fillScreen(black);
     panel.fillRect(24,82,1232,1,bronze);
@@ -177,22 +216,10 @@ inline void heading(const char *title,bool watchAction) {
     panel.fillRect(278,25,2,31,outline);
     text(302,20,title,assets::title,gold);
     if (watchAction) {
-        panel.fillRect(966,8,290,65,ruby);
-        center(966,8,290,65,"WATCH",assets::nav,light,ruby,2);
+        bevel(966,8,290,66,ruby,gold,red,10);
+        center(966,8,290,66,"WATCH",assets::nav,light,ruby,2);
     } else {
         text(962,25,"ANUBIS DARKWATCH",assets::brand,sand,black,1);
     }
-}
-inline void control(int x,int w,const char *name,bool selected) {
-    uint16_t bg=selected?wine:panelBlack;
-    paint(x+5,634,w-10,80,[&](int u,int v)->uint16_t {
-        int dx=std::min(u,w-11-u),dy=std::min(v,79-v);
-        int edge=dx+dy-12;
-        if (edge<0) return black;
-        if (edge<2 || (dy<2 && dx<40)) return selected?gold:red;
-        if (dx==0 || dy==0) return selected?red:bronze;
-        return bg;
-    });
-    center(x,634,w,80,name,assets::nav,selected?light:gold,bg,1);
 }
 }

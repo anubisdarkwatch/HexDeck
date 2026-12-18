@@ -1,6 +1,21 @@
 export const images = [
   {
+    "board": "s3",
+    "chip": "ESP32-S3",
+    "chipId": 9,
+    "boot": 0,
+    "min": 0,
+    "max": 99,
+    "version": "1.3.0",
+    "file": "HexDeck-ESP32-8048S043-v1.3.0.bin",
+    "size": 2622608,
+    "sha": "685e68f6ab8129490fc4697b6065d54d3836a7e827037924ff6da7243d05f17b"
+  },
+  {
     "board": "lily",
+    "chip": "ESP32-P4",
+    "chipId": 18,
+    "boot": 8192,
     "min": 1,
     "max": 199,
     "version": "1.3.0",
@@ -10,6 +25,9 @@ export const images = [
   },
   {
     "board": "lily",
+    "chip": "ESP32-P4",
+    "chipId": 18,
+    "boot": 8192,
     "min": 301,
     "max": 399,
     "version": "1.3.0",
@@ -19,6 +37,9 @@ export const images = [
   },
   {
     "board": "tab",
+    "chip": "ESP32-P4",
+    "chipId": 18,
+    "boot": 8192,
     "min": 1,
     "max": 199,
     "version": "1.2.1",

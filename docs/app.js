@@ -1,11 +1,13 @@
 import {images} from './images.js';
 import {program,selectImage} from './installer.js';
 const $=s=>document.querySelector(s);
-const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5'};
+const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″'};
+const chipOf=b=>images.find(i=>i.board===b).chip;
+const revText=(chip,rev)=>chip.replace('ESP32-','')+' rev '+Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
 const modal=$('#modal'),button=$('#connect'),status=$('#status'),progress=$('#progress');
 let board='lily',scene='menu',busy=false;
 function update(){
-  $('#device').classList.toggle('tab',board==='tab');
+  $('#device').className='device '+board;
   $('#preview').src='assets/'+board+'-'+scene+'.png';
   $('#preview').alt=boards[board]+' '+scene+' preview';
   document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===scene));
@@ -33,14 +35,14 @@ $('#download').onclick=()=>{
   const title=document.createElement('p');title.textContent=boards[board];d.append(title);
   for(const item of images.filter(i=>i.board===board)){
     const a=document.createElement('a');
-    a.textContent=(item.min===1?'P4 rev 0.01–1.99':'P4 rev 3.01–3.99')+' · v'+item.version+' BIN';
+    a.textContent=(item.chip==='ESP32-S3'?'ESP32-S3':revText(item.chip,item.min)+'–'+revText(item.chip,item.max).split(' rev ')[1])+' · v'+item.version+' BIN';
     a.href='firmware/'+item.file;a.download=item.file;d.append(a);
   }
-  const hint=document.createElement('p');hint.textContent='Choose the silicon revision reported by esptool. Flash one merged BIN at 0x0. This resets internal settings.';d.append(hint);
+  const hint=document.createElement('p');hint.textContent=(chipOf(board)==='ESP32-P4'?'Choose the silicon revision reported by esptool. ':'')+'Flash one merged BIN at 0x0. This resets internal settings.';d.append(hint);
   show('downloads','Manual download');
 };
 function confirmBoard(item,rev){
-  $('#target').textContent=boards[board]+' · HEXDECK v'+item.version+' · ESP32-P4 rev '+Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
+  $('#target').textContent=boards[board]+' · HEXDECK v'+item.version+' · ESP32-'+revText(item.chip,rev);
   $('#install').onclick=()=>modal.close('install');
   show('confirmBody','Confirm installation');
   return new Promise(resolve=>modal.addEventListener('close',()=>resolve(modal.returnValue==='install'),{once:true}));
@@ -57,7 +59,8 @@ button.onclick=async()=>{
   let transport,loader,connected=false,port;
   lock(true);progress.hidden=true;
   try{
-    tell('Choose the P4 USB port…','busy');
+    const chip=chipOf(board);
+    tell('Choose the '+chip.replace('ESP32-','')+' USB port…','busy');
     port=await navigator.serial.requestPort();
     const {ESPLoader,Transport,md5}=await import('./serial.js');
     transport=new Transport(port,false);
@@ -66,7 +69,7 @@ button.onclick=async()=>{
     tell('Reading chip revision…','busy');
     await loader.main();
     connected=true;
-    if(loader.secureDownloadMode || loader.chip.CHIP_NAME!=='ESP32-P4') throw Error('An unlocked ESP32-P4 is required. Nothing written.');
+    if(loader.secureDownloadMode || loader.chip.CHIP_NAME!==chip) throw Error('An unlocked '+chip+' is required. Nothing written.');
     const security=await loader.getSecurityInfo();
     if(security.parsedFlags.SECURE_BOOT_EN || security.flashCryptCnt!==0)throw Error("Protected flash is unsupported. Nothing written.");
     const rev=await loader.chip.getChipRevision(loader);
