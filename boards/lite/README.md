@@ -13,7 +13,7 @@ HEXDECK Lite runs the same six tools (Wi-Fi Survey, BLE Explorer, Network Tools,
 
 ## Status
 
-**Experimental.** The 2.8″ CYD installs from the web installer and boots on hardware. 1.0.1 fixes its touch mapping, which read both axes reversed in 1.0.0. The 3.2″ board boots and draws on hardware, but 1.0.1 got no touch response from it. 1.0.2 detects its touch controller at boot instead of assuming a GT911. The 2.8″ touch fix, the 3.2″ touch detection and the M5 boards have not been run on hardware yet. Every image passes the same packaging checks as the other boards. `tests/run.sh` draws every main screen with the real drawing kit and `label()` from `main.cpp`, and fails if anything lands off the panel. Radio and SD testing on real boards is still pending.
+**Experimental.** The 2.8″ CYD installs from the web installer and boots on hardware. 1.0.1 fixes its touch mapping, which read both axes reversed in 1.0.0. On the 3.2″ ESP32-2432S032C, 1.0.1 got no touch response. 1.0.2 detects the touch controller at boot instead of relying on LovyanGFX's GT911 driver, and touch now works on hardware. Touch is confirmed on hardware on both CYDs (2.8″ with 1.0.1, 3.2″ with 1.0.2). The M5 boards have not been run on hardware yet. Every image passes the same packaging checks as the other boards. `tests/run.sh` draws every main screen with the real drawing kit and `label()` from `main.cpp`, and fails if anything lands off the panel. Radio and SD testing on real boards is still pending.
 
 ## Install
 
