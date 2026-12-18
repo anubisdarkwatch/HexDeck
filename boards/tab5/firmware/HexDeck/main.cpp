@@ -596,7 +596,7 @@ void settingsScreen() {
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,156,text);
     label(18,217,"Hieroglyph rain    Splash and home menu");
     label(18,284,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
-    label(18,348,"HEXDECK 1.2.1   /   Tab5   /   Anubis Darkwatch");
+    label(18,348,"HEXDECK 1.2.2   /   Tab5   /   Anubis Darkwatch");
     button(0,160,"Logger time");
     button(160,160,"Watch time");
     button(320,160,darkwatch::rain::enabled?"Rain: on":"Rain: off",darkwatch::rain::enabled);

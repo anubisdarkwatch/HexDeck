@@ -10,28 +10,26 @@ void surveyRows() {
         int db=bluetooth?d.rssi:a.rssi;
         bool selected=i==focus;
         uint16_t bg=selected?wine:panelBlack;
-        panel.fillRect(14,y,855,75,bg);
-        if (selected) panel.fillRect(14,y,5,75,red);
+        darkwatch::bevel(14,y,855,75,bg,selected?gold:darkwatch::darkGold,selected?red:darkwatch::outline,9);
+        if (selected) panel.fillRect(16,y+14,4,47,red);
         const char *name=bluetooth?d.name:a.name;
         printAt(26,y+24,name,strlen(name)>26?2:3,selected?gold:light,bg);
         char field[16];
         if (bluetooth) snprintf(field,sizeof(field),"%s",d.randomAddress?"Random":"Public");
         else snprintf(field,sizeof(field),"%d",a.channel);
         printAt(520,y+26,field,bluetooth?2:3,selected?gold:light,bg);
-        int bars=std::clamp((db+100)/6,0,10);
-        for (int k=0;k<10;++k) {
-            int h=8+3*k;
-            uint16_t color=k<bars?(k<3?red:gold):darkwatch::outline;
-            panel.fillRect(635+k*12,y+54-h,8,h,color);
-        }
+        darkwatch::signalBars(635,y+54,db,bg);
         snprintf(field,sizeof(field),"%d",db);
         printAt(775,y+24,field,3,selected?gold:sand,bg);
     }
     if (!count) return;
-    panel.fillRect(890,151,371,465,panelBlack);
-    panel.drawRect(890,151,371,465,darkwatch::bronze);
-    panel.fillRect(890,151,68,3,red);
-    panel.fillRect(1193,151,68,3,red);
+    // Same gilded frame as the tool artwork, around a dark inspector panel.
+    darkwatch::paint(890,151,371,465,[](int x,int y)->uint16_t {
+        int dx=std::min(x,370-x),dy=std::min(y,464-y);
+        uint16_t frame=darkwatch::framePixel(x,y,371,465);
+        return frame==black && dx>5 && dy>5 && dx+dy>26 ? panelBlack : frame;
+    });
+    panel.fillRect(910,218,330,1,darkwatch::darkGold);
     if (bluetooth) {
         auto &d=ble::devices[focus];
         printAt(910,180,"ADVERTISEMENT",3,gold,panelBlack);
@@ -53,8 +51,8 @@ void surveyRows() {
         int peak=std::max(1,*std::max_element(bins,bins+14));
         for (int i=0;i<14;++i) {
             int x=911+i*24,h=bins[i]*176/peak;
-            panel.fillRect(x,235,16,180,black);
-            if (h) panel.fillRect(x,415-h,16,h,i+1==aps[focus].channel?gold:red);
+            panel.fillRect(x,235,16,180,darkwatch::blend(panelBlack,black,8));
+            darkwatch::bar(x,415,16,h,i+1==aps[focus].channel);
             if (i==0 || i==5 || i==10 || i==13) {
                 char ch[4]; snprintf(ch,sizeof(ch),"%d",i+1);
                 printAt(x,432,ch,2,sand,panelBlack);

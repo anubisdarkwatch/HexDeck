@@ -1,4 +1,6 @@
-# HEXDECK 1.3.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 1.3.1 · LILYGO T-Display-P4 AMOLED
+
+1.3.1 restyles the tool screens to match the home menu: bevelled list rows, red-to-gold signal meters, a gilded inspector panel, gradient channel bars and a bevelled WATCH action. Behaviour is unchanged from 1.3.0.
 
 First test build for the V1 board with the 4.1-inch RM69A10 AMOLED, GT9895 touch controller and rear camera. The camera, LoRa and GPS are outside the scope of this port. The 4.05-inch HI8561 TFT needs a different driver.
 

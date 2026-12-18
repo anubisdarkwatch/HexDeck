@@ -1,8 +1,10 @@
-# HEXDECK 1.2.1 · Darkwatch Edition
+# HEXDECK 1.2.2 · Darkwatch Edition
 
 Anubis Darkwatch • M5Stack Tab5 • ESP32-P4 before revision 3.00
 
 **COMMAND THE SPECTRUM.**
+
+1.2.2 restyles the tool screens to match the launcher: bevelled list rows, red-to-gold signal meters, a gilded inspector panel, gradient channel bars and a bevelled WATCH action. Behaviour is unchanged from 1.2.1.
 
 On the splash and launcher, HEX and ANUBIS appear in red, with DECK and DARKWATCH in gold. The launcher jackal is now red. The splash jackal and H badges retain their gold finish. All six tools work as in 1.2.0. The splash and launcher feature animated Egyptian hieroglyphs in deep red. The leading glyphs fade directly into the trails. Tap the splash to skip it. The six tools use gold and black icons with ruby accents, Orbitron headings and controls, and DM Mono readings.
 
@@ -10,15 +12,15 @@ On the splash and launcher, HEX and ANUBIS appear in red, with DECK and DARKWATC
 
 [Preview](../../docs/preview.gif) is a 1280 × 720 loop rendered from the firmware drawing code. Tool-Previews.png shows sample data. On the device the launcher stays open until you tap a tile.
 
-## Upgrade from HEXDECK 1.2.0 or HexInk 1.1.1
+## Upgrade from HEXDECK 1.2.1, 1.2.0 or HexInk 1.1.1
 
 Keep your existing microSD card. HEXDECK checks `/HEXDECK/WIFI.TXT` first. If it is missing, HEXDECK reads `/HEXINK/WIFI.TXT`. A malformed new profile must be fixed or removed before the old one can load. New sessions go into `/HEXDECK`. The previous CSV folders under `/HEXINK` stay untouched. The mDNS hostname is now `hexdeck`.
 
-**Choose one installation method.** For a standard installation use the merged file below. To keep internal settings on a Tab5 previously flashed with the merged pre-V3 HEXDECK 1.2.0 or HexInk 1.1.1 release, see the optional app-only method.
+**Choose one installation method.** For a standard installation use the merged file below. To keep internal settings on a Tab5 previously flashed with the merged pre-V3 HEXDECK 1.2.1, 1.2.0 or HexInk 1.1.1 release, see the optional app-only method.
 
 ## Standard installation
 
-[Download the merged Tab5 v1.2.1 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.2.1.bin)
+[Download the merged Tab5 v1.2.2 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.2.2.bin)
 
 Use the pre-V3 Tab5 you used for the previous build. Check the P4 silicon revision if you have several Tab5s. This image targets revisions below 3.00. Back up any internal settings you want to keep. Writing a merged image replaces the previous app and the settings area.
 
@@ -27,12 +29,12 @@ Connect with a USB data cable. In ESP Tool, select the Tab5 port, add the single
 With esptool 5 on Windows, substitute the correct COM port.
 
 ~~~powershell
-py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.2.1.bin
+py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.2.2.bin
 ~~~
 
 ## Optional update with settings retained
 
-Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v1.2.1-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 1.2.1.
+Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 1.2.1, 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v1.2.2-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 1.2.2.
 
 ## Controls
 
@@ -52,6 +54,8 @@ arduino-cli compile -b esp32:esp32:m5stack_tab5:ChipVariant=prev3,PSRAM=enabled 
 ~~~
 
 The source includes the six RGB565 icons in ToolIcons.h and packed artwork and font masks in DarkwatchAssets.h. Darkwatch.h draws the screens. GlyphRain.h animates 48 signs from Noto Sans Egyptian Hieroglyphs. The software targets an 80 ms frame interval and updates only changed cells. Each column has its own timing. Actual frame rate depends on hardware.
+
+`bash build.sh` compiles the sketch and runs `package.py`, which checks the bootloader, partition table and app against the merged image and writes both release files and SHA256SUMS.txt. `bash tests/run.sh` runs the host tests.
 
 The firmware passed compilation, image integrity checks, host tests for BLE field decoding and watch history, mock card tests for profile selection and log paths, and a desktop rendering check with animation enabled and disabled. Physical display, touch, radio and SD testing is pending.
 

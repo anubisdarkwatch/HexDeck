@@ -23,6 +23,9 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1.67fr) minmax(406px,1fr);
 .device:after{width:5%;left:26%;background:linear-gradient(#f25a56,#8c1714)}
 .device img{display:block;width:100%;border-radius:1.6%/4%;aspect-ratio:1232/568;background:black}
 .device.tab img{aspect-ratio:16/9}
+.device.s3 img{aspect-ratio:5/3}
+.device.lite{max-width:520px;margin:0 auto}
+.device.lite img{aspect-ratio:4/3}
 .switch{gap:4px;padding:4px;background:#0e0e11e8;border:1px solid #393337;border-radius:30px}
 .switch button{border-radius:24px;padding:10px 19px;font-size:.89rem;color:var(--muted)}
 .switch [aria-pressed=true]{background:#2a2629;color:white}
