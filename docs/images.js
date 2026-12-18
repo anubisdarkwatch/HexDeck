@@ -46,10 +46,23 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 4,
-    "version": "1.0.0",
-    "file": "HexDeck-Lite-CYD-ESP32-2432S028R-v1.0.0.bin",
+    "version": "1.0.1",
+    "file": "HexDeck-Lite-CYD-ESP32-2432S028R-v1.0.1.bin",
     "size": 2167824,
-    "sha": "06ada3f8c0087bad1df8f28a5feef88b6750c6704ad9e09c8e83d9e2b514ac12"
+    "sha": "b64c216d638cc7a0964c694a037ba3d623925629f236aa544de760c2cbb6c87f"
+  },
+  {
+    "board": "cyd32",
+    "chip": "ESP32",
+    "chipId": 0,
+    "boot": 4096,
+    "min": 0,
+    "max": 99,
+    "flash": 4,
+    "version": "1.0.1",
+    "file": "HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.1.bin",
+    "size": 2179168,
+    "sha": "8cf2d4e8036f0fcfa707df6e587774a54cc4564ba9f6a2d4eacaee04bdd3d3fa"
   },
   {
     "board": "core2",

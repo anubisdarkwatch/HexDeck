@@ -80,6 +80,12 @@ jobs:
             lovyan: true
             sketch: boards/lite/firmware/HexDeckLite
             fqbn: esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M
+          - name: HEXDECK Lite CYD 3.2" (ESP32-2432S032C)
+            core: 3.3.13
+            lovyan: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M
+            flags: -DHEXDECK_CYD_32
           - name: HEXDECK Lite M5Stack Core2
             core: 3.3.13
             m5: true

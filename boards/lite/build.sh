@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Usage: ./build.sh cyd|core2|cores3
+# Usage: ./build.sh cyd|cyd32|core2|cores3
 set -eu
 cd "$(dirname "$0")"
-target=${1:?cyd, core2 or cores3}
+target=${1:?cyd, cyd32, core2 or cores3}
+flags=
 case $target in
   cyd)    fqbn="esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M" ;;
+  cyd32)  fqbn="esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M"; flags=-DHEXDECK_CYD_32 ;;
   core2)  fqbn="esp32:esp32:m5stack_core2:PartitionScheme=huge_app,PSRAM=disabled" ;;
   cores3) fqbn="esp32:esp32:m5stack_cores3:PartitionScheme=huge_app,PSRAM=enabled" ;;
   *) echo "unknown target $target" >&2; exit 1 ;;
 esac
-arduino-cli compile --jobs 8 --build-path "${HEX_BUILD:-$PWD}/build-lite-$target" -b "$fqbn" firmware/HexDeckLite
+arduino-cli compile --jobs 8 --build-path "${HEX_BUILD:-$PWD}/build-lite-$target" \
+  --build-property "compiler.cpp.extra_flags=$flags" -b "$fqbn" firmware/HexDeckLite
 python3 package.py "$target"

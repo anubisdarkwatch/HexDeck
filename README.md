@@ -2,7 +2,7 @@
 
 **COMMAND THE SPECTRUM.** · Anubis Darkwatch
 
-HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5 and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ “Cheap Yellow Display”, M5Stack Core2 and CoreS3. Survey channels, inspect BLE advertisements, monitor devices, and log results to microSD. Install over USB from your browser.
+HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5 and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, inspect BLE advertisements, monitor devices, and log results to microSD. Install over USB from your browser.
 
 [Open the USB firmware installer](https://anubisdarkwatch.github.io/HexDeck/) · [LILYGO guide](boards/lilygo-p4/) · [Tab5 guide](boards/tab5/) · [Sunton ESP32-S3 guide](boards/esp32-8048s043/) · [HEXDECK Lite guide](boards/lite/)
 
@@ -18,7 +18,8 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 | ESP32-8048S043C · 4.3″ | 1.3.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v1.3.1.bin) |
 | ESP32-8048S050C · 5″ | 1.3.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v1.3.1.bin) |
 | ESP32-8048S070C · 7″ | 1.3.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v1.3.1.bin) |
-| ESP32-2432S028R · 2.8″ CYD | Lite 1.0.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v1.0.0.bin) |
+| ESP32-2432S028R · 2.8″ CYD | Lite 1.0.1 · experimental, boots on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v1.0.1.bin) |
+| ESP32-2432S032C · 3.2″ CYD | Lite 1.0.1 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.1.bin) |
 | M5Stack Core2 | Lite 1.0.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v1.0.0.bin) |
 | M5Stack CoreS3 | Lite 1.0.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v1.0.0.bin) |
 
@@ -45,7 +46,7 @@ Use only where you have permission. Log files can contain device identifiers. Ke
 - **Seeed reTerminal E-series and SenseCAP Watcher**: e-paper or round screens with no touch list UI. Not a good fit.
 - **M5Stack Core Basic/Gray/Fire** (ESP32, 320 × 240, buttons only): HEXDECK Lite would need button navigation instead of touch.
 - **M5Stack Tough** (ESP32, 320 × 240, touch): close to the Core2, and a likely next Lite target.
-- **Sunton ESP32-3248S035C** (3.5″ 480 × 320, GT911) and **ESP32-2432S032C** (3.2″, GT911): Lite candidates that need their own board files.
+- **Sunton ESP32-3248S035C** (3.5″ 480 × 320, GT911): a Lite candidate that needs its own board file.
 
 ## Development
 

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {images} from '../docs/images.js?v=3';
+import {images} from '../docs/images.js?v=4';
 import {ESPLoader,md5,Transport} from '../docs/serial.js';
-import {flashProtected,program,selectImage} from '../docs/installer.js?v=3';
+import {flashProtected,program,selectImage} from '../docs/installer.js?v=4';
 assert.equal(typeof ESPLoader,'function');assert.equal(typeof Transport,'function');
-assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','s3','s5','s7','cyd','core2','cores3']));
-for(const i of images)assert.equal(i.flash,i.board==='cyd'?4:16,i.file);
+assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','s3','s5','s7','cyd','cyd32','core2','cores3']));
+for(const i of images)assert.equal(i.flash,i.board.startsWith('cyd')?4:16,i.file);
 for(const item of images){
   const data=new Uint8Array(await readFile(new URL('../docs/firmware/'+item.file,import.meta.url)));
   assert.equal(createHash('sha256').update(data).digest('hex'),item.sha,item.file);
@@ -38,6 +38,7 @@ assert.throws(()=>selectImage('s3','ESP32-P4',1),/ESP32-S3 port/);
 assert.throws(()=>selectImage('s3','ESP32-S3',100));
 assert.throws(()=>selectImage('cyd','ESP32-S3',0),/ESP32 port/);
 assert.equal(selectImage('cyd','ESP32',3).board,'cyd');
+assert.equal(selectImage('cyd32','ESP32',3).board,'cyd32');
 assert.equal(selectImage('core2','ESP32',1).board,'core2');
 assert.throws(()=>selectImage('cores3','ESP32',0),/ESP32-S3 port/);
 assert.throws(()=>selectImage('nope','ESP32-S3',0),/Unknown board/);

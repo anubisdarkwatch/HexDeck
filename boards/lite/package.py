@@ -4,10 +4,12 @@ import hashlib,struct,subprocess,os,sys
 target=sys.argv[1]
 # chip name for esptool, ESP image chip ID, bootloader offset, flash size, file name
 targets={'cyd':('ESP32',0,0x1000,'4MB','HexDeck-Lite-CYD-ESP32-2432S028R'),
+         'cyd32':('ESP32',0,0x1000,'4MB','HexDeck-Lite-CYD-ESP32-2432S032C'),
          'core2':('ESP32',0,0x1000,'16MB','HexDeck-Lite-M5Stack-Core2'),
          'cores3':('ESP32-S3',9,0x0,'16MB','HexDeck-Lite-M5Stack-CoreS3')}
 chip,chip_id,boot_at,flash,name=targets[target]
-version='1.0.0'
+# The CYD images took the touch fix in 1.0.1; the M5 boards are unchanged.
+version='1.0.1' if target.startswith('cyd') else '1.0.0'
 base=Path(__file__).resolve().parent
 esp=Path(os.environ.get('ARDUINO_DIRECTORIES_DATA',Path.home()/'.arduino15'))/'packages/esp32/tools/esptool_py/5.3.1/esptool'
 out=base.parents[1]/'docs/firmware'
@@ -18,7 +20,7 @@ for src in (base/'firmware/HexDeckLite').glob('*'):
 def part(ext):
     return (d/('HexDeckLite.ino'+ext+'.bin')).read_bytes()
 full,boot,pt,app=map(part,['.merged','.bootloader','.partitions',''])
-label={'cyd':'CYD 2.8"','core2':'M5Stack Core2','cores3':'M5Stack CoreS3'}[target]
+label={'cyd':'CYD 2.8"','cyd32':'CYD 3.2"','core2':'M5Stack Core2','cores3':'M5Stack CoreS3'}[target]
 assert ('HEXDECK Lite '+version+'  /  '+label).encode() in app
 assert app[12]==chip_id and boot[0]==0xE9
 for suffix in ('.bootloader',''):
