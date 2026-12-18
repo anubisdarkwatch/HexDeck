@@ -5,7 +5,7 @@
 <title>HEXDECK • Firmware installer</title>
 <meta name="description" content="Install HEXDECK over USB on your LILYGO T-Display-P4 AMOLED, M5Stack Tab5, Sunton ESP32-S3 LCD boards, the 2.8″ CYD, M5Stack Core2 or CoreS3.">
 <link rel="icon" href="assets/jackal.png"><link rel="stylesheet" href="theme.css">
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -34,7 +34,8 @@
 <label><input type="radio" name="board" value="s7"><span class="radio"></span><span><b>ESP32-8048S070</b><small>7″ ESP32-S3 LCD · Experimental</small></span><em>v1.3.1</em></label>
 </fieldset>
 <fieldset id="lite"><legend>HEXDECK Lite · 320 × 240</legend>
-<label><input type="radio" name="board" value="cyd"><span class="radio"></span><span><b>ESP32-2432S028R</b><small>2.8″ “Cheap Yellow Display” · Experimental</small></span><em>v1.0.0</em></label>
+<label><input type="radio" name="board" value="cyd"><span class="radio"></span><span><b>ESP32-2432S028R</b><small>2.8″ “Cheap Yellow Display” · Resistive touch</small></span><em>v1.0.1</em></label>
+<label><input type="radio" name="board" value="cyd32"><span class="radio"></span><span><b>ESP32-2432S032C</b><small>3.2″ CYD · Capacitive touch · Experimental</small></span><em>v1.0.1</em></label>
 <label><input type="radio" name="board" value="core2"><span class="radio"></span><span><b>M5Stack Core2</b><small>2″ IPS · ESP32 · Experimental</small></span><em>v1.0.0</em></label>
 <label><input type="radio" name="board" value="cores3"><span class="radio"></span><span><b>M5Stack CoreS3</b><small>2″ IPS · ESP32-S3 · Experimental</small></span><em>v1.0.0</em></label>
 </fieldset>
@@ -50,7 +51,7 @@
 <h3>Connection trouble?</h3><p>Hold BOOT, tap RESET, release BOOT and reconnect. If a verified board stays in download mode, press RESET once.</p>
 <p>For LILYGO, use the 4.1″ AMOLED V1 only. Wireless tools need a compatible ESP-Hosted C6. This installer only writes the P4.</p>
 <p>The ESP32-8048S043, S050 and S070 builds need the capacitive (C) board with 16 MB flash and 8 MB PSRAM. They connect through the CH340 USB port.</p>
-<p>HEXDECK Lite runs the same tools on 320 × 240 screens. The 2.8″ CYD build is for the single-USB ESP32-2432S028R with an ILI9341 panel; use the Touch test in Settings to check alignment.</p></div>
+<p>HEXDECK Lite runs the same tools on 320 × 240 screens. The 2.8″ CYD build is for the single-USB ESP32-2432S028R with an ILI9341 panel. The 3.2″ build needs the capacitive ESP32-2432S032C (the C model). Use the Touch test in Settings to check alignment.</p></div>
 <div id="downloads" hidden></div>
 <div id="confirmBody" hidden><p id="target"></p><p>Check the board name against your device. USB identifies the chip only.</p><p><b>This replaces the firmware and resets internal settings.</b> The microSD card and any C6 co-processor are untouched.</p><button id="install" class="primary">Install firmware</button></div>
 </dialog>
