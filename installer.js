@@ -1,14 +1,16 @@
 import {images} from './images.js';
 export function selectImage(board,chip,rev){
-  if(chip!=='ESP32-P4') throw Error('Select the ESP32-P4 port. No firmware was written.');
-  const item=images.find(i=>i.board===board && Number.isInteger(rev) && rev>=i.min && rev<=i.max);
-  if(!item)throw Error('Unsupported P4 revision for this board. No firmware was written.');
+  const expected=images.find(i=>i.board===board);
+  if(!expected)throw Error('Unknown board. No firmware was written.');
+  if(chip!==expected.chip) throw Error('Select the '+expected.chip+' port. No firmware was written.');
+  const item=images.find(i=>i.board===board && i.chip===chip && Number.isInteger(rev) && rev>=i.min && rev<=i.max);
+  if(!item)throw Error('Unsupported '+chip.replace('ESP32-','')+' revision for this board. No firmware was written.');
   return item;
 }
 export async function validate(item,bytes){
   const digest=await crypto.subtle.digest('SHA-256',bytes);
   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-  if(bytes.length!==item.size || hash!==item.sha || bytes[8192]!==233 || bytes[65536]!==233 || bytes[65548]!==18)
+  if(bytes.length!==item.size || hash!==item.sha || bytes[item.boot]!==233 || bytes[65536]!==233 || bytes[65548]!==item.chipId)
     throw Error('Firmware verification failed. Reload the page before trying again.');
 }
 export async function program(loader,item,data,md5,progress){
