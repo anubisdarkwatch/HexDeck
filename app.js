@@ -2,7 +2,7 @@ import {images} from './images.js?v=4';
 import {flashProtected,program,selectImage} from './installer.js?v=4';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
-  s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032C 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3'};
+  s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3'};
 // The Sunton S3 boards share one UI, as do the three HEXDECK Lite boards.
 const art={s5:'s3',s7:'s3',cyd:'lite',cyd32:'lite',core2:'lite',cores3:'lite'};
 const chipOf=b=>images.find(i=>i.board===b).chip;
