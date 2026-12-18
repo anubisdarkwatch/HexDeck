@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {images} from '../docs/images.js';
+import {images} from '../docs/images.js?v=3';
 import {ESPLoader,md5,Transport} from '../docs/serial.js';
-import {program,selectImage} from '../docs/installer.js';
+import {flashProtected,program,selectImage} from '../docs/installer.js?v=3';
 assert.equal(typeof ESPLoader,'function');assert.equal(typeof Transport,'function');
 assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','s3','s5','s7','cyd','core2','cores3']));
 for(const i of images)assert.equal(i.flash,i.board==='cyd'?4:16,i.file);
@@ -42,4 +42,16 @@ assert.equal(selectImage('core2','ESP32',1).board,'core2');
 assert.throws(()=>selectImage('cores3','ESP32',0),/ESP32-S3 port/);
 assert.throws(()=>selectImage('nope','ESP32-S3',0),/Unknown board/);
 assert.equal(selectImage('s3','ESP32-S3',2).board,'s3');
+// Original ESP32: eFuse reads, never GET_SECURITY_INFO (its ROM answers 255).
+const esp32=(word0,word6)=>({chip:{CHIP_NAME:'ESP32'},
+  readReg:async a=>a===0x3FF5A000?word0:a===0x3FF5A018?word6:assert.fail('unexpected register'),
+  getSecurityInfo:async()=>assert.fail('ESP32 ROM has no security info command')});
+assert.equal(await flashProtected(esp32(0,0)),false);
+assert.equal(await flashProtected(esp32(1<<20,0)),true);
+assert.equal(await flashProtected(esp32(0,1<<4)),true);
+assert.equal(await flashProtected(esp32(0x000FFFFF,0xFFFFFFEF)),false);
+const s3=(boot,cnt)=>({chip:{CHIP_NAME:'ESP32-S3'},getSecurityInfo:async()=>({parsedFlags:{SECURE_BOOT_EN:boot},flashCryptCnt:cnt})});
+assert.equal(await flashProtected(s3(false,0)),false);
+assert.equal(await flashProtected(s3(true,0)),true);
+assert.equal(await flashProtected(s3(false,1)),true);
 console.log('Board, chip, revision, image integrity, offset and mock write tests passed.');

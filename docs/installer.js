@@ -1,4 +1,4 @@
-import {images} from './images.js';
+import {images} from './images.js?v=3';
 export function selectImage(board,chip,rev){
   const expected=images.find(i=>i.board===board);
   if(!expected)throw Error('Unknown board. No firmware was written.');
@@ -26,4 +26,16 @@ export async function program(loader,item,data,md5,progress){
   });
   if(!hashed)throw Error('Device verification was unavailable.');
   progress(100);
+}
+// The original ESP32 ROM has no GET_SECURITY_INFO command (it answers with
+// status 255), so read its eFuses directly, as esptool does for that chip.
+const ESP32_EFUSE=0x3FF5A000;
+export async function flashProtected(loader){
+  if(loader.chip.CHIP_NAME==='ESP32'){
+    const cryptCnt=(await loader.readReg(ESP32_EFUSE)>>>20)&0x7F;  // FLASH_CRYPT_CNT
+    const secureBoot=(await loader.readReg(ESP32_EFUSE+0x18)>>>4)&1; // ABS_DONE_0
+    return cryptCnt!==0 || secureBoot!==0;
+  }
+  const security=await loader.getSecurityInfo();
+  return Boolean(security.parsedFlags.SECURE_BOOT_EN) || security.flashCryptCnt!==0;
 }
