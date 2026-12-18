@@ -1,7 +1,11 @@
 #pragma once
-// Sunton ESP32-8048S043C: ESP32-S3 (16 MB flash, 8 MB octal PSRAM), 4.3-inch
+// Sunton ESP32-8048S0xxC family: ESP32-S3 (16 MB flash, 8 MB octal PSRAM),
 // 800 x 480 RGB panel, GT911 capacitive touch and a microSD slot on SPI.
 // Wi-Fi and BLE use the S3's own radio, so no co-processor firmware is needed.
+// Build with -DHEXDECK_PANEL=43 (default), 50 or 70 for the 4.3, 5 or 7-inch board.
+#ifndef HEXDECK_PANEL
+#define HEXDECK_PANEL 43
+#endif
 #include "S3Geometry.h"
 #include <Wire.h>
 #include <esp_lcd_panel_ops.h>
@@ -14,7 +18,21 @@
 
 inline s3::Canvas panel;
 constexpr int CardCS=10,CardClock=16000000;
+#if HEXDECK_PANEL==43
 constexpr char BoardName[]="ESP32-8048S043", Bands[]="2.4 GHz";
+#define HEXDECK_TAG "ESP32-S3 4.3\"  /  2.4 GHz + BLE"
+#define HEXDECK_LABEL "HEXDECK 1.3.1  /  ESP32-8048S043  /  Anubis Darkwatch"
+#elif HEXDECK_PANEL==50
+constexpr char BoardName[]="ESP32-8048S050", Bands[]="2.4 GHz";
+#define HEXDECK_TAG "ESP32-S3 5.0\"  /  2.4 GHz + BLE"
+#define HEXDECK_LABEL "HEXDECK 1.3.1  /  ESP32-8048S050  /  Anubis Darkwatch"
+#elif HEXDECK_PANEL==70
+constexpr char BoardName[]="ESP32-8048S070", Bands[]="2.4 GHz";
+#define HEXDECK_TAG "ESP32-S3 7.0\"  /  2.4 GHz + BLE"
+#define HEXDECK_LABEL "HEXDECK 1.3.1  /  ESP32-8048S070  /  Anubis Darkwatch"
+#else
+#error HEXDECK_PANEL must be 43, 50 or 70
+#endif
 constexpr char TouchName[]="GT911  /  800 x 480 RGB LCD";
 namespace s3 {
 constexpr int Backlight=2, TouchSDA=19, TouchSCL=20, TouchINT=18, TouchRST=38;
@@ -28,21 +46,33 @@ inline bool display(){
     esp_lcd_rgb_panel_config_t cfg{};
     cfg.clk_src=LCD_CLK_SRC_DEFAULT;
     auto &t=cfg.timings;
-    t.pclk_hz=12500000;
     t.h_res=nativeW; t.v_res=nativeH;
+    t.flags.pclk_active_neg=1;
+#if HEXDECK_PANEL==70
+    t.pclk_hz=12500000;
+    t.hsync_pulse_width=30; t.hsync_back_porch=16; t.hsync_front_porch=210;
+    t.vsync_pulse_width=13; t.vsync_back_porch=10; t.vsync_front_porch=22;
+    t.flags.hsync_idle_low=1; t.flags.vsync_idle_low=1;
+#else
+    t.pclk_hz=HEXDECK_PANEL==50?16000000:12500000;
     t.hsync_pulse_width=4; t.hsync_back_porch=8; t.hsync_front_porch=8;
     t.vsync_pulse_width=4; t.vsync_back_porch=8; t.vsync_front_porch=8;
-    t.flags.pclk_active_neg=1;
+#endif
     cfg.data_width=16;
     cfg.bits_per_pixel=16;
     cfg.num_fbs=1;
     // Internal bounce buffers keep the panel fed while the CPU writes PSRAM.
     cfg.bounce_buffer_size_px=nativeW*10;
     cfg.dma_burst_size=64;
-    cfg.hsync_gpio_num=39; cfg.vsync_gpio_num=41; cfg.de_gpio_num=40;
-    cfg.pclk_gpio_num=42; cfg.disp_gpio_num=-1;
     // Data lines 0-4 blue, 5-10 green, 11-15 red.
+#if HEXDECK_PANEL==70
+    cfg.hsync_gpio_num=39; cfg.vsync_gpio_num=40; cfg.de_gpio_num=41;
+    const int data[16]={15,7,6,5,4, 9,46,3,8,16,1, 14,21,47,48,45};
+#else
+    cfg.hsync_gpio_num=39; cfg.vsync_gpio_num=41; cfg.de_gpio_num=40;
     const int data[16]={8,3,46,9,1, 5,6,7,15,16,4, 45,48,47,21,14};
+#endif
+    cfg.pclk_gpio_num=42; cfg.disp_gpio_num=-1;
     for(int i=0;i<16;i++)cfg.data_gpio_nums[i]=data[i];
     cfg.flags.fb_in_psram=1;
     if(esp_lcd_new_rgb_panel(&cfg,&screen)!=ESP_OK)return false;

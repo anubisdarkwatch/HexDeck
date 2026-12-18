@@ -88,7 +88,7 @@ void showList() {
     page = Page::List;
     header(bluetooth ? "BLE EXPLORER" : "WI-FI SURVEY");
     char info[96];
-    if (failed) snprintf(info,sizeof(info),"C6 radio error. Retry or check ESP-Hosted firmware.");
+    if (failed) snprintf(info,sizeof(info),"Radio error. Tap Rescan to retry.");
     else if (!count) snprintf(info,sizeof(info),"No %s heard. Tap Rescan.",bluetooth?"advertisers":"access points");
     else if (bluetooth) snprintf(info,sizeof(info),"%d advertisers%s  |  %d-%d  |  strongest first",count,count==ble::Limit?" (limit)":"",first+1,std::min(first+Rows,count));
     else snprintf(info,sizeof(info),"%d APs heard  |  %d-%d of %d  |  strongest first",
@@ -592,7 +592,7 @@ void settingsScreen() {
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,156,text);
     label(18,217,"Hieroglyph rain    Splash and home menu");
     label(18,284,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
-    label(18,348,"HEXDECK 1.3.0  /  ESP32-8048S043  /  Anubis Darkwatch");
+    label(18,348,HEXDECK_LABEL);
     button(0,160,"Logger time");
     button(160,160,"Watch time");
     button(320,160,darkwatch::rain::enabled?"Rain: on":"Rain: off",darkwatch::rain::enabled);

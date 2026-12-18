@@ -4,7 +4,12 @@ base=Path(__file__).resolve().parents[1]/'docs'
 # board key, filename marker, chip, ESP image chip ID, bootloader offset, version
 boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,'1.3.1'),
         ('tab','Tab5','ESP32-P4',18,0x2000,'1.2.2'),
-        ('s3','ESP32-8048S043','ESP32-S3',9,0x0,'1.3.0')]
+        ('s3','ESP32-8048S043','ESP32-S3',9,0x0,'1.3.1'),
+        ('s5','ESP32-8048S050','ESP32-S3',9,0x0,'1.3.1'),
+        ('s7','ESP32-8048S070','ESP32-S3',9,0x0,'1.3.1'),
+        ('cyd','Lite-CYD','ESP32',0,0x1000,'1.0.0'),
+        ('core2','Lite-M5Stack-Core2','ESP32',0,0x1000,'1.0.0'),
+        ('cores3','Lite-M5Stack-CoreS3','ESP32-S3',9,0x0,'1.0.0')]
 data=[]
 for f in sorted((base/'firmware').glob('*.bin')):
     board,_,chip,chip_id,boot,version=next(b for b in boards if '-'+b[1]+'-' in f.name)
@@ -15,8 +20,11 @@ for f in sorted((base/'firmware').glob('*.bin')):
         recent='v3.01-plus' in f.name
         lo,hi=(301,399) if recent else (1,199)
     else:
+        # esptool-js reports ESP32 revisions as 0-3 and S3 as major*100+minor.
         lo,hi=0,99
+    # Flash size from the bootloader header, in MB (the installer checks it).
+    flash=1<<(raw[boot+3]>>4)
     data.append(dict(board=board,chip=chip,chipId=chip_id,boot=boot,min=lo,max=hi,
-                     version=version,file=f.name,size=len(raw),sha=hashlib.sha256(raw).hexdigest()))
-assert len(data)==4 and {d['board'] for d in data}=={'lily','tab','s3'}
+                     flash=flash,version=version,file=f.name,size=len(raw),sha=hashlib.sha256(raw).hexdigest()))
+assert len(data)==9 and {d['board'] for d in data}=={b[0] for b in boards}
 (base/'images.js').write_text("export const images = "+json.dumps(data,indent=2)+";\n")

@@ -6,6 +6,7 @@
 #include <vector>
 uint32_t millis(){return 0;}
 s3::Canvas panel;
+#define HEXDECK_TAG "ESP32-S3 4.3\"  /  2.4 GHz + BLE"
 #include "../firmware/HexDeck/Darkwatch.h"
 using namespace s3;
 

@@ -1,0 +1,82 @@
+#pragma once
+// Included inside namespace darkwatch. Lite version of the hieroglyph rain:
+// 12-pixel glyphs over the splash, and down the edges of the home tiles.
+namespace rain {
+constexpr unsigned frameMs=80;
+constexpr uint16_t rainColor=0x6801;
+constexpr int cell=assets::glyphSize;
+constexpr unsigned columns=26, rows=17;
+inline bool enabled=true;
+inline unsigned lastFrame=0;
+inline uint32_t startTime=0;
+inline uint16_t cache[columns][rows]{};
+inline uint16_t patch[cell*cell];
+
+inline uint32_t mix(uint32_t n) {
+    n=(n^(n>>16))*0x7feb352du;
+    n=(n^(n>>15))*0x846ca68bu;
+    return n^(n>>16);
+}
+inline void column(unsigned col,int x,int top,unsigned count,unsigned frame,bool onSplash) {
+    uint32_t seed=mix(col+29);
+    unsigned speed=3+seed%4;
+    unsigned gap=9+(seed>>5)%7;
+    unsigned clock=frame+(seed>>10)%101;
+    unsigned step=clock/speed;
+    unsigned phase=clock%speed;
+    for (unsigned r=0;r<count;++r) {
+        int y=top+int(r)*(onSplash?14:13);
+        unsigned age=(step+gap-r%gap)%gap;
+        unsigned level=0;
+        if (age<8) {
+            constexpr unsigned fade[]={15,9,7,5,4,3,2,1,0};
+            level=(fade[age]*(speed-phase)+fade[age+1]*phase+speed/2)/speed;
+        }
+        unsigned cycle=(step+gap-r%gap)/gap;
+        unsigned sign=mix(seed+131*r+cycle)%assets::glyphCount;
+        unsigned code=level?1+sign*16+level:0;
+        if (cache[col][r]==code) continue;
+        cache[col][r]=code;
+        int intensity=level*(onSplash?9:13);
+        const auto *mask=assets::hieroglyphs+sign*cell*cell/2;
+        bool clear=true;
+        for (int v=0;v<cell;++v) {
+            for (int u=0;u<cell;++u) {
+                int i=v*cell+u;
+                // Only fall through black: the artwork stays on top.
+                uint16_t bg=onSplash?splashPixel(x+u,y+v):black;
+                if (bg!=black) clear=false;
+                unsigned amount=(alpha(mask,i)*intensity+112)/225;
+                patch[i]=bg==black?blend(black,rainColor,amount):bg;
+            }
+        }
+        if (onSplash && !clear && level) continue;
+        panel.pushImage(x,y,cell,cell,patch);
+    }
+}
+inline void draw(unsigned frame,bool onSplash) {
+    if (onSplash) {
+        for (unsigned c=0;c<columns;++c) column(c,4+c*12,2,rows,frame,true);
+        return;
+    }
+    // Two columns inside each home tile, either side of the icon.
+    for (int tile=0;tile<6;++tile) {
+        int left=5+105*(tile%3),top=42+94*(tile/3);
+        column(tile*2,left+8,top+8,4,frame,false);
+        column(tile*2+1,left+81,top+8,4,frame,false);
+    }
+}
+inline void begin(uint32_t now,bool onSplash) {
+    startTime=now;
+    lastFrame=0;
+    memset(cache,0,sizeof(cache));
+    if (enabled) draw(0,onSplash);
+}
+inline void tick(uint32_t now,bool onSplash) {
+    if (!enabled) return;
+    unsigned frame=(now-startTime)/frameMs;
+    if (frame==lastFrame) return;
+    lastFrame=frame;
+    draw(frame,onSplash);
+}
+}

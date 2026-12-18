@@ -24,14 +24,14 @@ jobs:
         run: python3 tools/check_shared.py
       - name: Board host tests
         run: |
-          for board in tab5 lilygo-p4 esp32-8048s043; do
+          for board in tab5 lilygo-p4 esp32-8048s043 lite; do
             echo "::group::$board"
             bash "boards/$board/tests/run.sh"
             echo "::endgroup::"
           done
       - name: Published firmware checksums
         run: |
-          for board in tab5 lilygo-p4 esp32-8048s043; do
+          for board in tab5 lilygo-p4 esp32-8048s043 lite; do
             (cd "boards/$board" && sha256sum -c SHA256SUMS.txt)
           done
       - name: Installer manifest is current
@@ -64,6 +64,32 @@ jobs:
             core: 3.3.13
             sketch: boards/esp32-8048s043/firmware/HexDeck
             fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            flags: -DHEXDECK_PANEL=43
+          - name: ESP32-8048S050
+            core: 3.3.13
+            sketch: boards/esp32-8048s043/firmware/HexDeck
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            flags: -DHEXDECK_PANEL=50
+          - name: ESP32-8048S070
+            core: 3.3.13
+            sketch: boards/esp32-8048s043/firmware/HexDeck
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            flags: -DHEXDECK_PANEL=70
+          - name: HEXDECK Lite CYD (ESP32-2432S028R)
+            core: 3.3.13
+            lovyan: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M
+          - name: HEXDECK Lite M5Stack Core2
+            core: 3.3.13
+            m5: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:m5stack_core2:PartitionScheme=huge_app,PSRAM=disabled
+          - name: HEXDECK Lite M5Stack CoreS3
+            core: 3.3.13
+            m5: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:m5stack_cores3:PartitionScheme=huge_app,PSRAM=enabled
           - name: M5Stack Tab5 (pre-V3)
             core: 3.3.7
             m5: true
@@ -93,5 +119,12 @@ jobs:
             git -C "$lib/$name" fetch -q --depth 1 "https://github.com/m5stack/$name" "$rev"
             git -C "$lib/$name" checkout -q FETCH_HEAD
           done
+      - name: Install pinned LovyanGFX
+        if: matrix.lovyan
+        run: |
+          lib="$HOME/Arduino/libraries/LovyanGFX"
+          git init -q "$lib"
+          git -C "$lib" fetch -q --depth 1 https://github.com/lovyan03/LovyanGFX 6b09d5c3bec906ad1b4b736ef5bb0060f097cdf9
+          git -C "$lib" checkout -q FETCH_HEAD
       - name: Compile
-        run: arduino-cli compile --warnings default -b "${{ matrix.fqbn }}" --build-path build "${{ matrix.sketch }}"
+        run: arduino-cli compile --warnings default -b "${{ matrix.fqbn }}" --build-property "compiler.cpp.extra_flags=${{ matrix.flags }}" --build-path build "${{ matrix.sketch }}"

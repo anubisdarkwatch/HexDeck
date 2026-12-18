@@ -19,7 +19,7 @@ identical = {
     ('lilygo-p4', 'esp32-8048s043'): [fw + 'partitions.csv', 'tests/run.sh'],
 }
 # Lines allowed to differ between the LILYGO and ESP32-S3 ports.
-board_lines = [r'clock\(stamp', r'HEXDECK \d+\.\d+\.\d+ +/', r'WiFi\.setPins', r'2\.4 GHz \+ BLE',
+board_lines = [r'clock\(stamp', r'HEXDECK \d+\.\d+\.\d+ +/', r'WiFi\.setPins', r'2\.4 GHz \+ BLE', r'HEXDECK_(TAG|LABEL)', r'C6 radio error|Radio error\. Tap Rescan',
                r'^// .*(T-Display-P4|ESP32-S3).*(transport|radio)']
 similar = {('lilygo-p4', 'esp32-8048s043'): [fw + 'main.cpp', fw + 'Radio.h', fw + 'Darkwatch.h']}
 
@@ -38,6 +38,21 @@ for (a, b), files in similar.items():
                 text = line[1:].strip()
                 if not any(re.search(p, text) for p in board_lines):
                     errors.append(f'{name}: unexpected {a}/{b} difference: {line}')
+# HEXDECK Lite keeps main.cpp's logic and replaces only label(), which fits and
+# word-wraps text for 320 x 240 panels.
+lite = root / 'lite/firmware/HexDeckLite/'
+for name in ['Advertisement.h', 'FieldCard.h', 'FieldFormat.h', 'Monitor.h']:
+    if (lite / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
+        errors.append(f'lite/{name} differs from esp32-8048s043')
+def without_label(path):
+    text = path.read_text()
+    start = text.index('void label(int x,int y,const char *value,int size=2) {')
+    end = text.index('\n}\n', start) + 3
+    return (text[:start] + text[end:]).splitlines()
+for line in difflib.unified_diff(without_label(root / 'esp32-8048s043' / fw / 'main.cpp'),
+                                 without_label(lite / 'main.cpp'), lineterm='', n=0):
+    if line[:1] in '+-' and not line.startswith(('+++', '---')) and not re.search(r'clock\(stamp', line):
+        errors.append(f'lite/main.cpp: unexpected difference from esp32-8048s043: {line}')
 if errors:
     print('\n'.join(errors))
     sys.exit(1)

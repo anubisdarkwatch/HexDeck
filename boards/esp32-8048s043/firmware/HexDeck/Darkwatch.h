@@ -109,7 +109,7 @@ inline void masthead(bool touchReady) {
         return blend(black,(x>=81 && x<176)?red:gold,alpha(logo.bits,y*logo.w+x));
     });
     signature(974,10,red);
-    center(366,0,548,94,touchReady?"ESP32-S3 4.3\"  /  2.4 GHz + BLE":"TOUCH OFFLINE",
+    center(366,0,548,94,touchReady?HEXDECK_TAG:"TOUCH OFFLINE",
            assets::small,touchReady?sand:red,black,1);
     panel.fillRect(24,106,1232,1,bronze);
     panel.fillRect(24,105,286,3,red);
