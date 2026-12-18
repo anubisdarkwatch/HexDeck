@@ -59,10 +59,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 4,
-    "version": "1.0.1",
-    "file": "HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.1.bin",
-    "size": 2179168,
-    "sha": "8cf2d4e8036f0fcfa707df6e587774a54cc4564ba9f6a2d4eacaee04bdd3d3fa"
+    "version": "1.0.2",
+    "file": "HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.2.bin",
+    "size": 2186848,
+    "sha": "d1b171c0cfa2fe0f75619c20543ef83e013d9b6bb2f0f04f813d047d8bcb19eb"
   },
   {
     "board": "core2",

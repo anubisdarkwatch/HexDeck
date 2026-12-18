@@ -19,7 +19,7 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 | ESP32-8048S050C · 5″ | 1.3.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v1.3.1.bin) |
 | ESP32-8048S070C · 7″ | 1.3.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v1.3.1.bin) |
 | ESP32-2432S028R · 2.8″ CYD | Lite 1.0.1 · experimental, boots on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v1.0.1.bin) |
-| ESP32-2432S032C · 3.2″ CYD | Lite 1.0.1 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.1.bin) |
+| ESP32-2432S032 · 3.2″ CYD | Lite 1.0.2 · experimental, boots on hardware, touch detection untested | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.2.bin) |
 | M5Stack Core2 | Lite 1.0.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v1.0.0.bin) |
 | M5Stack CoreS3 | Lite 1.0.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v1.0.0.bin) |
 

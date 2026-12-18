@@ -8,8 +8,8 @@ targets={'cyd':('ESP32',0,0x1000,'4MB','HexDeck-Lite-CYD-ESP32-2432S028R'),
          'core2':('ESP32',0,0x1000,'16MB','HexDeck-Lite-M5Stack-Core2'),
          'cores3':('ESP32-S3',9,0x0,'16MB','HexDeck-Lite-M5Stack-CoreS3')}
 chip,chip_id,boot_at,flash,name=targets[target]
-# The CYD images took the touch fix in 1.0.1; the M5 boards are unchanged.
-version='1.0.1' if target.startswith('cyd') else '1.0.0'
+# CYD 2.8": touch fix in 1.0.1. CYD 3.2": touch controller detection in 1.0.2.
+version={'cyd':'1.0.1','cyd32':'1.0.2'}.get(target,'1.0.0')
 base=Path(__file__).resolve().parent
 esp=Path(os.environ.get('ARDUINO_DIRECTORIES_DATA',Path.home()/'.arduino15'))/'packages/esp32/tools/esptool_py/5.3.1/esptool'
 out=base.parents[1]/'docs/firmware'

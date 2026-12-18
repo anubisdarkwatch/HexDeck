@@ -8,7 +8,7 @@ boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,'1.3.1'),
         ('s5','ESP32-8048S050','ESP32-S3',9,0x0,'1.3.1'),
         ('s7','ESP32-8048S070','ESP32-S3',9,0x0,'1.3.1'),
         ('cyd','Lite-CYD-ESP32-2432S028R','ESP32',0,0x1000,'1.0.1'),
-        ('cyd32','Lite-CYD-ESP32-2432S032C','ESP32',0,0x1000,'1.0.1'),
+        ('cyd32','Lite-CYD-ESP32-2432S032C','ESP32',0,0x1000,'1.0.2'),
         ('core2','Lite-M5Stack-Core2','ESP32',0,0x1000,'1.0.0'),
         ('cores3','Lite-M5Stack-CoreS3','ESP32-S3',9,0x0,'1.0.0')]
 data=[]

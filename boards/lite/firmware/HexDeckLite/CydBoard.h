@@ -5,10 +5,13 @@
 //   -DHEXDECK_CYD_ST7789   two-USB boards that use an ST7789 controller
 //   -DHEXDECK_CYD_INVERT   panels that show inverted colours
 //   -DHEXDECK_CYD_FLIP     touch that reads mirrored on both axes
-// -DHEXDECK_CYD_32 builds for the 3.2-inch ESP32-2432S032C instead: ST7789 IPS
-// panel (SPI mode 3, backlight 27) and GT911 capacitive touch on I2C 33/32.
+// -DHEXDECK_CYD_32 builds for the 3.2-inch ESP32-2432S032 instead: ST7789 IPS
+// panel (SPI mode 3, backlight 27). Its touch controller differs between
+// batches, so it is found at boot: GT911, CST816/CST820 or FT6x36 capacitive
+// on I2C 33/32 (reset 25), else XPT2046 resistive sharing the panel's SPI bus.
 #include <LovyanGFX.hpp>
 #ifdef HEXDECK_CYD_32
+#include <Wire.h>
 #define HEXDECK_CYD_ST7789
 #endif
 
@@ -20,9 +23,6 @@ class CydPanel : public lgfx::LGFX_Device {
 #endif
     lgfx::Bus_SPI bus;
     lgfx::Light_PWM light;
-#ifdef HEXDECK_CYD_32
-    lgfx::Touch_GT911 touchPanel;
-#endif
 public:
     CydPanel() {
         auto b=bus.config();
@@ -54,22 +54,16 @@ public:
 #endif
         l.invert=false; l.freq=12000; l.pwm_channel=7;
         light.config(l); lcd.setLight(&light);
-#ifdef HEXDECK_CYD_32
-        auto t=touchPanel.config();
-        t.x_min=0; t.x_max=239; t.y_min=0; t.y_max=319;
-        t.pin_int=21; t.pin_rst=25; t.bus_shared=false; t.offset_rotation=0;
-        t.i2c_port=1; t.i2c_addr=0x5D; t.pin_sda=33; t.pin_scl=32; t.freq=400000;
-        touchPanel.config(t); lcd.setTouch(&touchPanel);
-#endif
         setPanel(&lcd);
     }
 };
 inline CydPanel panel;
 constexpr int CardCS=5,CardClock=20000000;
 #ifdef HEXDECK_CYD_32
-constexpr char BoardName[]="ESP32-2432S032C", Bands[]="2.4 GHz";
-constexpr char TouchName[]="GT911  /  320 x 240 ST7789 IPS";
-#define HEXDECK_LABEL "HEXDECK Lite 1.0.1  /  CYD 3.2\""
+constexpr char BoardName[]="ESP32-2432S032", Bands[]="2.4 GHz";
+namespace board { inline char touchName[48]="No touch controller found"; }
+inline const char *TouchName=board::touchName;
+#define HEXDECK_LABEL "HEXDECK Lite 1.0.2  /  CYD 3.2\""
 #else
 constexpr char BoardName[]="ESP32-2432S028R", Bands[]="2.4 GHz";
 constexpr char TouchName[]="XPT2046  /  320 x 240 ILI9341";
@@ -116,15 +110,147 @@ inline bool beginPanel() {
     return panel.width()==W && panel.height()==H;
 }
 #ifdef HEXDECK_CYD_32
-inline bool beginTouch() { return panel.touch()!=nullptr; }
-// LovyanGFX maps GT911 points through the panel rotation. One tap per press.
+namespace board {
+constexpr int TouchSDA=33, TouchSCL=32, TouchRST=25, TouchINT=21;
+enum class Chip : uint8_t { None, GT911, CST8xx, FT6x36, XPT2046 };
+inline Chip chip=Chip::None;
+inline uint8_t address=0;
+inline int spanX=240, spanY=320;   // the controller's own axis ranges
+inline uint32_t polled=0;
+inline lgfx::Touch_XPT2046 resistive;
+inline bool readRegs(uint16_t reg,bool wide,uint8_t *out,size_t n) {
+    Wire.beginTransmission(address);
+    if (wide) Wire.write(uint8_t(reg>>8));
+    Wire.write(uint8_t(reg));
+    if (Wire.endTransmission(false)!=0) return false;
+    if (Wire.requestFrom(address,uint8_t(n))!=n) return false;
+    for (size_t i=0;i<n;++i) out[i]=Wire.read();
+    return true;
+}
+inline bool writeReg(uint16_t reg,bool wide,uint8_t value) {
+    Wire.beginTransmission(address);
+    if (wide) Wire.write(uint8_t(reg>>8));
+    Wire.write(uint8_t(reg)); Wire.write(value);
+    return Wire.endTransmission()==0;
+}
+inline bool answers(uint8_t a) { Wire.beginTransmission(a); return Wire.endTransmission()==0; }
+// Reset with INT held low so a GT911 takes address 0x5D, then give the chip
+// the 50+ ms it needs before it answers on I2C.
+inline void resetController() {
+    pinMode(TouchINT,OUTPUT); digitalWrite(TouchINT,LOW);
+    pinMode(TouchRST,OUTPUT); digitalWrite(TouchRST,LOW);
+    delay(12);
+    digitalWrite(TouchRST,HIGH);
+    delay(8);
+    pinMode(TouchINT,INPUT);
+    delay(60);
+}
+inline bool findCapacitive() {
+    Wire.begin(TouchSDA,TouchSCL,400000);
+    Wire.setTimeOut(20);
+    for (int attempt=0;attempt<12;++attempt) {
+        for (uint8_t a:{0x5D,0x14,0x15,0x38}) {
+            if (!answers(a)) continue;
+            address=a;
+            if (a==0x5D || a==0x14) {
+                chip=Chip::GT911;
+                uint8_t r[4];
+                if (readRegs(0x8048,true,r,4)) {
+                    int x=r[0]|(r[1]<<8), y=r[2]|(r[3]<<8);
+                    if (x>=100 && x<=4096 && y>=100 && y<=4096) { spanX=x; spanY=y; }
+                }
+                writeReg(0x814E,true,0);
+                snprintf(touchName,sizeof(touchName),"GT911 at 0x%02X  /  ST7789 IPS",a);
+            } else if (a==0x15) {
+                chip=Chip::CST8xx;
+                writeReg(0xFE,false,1);   // keep it from sleeping between touches
+                snprintf(touchName,sizeof(touchName),"CST816/CST820  /  ST7789 IPS");
+            } else {
+                chip=Chip::FT6x36;
+                snprintf(touchName,sizeof(touchName),"FT6x36  /  ST7789 IPS");
+            }
+            return true;
+        }
+        delay(25);
+    }
+    Wire.end();
+    return false;
+}
+// The resistive model shares the panel's SPI bus: touch CS 33, pen IRQ 36.
+inline bool useResistive() {
+    auto t=resistive.config();
+    t.spi_host=HSPI_HOST; t.freq=1000000; t.bus_shared=true;
+    t.pin_sclk=14; t.pin_mosi=13; t.pin_miso=12; t.pin_cs=33; t.pin_int=36;
+    t.x_min=300; t.x_max=3900; t.y_min=200; t.y_max=3900; t.offset_rotation=0;
+    resistive.config(t);
+    panel.getPanel()->setTouch(&resistive);
+    if (!panel.getPanel()->initTouch()) return false;
+    chip=Chip::XPT2046;
+    snprintf(touchName,sizeof(touchName),"XPT2046 (resistive)  /  ST7789 IPS");
+    return true;
+}
+// -1: no new report yet, 0: no finger, 1: finger at (nx, ny) in controller units.
+inline int point(int &nx,int &ny) {
+    uint8_t r[5];
+    if (chip==Chip::GT911) {
+        uint8_t status;
+        if (!readRegs(0x814E,true,&status,1) || !(status&0x80)) return -1;
+        int count=status&0x0F;
+        bool ok=count>0 && readRegs(0x8150,true,r,4);
+        writeReg(0x814E,true,0);
+        if (!ok) return count>0?-1:0;
+        nx=r[0]|(r[1]<<8); ny=r[2]|(r[3]<<8);
+        return 1;
+    }
+    // CST8xx and FT6x36 share the FocalTech layout from register 0x02.
+    if (!readRegs(0x02,false,r,5)) return chip==Chip::CST8xx?0:-1;
+    if ((r[0]&0x0F)==0) return 0;
+    nx=((r[1]&0x0F)<<8)|r[2]; ny=((r[3]&0x0F)<<8)|r[4];
+    return 1;
+}
+inline void showChip() {
+    panel.setFont(&fonts::Font0);
+    panel.setTextDatum(textdatum_t::bottom_left);
+    panel.setTextColor(chip==Chip::None?panel.color565(220,60,60):panel.color565(150,120,70),panel.color565(0,0,0));
+    char text[64];
+    snprintf(text,sizeof(text),"Touch: %s",chip==Chip::None?"not found":touchName);
+    panel.drawString(text,4,H-3);
+}
+}
+inline bool beginTouch() {
+    using namespace board;
+    resetController();
+    bool found=findCapacitive() || useResistive();
+    showChip();
+    Serial.begin(115200);
+    Serial.printf("HEXDECK touch: %s\n",found?touchName:"none found");
+    return found;
+}
+// Capacitive controllers are polled every 10 ms and mapped from their portrait
+// axes to the landscape screen the way LovyanGFX turns the panel (rotation 1).
+// One tap per press.
 inline bool readTouch(int &x,int &y) {
-    int32_t tx,ty;
-    bool down=panel.getTouch(&tx,&ty)>0;
-    if (!down) { board::held=false; return false; }
-    if (board::held) return false;
-    board::held=true;
-    x=std::clamp(int(tx),0,W-1); y=std::clamp(int(ty),0,H-1);
+    using namespace board;
+    bool down;
+    if (chip==Chip::XPT2046) {
+        int32_t tx,ty;
+        down=panel.getTouch(&tx,&ty)>0;
+        x=tx; y=ty;
+    } else {
+        if (millis()-polled<10) return false;
+        polled=millis();
+        int nx,ny,state=point(nx,ny);
+        if (state<0) return false;
+        down=state==1;
+        if (down) {
+            if (spanX<=spanY) { x=ny*W/spanY; y=(H-1)-nx*H/spanX; }
+            else { x=nx*W/spanX; y=ny*H/spanY; }
+        }
+    }
+    if (!down) { held=false; return false; }
+    if (held) return false;
+    held=true;
+    x=std::clamp(x,0,W-1); y=std::clamp(y,0,H-1);
 #ifdef HEXDECK_CYD_FLIP
     x=W-1-x; y=H-1-y;
 #endif

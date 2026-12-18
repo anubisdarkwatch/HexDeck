@@ -1,4 +1,4 @@
-# HEXDECK Lite 1.0.1 · 320 × 240 boards
+# HEXDECK Lite · 320 × 240 boards
 
 HEXDECK Lite runs the same six tools (Wi-Fi Survey, BLE Explorer, Network Tools, Watch Mode, Field Logger and Settings) on small 320 × 240 touchscreens. It uses the same scan, watch and logging code as the full firmware. The interface is a version of the Darkwatch artwork redrawn at panel resolution: tiles, bevels, signal meters, inspector panel, channel map and hieroglyph rain.
 
@@ -7,13 +7,13 @@ HEXDECK Lite runs the same six tools (Wi-Fi Survey, BLE Explorer, Network Tools,
 | Board | Chip | Image |
 | --- | --- | --- |
 | ESP32-2432S028R 2.8″ “Cheap Yellow Display” (CYD) | ESP32, 4 MB flash | `HexDeck-Lite-CYD-ESP32-2432S028R-v1.0.1.bin` |
-| ESP32-2432S032C 3.2″ CYD (capacitive) | ESP32, 4 MB flash | `HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.1.bin` |
+| ESP32-2432S032 3.2″ CYD (any touch variant) | ESP32, 4 MB flash | `HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.2.bin` |
 | M5Stack Core2 (and Core2 v1.1) | ESP32, 16 MB flash | `HexDeck-Lite-M5Stack-Core2-v1.0.0.bin` |
 | M5Stack CoreS3 / CoreS3-SE | ESP32-S3, 16 MB flash | `HexDeck-Lite-M5Stack-CoreS3-v1.0.0.bin` |
 
 ## Status
 
-**Experimental.** The 2.8″ CYD installs from the web installer and boots on hardware. 1.0.1 fixes its touch mapping, which read both axes reversed in 1.0.0. The 1.0.1 touch fix, the 3.2″ board and the M5 boards have not been run on hardware yet. Every image passes the same packaging checks as the other boards. `tests/run.sh` draws every main screen with the real drawing kit and `label()` from `main.cpp`, and fails if anything lands off the panel. Radio and SD testing on real boards is still pending.
+**Experimental.** The 2.8″ CYD installs from the web installer and boots on hardware. 1.0.1 fixes its touch mapping, which read both axes reversed in 1.0.0. The 3.2″ board boots and draws on hardware, but 1.0.1 got no touch response from it. 1.0.2 detects its touch controller at boot instead of assuming a GT911. The 2.8″ touch fix, the 3.2″ touch detection and the M5 boards have not been run on hardware yet. Every image passes the same packaging checks as the other boards. `tests/run.sh` draws every main screen with the real drawing kit and `label()` from `main.cpp`, and fails if anything lands off the panel. Radio and SD testing on real boards is still pending.
 
 ## Install
 
@@ -35,7 +35,7 @@ The released image is for the common single-USB ILI9341 board. Rebuild with one 
 - `-DHEXDECK_CYD_INVERT`: panels with inverted colours.
 - `-DHEXDECK_CYD_FLIP`: touch that reads mirrored.
 
-**CYD 3.2″ (ESP32-2432S032C).** Built from the same source with `-DHEXDECK_CYD_32`. ST7789 IPS panel on HSPI (SCK 14, MOSI 13, MISO 12, CS 15, DC 2, SPI mode 3, colour inversion on), backlight on GPIO 27, and GT911 capacitive touch on I2C (SDA 33, SCL 32, RST 25, INT 21). LovyanGFX's GT911 driver tries both I2C addresses and maps touches through the panel rotation. microSD uses the same pins as the 2.8″ board. The resistive S032R is not supported.
+**CYD 3.2″ (ESP32-2432S032).** Built from the same source with `-DHEXDECK_CYD_32`. ST7789 IPS panel on HSPI (SCK 14, MOSI 13, MISO 12, CS 15, DC 2, SPI mode 3, colour inversion on), backlight on GPIO 27. Batches of this board ship with different touch controllers, so 1.0.2 finds it at boot. It resets the controller (RST 25, with INT 21 held low), waits 80 ms and looks on I2C (SDA 33, SCL 32) for a GT911 (0x5D or 0x14), CST816/CST820 (0x15) or FT6x36 (0x38). It polls whichever answers every 10 ms. If none answers, it assumes the resistive S032R and reads an XPT2046 that shares the panel's SPI bus (CS 33, IRQ 36). The boot screen prints the controller it found in its bottom-left corner, and the board writes it to the serial port at 115200 baud. 1.0.1 used LovyanGFX's GT911 driver, which allows only a few milliseconds after reset and reads only while INT is low; it got no touch response on hardware. microSD uses the same pins as the 2.8″ board.
 
 **M5Stack Core2.** Uses M5GFX directly, which detects the board, powers the LCD through the AXP192 and reads the FT6336 touch panel. M5Unified would not fit: with Wi-Fi and Bluedroid it overflows the original ESP32's IRAM by about 100 bytes, because of its LED and audio drivers. Build with PSRAM disabled (Lite does not use it). The BM8563 RTC timestamps logger rounds. microSD shares the LCD's SPI bus (SCK 18, MISO 38, MOSI 23, CS 4). Taps on the three soft-button marks below the screen are ignored.
 
