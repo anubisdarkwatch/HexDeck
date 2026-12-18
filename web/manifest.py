@@ -2,8 +2,8 @@ from pathlib import Path
 import hashlib,json
 base=Path(__file__).resolve().parents[1]/'docs'
 # board key, filename marker, chip, ESP image chip ID, bootloader offset, version
-boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,'1.3.0'),
-        ('tab','Tab5','ESP32-P4',18,0x2000,'1.2.1'),
+boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,'1.3.1'),
+        ('tab','Tab5','ESP32-P4',18,0x2000,'1.2.2'),
         ('s3','ESP32-8048S043','ESP32-S3',9,0x0,'1.3.0')]
 data=[]
 for f in sorted((base/'firmware').glob('*.bin')):
