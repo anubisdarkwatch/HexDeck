@@ -6,9 +6,9 @@
 namespace darkwatch {
 using assets::Face;
 using assets::Image;
-constexpr uint16_t black=0x0000, gold=0xFE68, light=0xFF54, red=0xF904;
+constexpr uint16_t black=0x0000, gold=0xE589, light=0xFF54, red=0xF904;
 constexpr uint16_t panelBlack=0x1082, wine=0x4001, ruby=0xB062, sand=0xD590;
-constexpr uint16_t outline=0x7264, bronze=0xAB85, brass=0xE528, darkGold=0x51A2;
+constexpr uint16_t outline=0x7264, bronze=0xAB85, brass=0xC4A6, darkGold=0x51A2;
 constexpr int HeaderH=29, NavTop=211;
 
 inline uint16_t blend(uint16_t base,uint16_t color,unsigned amount) {

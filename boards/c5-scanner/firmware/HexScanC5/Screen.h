@@ -19,7 +19,7 @@ constexpr int W=160, H=80;
 uint16_t fb[W*H];
 
 constexpr uint16_t rgb(int r,int g,int b) { return ((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3); }
-constexpr uint16_t Black=0, Gold=rgb(255,208,80), Red=rgb(255,40,32), Light=rgb(236,226,200),
+constexpr uint16_t Black=0, Gold=rgb(224,176,72), Red=rgb(255,40,32), Light=rgb(236,226,200),
     DarkGold=rgb(90,66,18), Dim=rgb(120,110,96), DeepRed=rgb(70,8,6);
 
 // ---- panel ----

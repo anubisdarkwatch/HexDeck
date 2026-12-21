@@ -15,7 +15,7 @@ for target,lo,hi,label in [('prev3',1,199,'preV3'),('postv3',301,399,'v3.01-plus
     def part(ext):
         return (d/('HexDeck.ino'+ext+'.bin')).read_bytes()
     full,boot,pt,app=map(part,['.merged','.bootloader','.partitions',''])
-    assert b'HEXDECK 1.3.1' in app
+    assert b'HEXDECK 1.3.2' in app
     for suffix in ('.bootloader',''):
         report=subprocess.check_output([esp,'image-info',d/('HexDeck.ino'+suffix+'.bin')],text=True)
         assert 'Detected image type: ESP32-P4' in report and report.count('(valid)')>=2 and 'Flash size: 16MB' in report,report
@@ -26,7 +26,7 @@ for target,lo,hi,label in [('prev3',1,199,'preV3'),('postv3',301,399,'v3.01-plus
         expected[off:off+len(data)]=data
     assert expected==full
     data=full[:65536+len(app)]
-    fname='HexDeck-T-Display-P4-AMOLED-'+label+'-v1.3.1.bin'
+    fname='HexDeck-T-Display-P4-AMOLED-'+label+'-v1.3.2.bin'
     (out/fname).write_bytes(data)
     sums.append(hashlib.sha256(data).hexdigest()+'  ../../docs/firmware/'+fname+'\n')
     print('Verified',fname,len(data))

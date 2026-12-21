@@ -15,7 +15,7 @@ namespace board { inline bool held=false; }
 #endif
 inline M5GFX panel;
 constexpr char BoardName[]="M5Stack Core2";
-#define HEXDECK_LABEL "HEXDECK Lite 1.1.0  /  M5Stack Core2"
+#define HEXDECK_LABEL "HEXDECK Lite 1.1.1  /  M5Stack Core2"
 // C5 dual-band scanner link: Port A, G32 / G33 (either way round).
 #define HEXDECK_LINK_A 32
 #define HEXDECK_LINK_B 33
@@ -55,7 +55,7 @@ inline bool readTouch(int &x,int &y) {
 #include <M5Unified.h>
 static auto &panel=M5.Display;
 constexpr char BoardName[]="M5Stack CoreS3";
-#define HEXDECK_LABEL "HEXDECK Lite 1.1.0  /  M5Stack CoreS3"
+#define HEXDECK_LABEL "HEXDECK Lite 1.1.1  /  M5Stack CoreS3"
 // C5 dual-band scanner link: Port A, G1 / G2 (either way round), with 5 V turned on.
 #define HEXDECK_LINK_A 1
 #define HEXDECK_LINK_B 2

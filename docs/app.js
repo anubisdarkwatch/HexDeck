@@ -1,5 +1,5 @@
-import {images} from './images.js?v=7';
-import {flashProtected,program,selectImage} from './installer.js?v=7';
+import {images} from './images.js?v=8';
+import {flashProtected,program,selectImage} from './installer.js?v=8';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
@@ -75,7 +75,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=7');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=8');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});
@@ -117,7 +117,7 @@ let enabled=!matchMedia('(prefers-reduced-motion: reduce)').matches,timer;
 const gilded=document.createElement('canvas');
 function gild(){
   gilded.width=atlas.naturalWidth;gilded.height=atlas.naturalHeight;
-  const g=gilded.getContext('2d');g.filter='hue-rotate(42deg) saturate(1.3) brightness(1.25)';g.drawImage(atlas,0,0);
+  const g=gilded.getContext('2d');g.filter='hue-rotate(38deg) saturate(1.05) brightness(1.08)';g.drawImage(atlas,0,0);
 }
 function draw(){
   const w=canvas.width,h=canvas.height,rows=Math.ceil(h/30);

@@ -21,15 +21,15 @@ constexpr int CardCS=10,CardClock=16000000;
 #if HEXDECK_PANEL==43
 constexpr char BoardName[]="ESP32-8048S043", Bands[]="2.4 GHz";
 #define HEXDECK_TAG "ESP32-S3 4.3\"  /  2.4 GHz + BLE"
-#define HEXDECK_LABEL "HEXDECK 1.4.0  /  ESP32-8048S043  /  Anubis Darkwatch"
+#define HEXDECK_LABEL "HEXDECK 1.4.1  /  ESP32-8048S043  /  Anubis Darkwatch"
 #elif HEXDECK_PANEL==50
 constexpr char BoardName[]="ESP32-8048S050", Bands[]="2.4 GHz";
 #define HEXDECK_TAG "ESP32-S3 5.0\"  /  2.4 GHz + BLE"
-#define HEXDECK_LABEL "HEXDECK 1.4.0  /  ESP32-8048S050  /  Anubis Darkwatch"
+#define HEXDECK_LABEL "HEXDECK 1.4.1  /  ESP32-8048S050  /  Anubis Darkwatch"
 #elif HEXDECK_PANEL==70
 constexpr char BoardName[]="ESP32-8048S070", Bands[]="2.4 GHz";
 #define HEXDECK_TAG "ESP32-S3 7.0\"  /  2.4 GHz + BLE"
-#define HEXDECK_LABEL "HEXDECK 1.4.0  /  ESP32-8048S070  /  Anubis Darkwatch"
+#define HEXDECK_LABEL "HEXDECK 1.4.1  /  ESP32-8048S070  /  Anubis Darkwatch"
 #else
 #error HEXDECK_PANEL must be 43, 50 or 70
 #endif
