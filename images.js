@@ -7,10 +7,10 @@ export const images = [
     "min": 0,
     "max": 199,
     "flash": 4,
-    "version": "1.0.0",
-    "file": "HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v1.0.0.bin",
+    "version": "1.0.1",
+    "file": "HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v1.0.1.bin",
     "size": 1112464,
-    "sha": "b508532e41fc9f00d69f1b9d2e2a4de091076fed41c44bdf4d5cc471bdd55947"
+    "sha": "67549259a0e78727523b2ecd340a3ecf5fec997a0f53eca7222362bc73d26341"
   },
   {
     "board": "c5dongle",
@@ -20,10 +20,10 @@ export const images = [
     "min": 0,
     "max": 199,
     "flash": 16,
-    "version": "1.0.0",
-    "file": "HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v1.0.0.bin",
+    "version": "1.0.1",
+    "file": "HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v1.0.1.bin",
     "size": 1161408,
-    "sha": "73ace968b0e31dfd5545f6c801f4b8fc7ffcac1c42285e104730f7226b5f3490"
+    "sha": "f6bcdfbcf80c888be55c68fe7923bb2c1c5a4f615215e2b9fb55be3564d2f89a"
   },
   {
     "board": "c5xiao",
@@ -33,10 +33,10 @@ export const images = [
     "min": 0,
     "max": 199,
     "flash": 8,
-    "version": "1.0.0",
-    "file": "HexDeck-C5-Scanner-XIAO-ESP32C5-v1.0.0.bin",
+    "version": "1.0.1",
+    "file": "HexDeck-C5-Scanner-XIAO-ESP32C5-v1.0.1.bin",
     "size": 1095968,
-    "sha": "04a75370e80a292187ee85b63050e07c9ed6f4e87d995ebc7167ab89905668c9"
+    "sha": "ebe900658ddd9d7ce8cadf7dd0f0538e2cf38f07f595bb3b2a6328d2868847e8"
   },
   {
     "board": "s3",
@@ -46,10 +46,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "1.4.0",
-    "file": "HexDeck-ESP32-8048S043-v1.4.0.bin",
+    "version": "1.4.1",
+    "file": "HexDeck-ESP32-8048S043-v1.4.1.bin",
     "size": 2625088,
-    "sha": "89007ba55aa8ad6f4bf2e0bd91a66238081d1160f5291457e0f0a82173c82a55"
+    "sha": "bd9665ebaa6ce45bd06c4c83bb0eec2f67b49ee04dae94be1471ff577134ba85"
   },
   {
     "board": "s5",
@@ -59,10 +59,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "1.4.0",
-    "file": "HexDeck-ESP32-8048S050-v1.4.0.bin",
+    "version": "1.4.1",
+    "file": "HexDeck-ESP32-8048S050-v1.4.1.bin",
     "size": 2625088,
-    "sha": "58d5dced721949a36a71097f5a5a90cfc90982a8a77ae857378ad262234f02b0"
+    "sha": "7919b6a80a7481d86b5cc6763c5f3ecd1827c78e53f7b5da5f13a7bba3c490f3"
   },
   {
     "board": "s7",
@@ -72,10 +72,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "1.4.0",
-    "file": "HexDeck-ESP32-8048S070-v1.4.0.bin",
+    "version": "1.4.1",
+    "file": "HexDeck-ESP32-8048S070-v1.4.1.bin",
     "size": 2625104,
-    "sha": "9264a0447e57dd337154dfedfb0039307b2d0ee2dc54a56d40ca2b5fc8f1ce11"
+    "sha": "fc8f19689b3e2ad7c10a345e34398e17e004644dd3f49022279aae5136453aff"
   },
   {
     "board": "cyd",
@@ -85,10 +85,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 4,
-    "version": "1.1.0",
-    "file": "HexDeck-Lite-CYD-ESP32-2432S028R-v1.1.0.bin",
+    "version": "1.1.1",
+    "file": "HexDeck-Lite-CYD-ESP32-2432S028R-v1.1.1.bin",
     "size": 2182432,
-    "sha": "5685d5e9da7bda393fae798c8cf8a5e2dcbdb93a1e0e6f0e9e1adcb0786152d8"
+    "sha": "b571543ec310d96dcfcf28938622b6f29852fdf320b6968cec351bef1bd5f918"
   },
   {
     "board": "cyd32",
@@ -98,10 +98,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 4,
-    "version": "1.1.0",
-    "file": "HexDeck-Lite-CYD-ESP32-2432S032C-v1.1.0.bin",
+    "version": "1.1.1",
+    "file": "HexDeck-Lite-CYD-ESP32-2432S032C-v1.1.1.bin",
     "size": 2189472,
-    "sha": "474664b55ef0c976103e95eea7a9a0279f01c83fb24e712dee0ebbc3f1965010"
+    "sha": "94f79e5d77ff74f7dd7481f8eb7685695bc61a9ce396994bc875f8f93569a74d"
   },
   {
     "board": "core2",
@@ -111,10 +111,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "1.1.0",
-    "file": "HexDeck-Lite-M5Stack-Core2-v1.1.0.bin",
+    "version": "1.1.1",
+    "file": "HexDeck-Lite-M5Stack-Core2-v1.1.1.bin",
     "size": 2241536,
-    "sha": "54afc364ee91623665e7993191ca81699612f23aa2f5bfa4d39bdebd50702cfe"
+    "sha": "52422ba9db6ad017fe80a97933f20a536ccb9392a06009983f1fa866d2e6b4a1"
   },
   {
     "board": "cores3",
@@ -124,10 +124,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "1.1.0",
-    "file": "HexDeck-Lite-M5Stack-CoreS3-v1.1.0.bin",
+    "version": "1.1.1",
+    "file": "HexDeck-Lite-M5Stack-CoreS3-v1.1.1.bin",
     "size": 1768096,
-    "sha": "eea521bd244993185e67b5e99044a48b5465aacc57ea4513d67d5a9265438372"
+    "sha": "bb504266d50fa03babce95dda59c988205a86e6b993475fd25a7ef4f1600c253"
   },
   {
     "board": "lily",
@@ -137,10 +137,10 @@ export const images = [
     "min": 1,
     "max": 199,
     "flash": 16,
-    "version": "1.3.1",
-    "file": "HexDeck-T-Display-P4-AMOLED-preV3-v1.3.1.bin",
-    "size": 2475872,
-    "sha": "acab3afe93854af009a3624084e121d3346c63fb6b8dcfd41c762d5a1a310ef1"
+    "version": "1.3.2",
+    "file": "HexDeck-T-Display-P4-AMOLED-preV3-v1.3.2.bin",
+    "size": 2477232,
+    "sha": "156e31f8c74062b0eee8f045a20e44cd6296cc3c2771c7b7140f81bc14db2d12"
   },
   {
     "board": "lily",
@@ -150,10 +150,10 @@ export const images = [
     "min": 301,
     "max": 399,
     "flash": 16,
-    "version": "1.3.1",
-    "file": "HexDeck-T-Display-P4-AMOLED-v3.01-plus-v1.3.1.bin",
-    "size": 2478224,
-    "sha": "ed59b2f13ad73644f417a1fd2b6540cdfade9f42e16ffe04d560ddbb2a9e2943"
+    "version": "1.3.2",
+    "file": "HexDeck-T-Display-P4-AMOLED-v3.01-plus-v1.3.2.bin",
+    "size": 2479568,
+    "sha": "a1368a41a9224f2688aa0ce6b8acaed1faf9f4c25e1a3b86456d12a5aa351f3e"
   },
   {
     "board": "tab",
@@ -163,9 +163,9 @@ export const images = [
     "min": 1,
     "max": 199,
     "flash": 16,
-    "version": "1.3.0",
-    "file": "HexDeck-Tab5-preV3-Darkwatch-v1.3.0.bin",
+    "version": "1.3.1",
+    "file": "HexDeck-Tab5-preV3-Darkwatch-v1.3.1.bin",
     "size": 2677440,
-    "sha": "b09b8c0a07e0ca390fca1cbf5a8ab7a3e26c8c087b69d9de0e3cc9b3d8f539f7"
+    "sha": "385f590f8ebd0d1ba722bcbe332dae352095cc1bba3f60f057eb8f5616ea4beb"
   }
 ];

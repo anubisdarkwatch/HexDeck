@@ -1,6 +1,6 @@
 @font-face{font-family:Orbitron;src:url(assets/orbitron-latin-wght-normal.woff2)}@font-face{font-family:Manrope;src:url(assets/manrope-latin-wght-normal.woff2)}@font-face{font-family:DM;src:url(assets/dm-mono-latin-400-normal.woff2)}
 *{box-sizing:border-box}
-:root{color-scheme:dark;--gold:#ffd050;--red:#ff352e;--muted:#b1adb3;--line:#302c30;background:#08080a;color:#faf9fa;font:16px Manrope,Arial,sans-serif}
+:root{color-scheme:dark;--gold:#e0b048;--red:#ff352e;--muted:#b1adb3;--line:#302c30;background:#08080a;color:#faf9fa;font:16px Manrope,Arial,sans-serif}
 body{margin:0;min-height:100svh;display:flex;flex-direction:column;background:radial-gradient(ellipse 60% 75% at 28% 45%,#4c0a103d,transparent 84%)}
 #rain{inset:0;position:fixed;pointer-events:none;width:100%;height:100%;opacity:.5;mix-blend-mode:screen}
 .wrap{position:relative;width:min(90%,1380px);margin:auto}
