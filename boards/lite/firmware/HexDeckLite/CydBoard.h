@@ -63,11 +63,18 @@ constexpr int CardCS=5,CardClock=20000000;
 constexpr char BoardName[]="ESP32-2432S032", Bands[]="2.4 GHz";
 namespace board { inline char touchName[48]="No touch controller found"; }
 inline const char *TouchName=board::touchName;
-#define HEXDECK_LABEL "HEXDECK Lite 1.0.2  /  CYD 3.2\""
+#define HEXDECK_LABEL "HEXDECK Lite 1.1.0  /  CYD 3.2\""
+// C5 dual-band scanner link: P3 header, TX GPIO22, RX GPIO35 (input only).
+#define HEXDECK_LINK_A 22
+#define HEXDECK_LINK_B 35
+#define HEXDECK_LINK_FIXED 1
 #else
 constexpr char BoardName[]="ESP32-2432S028R", Bands[]="2.4 GHz";
 constexpr char TouchName[]="XPT2046  /  320 x 240 ILI9341";
-#define HEXDECK_LABEL "HEXDECK Lite 1.0.1  /  CYD 2.8\""
+#define HEXDECK_LABEL "HEXDECK Lite 1.1.0  /  CYD 2.8\""
+// C5 dual-band scanner link: CN1 header GPIO22 / GPIO27 (either way round).
+#define HEXDECK_LINK_A 22
+#define HEXDECK_LINK_B 27
 #endif
 namespace board {
 // The touch controller has its own pins, so it is read with a small bit-banged

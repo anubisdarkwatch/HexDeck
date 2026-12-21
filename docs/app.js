@@ -1,10 +1,12 @@
-import {images} from './images.js?v=6';
-import {flashProtected,program,selectImage} from './installer.js?v=6';
+import {images} from './images.js?v=7';
+import {flashProtected,program,selectImage} from './installer.js?v=7';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
-  s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3'};
-// The Sunton S3 boards share one UI, as do the three HEXDECK Lite boards.
-const art={s5:'s3',s7:'s3',cyd:'lite',cyd32:'lite',core2:'lite',cores3:'lite'};
+  s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
+  c5dongle:'LilyGO T-Dongle-C5',c5xiao:'Seeed XIAO ESP32C5',c5devkit:'ESP32-C5-DevKitC-1'};
+// The Sunton S3 boards share one UI, as do the HEXDECK Lite boards. The C5
+// scanners show the T-Dongle-C5's own screen.
+const art={s5:'s3',s7:'s3',cyd:'lite',cyd32:'lite',core2:'lite',cores3:'lite',c5dongle:'c5',c5xiao:'c5',c5devkit:'c5'};
 const chipOf=b=>images.find(i=>i.board===b).chip;
 // esptool-js gives the original ESP32 a plain revision number (0-3).
 const revNum=(chip,rev)=>chip==='ESP32'?String(rev):Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
@@ -73,7 +75,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=6');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=7');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});

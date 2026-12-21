@@ -9,6 +9,7 @@
 #include "Radio.h"
 #include <esp_random.h>
 #include "FieldCard.h"
+#include "DualBand.h"
 #include <algorithm>
 
 
@@ -514,19 +515,30 @@ void finishScan(int n) {
     failed = n < 0;
     total = std::max(0,n);
     count = std::min(total,Capacity);
+    const bool dual = dualband::active();   // results came from a C5 scanner
     for (int i = 0; i < count; ++i) {
         auto &ap = aps[i];
-        String ssid = WiFi.SSID(i);
-        snprintf(ap.name,sizeof(ap.name),"%s",ssid.length() ? ssid.c_str() : "[Hidden]");
+        if (dual) {
+            const auto &r = dualband::results[i];
+            snprintf(ap.name,sizeof(ap.name),"%s",r.name[0] ? r.name : "[Hidden]");
+            snprintf(ap.address,sizeof(ap.address),"%s",r.address);
+            ap.rssi = r.rssi;
+            ap.channel = r.channel;
+            ap.security = (wifi_auth_mode_t)r.auth;
+        } else {
+            String ssid = WiFi.SSID(i);
+            snprintf(ap.name,sizeof(ap.name),"%s",ssid.length() ? ssid.c_str() : "[Hidden]");
+            WiFi.BSSIDstr(i).toCharArray(ap.address,sizeof(ap.address));
+            ap.rssi = WiFi.RSSI(i);
+            ap.channel = WiFi.channel(i);
+            ap.security = WiFi.encryptionType(i);
+        }
         for (char *p = ap.name; *p; ++p)
             if ((unsigned char)*p < 32 || (unsigned char)*p > 126) *p = '?';
-        WiFi.BSSIDstr(i).toCharArray(ap.address,sizeof(ap.address));
-        ap.rssi = WiFi.RSSI(i);
-        ap.channel = WiFi.channel(i);
-        ap.security = WiFi.encryptionType(i);
     }
     std::sort(aps,aps+count,[](const AccessPoint &a,const AccessPoint &b) { return a.rssi > b.rssi; });
-    WiFi.scanDelete();
+    if (dual) dualband::release();
+    else WiFi.scanDelete();
     first = focus = 0;
     if (net::chartPending) { net::chart(!failed); return; }
     if (watch::inScan) { watch::complete(failed?-1:count); return; }
@@ -558,6 +570,14 @@ void scan() {
         if (!ble::start()) { finishBle(-1); return; }
         scanStart=millis();
         return;
+    }
+    if (dualband::present()) {
+        char line[64];
+        snprintf(line,sizeof(line),"Dual-band scan by %s...",dualband::scanner);
+        label(18,165,dualband::Bands,3);
+        label(18,232,line);
+        present();
+        if (dualband::start(BoardName)) return;
     }
     label(18,165,Bands,3);
     label(18,232,"Passive scan in progress...");
@@ -704,11 +724,13 @@ void setup() {
     WiFi.persistent(false);
     WiFi.setAutoReconnect(false);
     WiFi.setScanTimeout(25000);
+    dualband::begin();
     home();
     present();
 }
 void loop() {
     if (ready) {
+        dualband::service();
         input();
         if (page==Page::Home) darkwatch::rain::tick(millis(),false);
         if (page==Page::Watch) watch::tick();
@@ -730,7 +752,7 @@ void loop() {
                 finishBle(-1);
             }
         } else if (page == Page::Scanning) {
-            int n = WiFi.scanComplete();
+            int n = dualband::active() ? dualband::poll() : WiFi.scanComplete();
             if (n != WIFI_SCAN_RUNNING) finishScan(n);
         }
         present();

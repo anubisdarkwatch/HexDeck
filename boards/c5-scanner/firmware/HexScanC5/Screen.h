@@ -1,0 +1,355 @@
+#pragma once
+// T-Dongle-C5 screen: ST7735 80 x 160 panel used in landscape (160 x 80).
+// Everything is drawn into a frame buffer, then pushed in one SPI burst.
+//
+// Boot: glyph rain, the HEXDECK wordmark wipes in and a gold shimmer runs
+// across it. Live view: per-channel bars for 2.4 and 5 GHz with a sweep line
+// that follows the radio across the band, AP totals and a ticker of the
+// strongest networks. BOOT button: switch to the strongest-networks list;
+// hold it to replay the intro.
+#include <SPI.h>
+#include <algorithm>
+#include <cmath>
+#include "Board.h"
+#include "Scan.h"
+#include "C5Assets.h"
+
+namespace screen {
+constexpr int W=160, H=80;
+uint16_t fb[W*H];
+
+constexpr uint16_t rgb(int r,int g,int b) { return ((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3); }
+constexpr uint16_t Black=0, Gold=rgb(255,208,80), Red=rgb(255,40,32), Light=rgb(236,226,200),
+    DarkGold=rgb(90,66,18), Dim=rgb(120,110,96), DeepRed=rgb(70,8,6);
+
+// ---- panel ----
+void command(uint8_t c,std::initializer_list<uint8_t> data={}) {
+    digitalWrite(lcd::Dc,LOW); digitalWrite(lcd::Cs,LOW);
+    SPI.transfer(c);
+    digitalWrite(lcd::Dc,HIGH);
+    for (uint8_t d:data) SPI.transfer(d);
+    digitalWrite(lcd::Cs,HIGH);
+}
+
+void panelInit() {
+    pinMode(lcd::Cs,OUTPUT); pinMode(lcd::Dc,OUTPUT); pinMode(lcd::Rst,OUTPUT);
+    pinMode(lcd::Backlight,OUTPUT); digitalWrite(lcd::Backlight,HIGH);   // off while starting
+    digitalWrite(lcd::Cs,HIGH);
+    SPI.begin(lcd::Sck,lcd::Miso,lcd::Mosi,-1);
+    SPI.beginTransaction(SPISettings(20000000,MSBFIRST,SPI_MODE0));
+    digitalWrite(lcd::Rst,HIGH); delay(5);
+    digitalWrite(lcd::Rst,LOW); delay(20);
+    digitalWrite(lcd::Rst,HIGH); delay(120);
+    command(0x01); delay(150);                         // SWRESET
+    command(0x11); delay(255);                         // SLPOUT
+    command(0xB1,{0x01,0x2C,0x2D});                    // FRMCTR1..3
+    command(0xB2,{0x01,0x2C,0x2D});
+    command(0xB3,{0x01,0x2C,0x2D,0x01,0x2C,0x2D});
+    command(0xB4,{0x07});                              // INVCTR
+    command(0xC0,{0xA2,0x02,0x84});                    // PWCTR1..5
+    command(0xC1,{0xC5});
+    command(0xC2,{0x0A,0x00});
+    command(0xC3,{0x8A,0x2A});
+    command(0xC4,{0x8A,0xEE});
+    command(0xC5,{0x0E});                              // VMCTR1
+    command(0x21);                                     // INVON
+    command(0x3A,{0x05});                              // 16-bit colour
+    command(0x36,{0xA8});                              // landscape, BGR
+    command(0xE0,{0x02,0x1c,0x07,0x12,0x37,0x32,0x29,0x2d,0x29,0x25,0x2B,0x39,0x00,0x01,0x03,0x10});
+    command(0xE1,{0x03,0x1d,0x07,0x06,0x2E,0x2C,0x29,0x2D,0x2E,0x2E,0x37,0x3F,0x00,0x00,0x02,0x10});
+    command(0x13); delay(10);                          // NORON
+    command(0x29); delay(20);                          // DISPON
+}
+
+void push() {
+    // Landscape window: columns start 1 in, rows 26 in.
+    command(0x2A,{0,1,0,(uint8_t)(W)});
+    command(0x2B,{0,26,0,(uint8_t)(26+H-1)});
+    digitalWrite(lcd::Dc,LOW); digitalWrite(lcd::Cs,LOW);
+    SPI.transfer(0x2C);
+    digitalWrite(lcd::Dc,HIGH);
+    SPI.writePixels(fb,sizeof(fb));
+    digitalWrite(lcd::Cs,HIGH);
+}
+
+// ---- drawing ----
+inline uint16_t mix(uint16_t a,uint16_t b,int k) {     // k 0..255: 0 = a, 255 = b
+    int r=((a>>11)*(255-k)+(b>>11)*k)/255, g=(((a>>5)&63)*(255-k)+((b>>5)&63)*k)/255,
+        bl=((a&31)*(255-k)+(b&31)*k)/255;
+    return (r<<11)|(g<<5)|bl;
+}
+inline uint16_t lighter(uint16_t a,uint16_t b) {
+    return std::max(a&0xF800,b&0xF800)|std::max(a&0x07E0,b&0x07E0)|std::max(a&0x001F,b&0x001F);
+}
+inline void plot(int x,int y,uint16_t c,int k=255) {
+    if (x<0||y<0||x>=W||y>=H) return;
+    uint16_t &p=fb[y*W+x];
+    p=k>=255 ? c : mix(p,c,k);
+}
+void fill(int x,int y,int w,int h,uint16_t c,int k=255) {
+    for (int j=std::max(0,y);j<std::min(H,y+h);++j)
+        for (int i=std::max(0,x);i<std::min(W,x+w);++i) plot(i,j,c,k);
+}
+
+int clipLeft=0, clipRight=W;
+int width(const assets::Face &f,const char *s) {
+    int w=0;
+    for (;*s;++s) if (*s>=32&&*s<127) w+=f.advance[*s-32];
+    return w;
+}
+int text(int x,int y,const char *s,const assets::Face &f,uint16_t ink,int k=255) {
+    for (;*s;++s) {
+        int c=(*s>=32&&*s<127) ? *s-32 : 0;
+        if (x<clipRight && x+f.cell>clipLeft) {
+            int base=c*f.height*f.cell;
+            for (int j=0;j<f.height;++j) for (int i=0;i<f.cell;++i) {
+                int p=base+j*f.cell+i, v=(f.bits[p>>1]>>((p&1)?0:4))&15;
+                int px=x+i;
+                if (v && px>=clipLeft && px<clipRight) plot(px,y+j,ink,v*17*k/255);
+            }
+        }
+        x+=f.advance[c];
+    }
+    return x;
+}
+void glyph(int x,int y,int k,uint16_t ink,int strength) {
+    int base=(k%assets::glyphCount)*assets::glyphSize*assets::glyphSize;
+    for (int j=0;j<assets::glyphSize;++j) for (int i=0;i<assets::glyphSize;++i) {
+        int p=base+j*assets::glyphSize+i, v=(assets::glyphBits[p>>1]>>((p&1)?0:4))&15;
+        if (v) plot(x+i,y+j,ink,v*strength/15);
+    }
+}
+
+// ---- glyph rain ----
+constexpr int Cols=W/assets::glyphSize, Rows=H/assets::glyphSize;
+struct Drop { int16_t head; uint8_t length, every, wait; uint8_t seed; };
+Drop drops[Cols];
+uint32_t rnd() { static uint32_t s=0x9E3779B9; s^=s<<13; s^=s>>17; s^=s<<5; return s; }
+void newDrop(Drop &d,bool anywhere) {
+    d.length=3+rnd()%5;
+    d.every=2+rnd()%4;
+    d.wait=0;
+    d.seed=rnd();
+    d.head=anywhere ? (int)(rnd()%(Rows+d.length))-d.length : -(int)(rnd()%8);
+}
+void rain(int strength,uint32_t frame) {
+    for (int c=0;c<Cols;++c) {
+        Drop &d=drops[c];
+        if (++d.wait>=d.every) { d.wait=0; if (++d.head-d.length>Rows) newDrop(d,false); }
+        for (int r=std::max(0,d.head-d.length);r<=d.head && r<Rows;++r) {
+            int age=d.head-r;
+            int k=(d.seed+r*7+(age==0 ? frame/3 : 0))%assets::glyphCount;
+            uint16_t ink=age==0 ? Gold : Red;
+            int s=strength*(d.length-age)/d.length;
+            glyph(c*assets::glyphSize,r*assets::glyphSize,k,ink,s);
+        }
+    }
+}
+
+// ---- intro ----
+void intro(uint32_t t,uint32_t frame) {
+    // t: ms since the intro began, 0..3200
+    int rainStrength=t<2600 ? 200 : 200*(3200-(int)t)/600;
+    rain(std::max(0,rainStrength),frame);
+    const auto &m=assets::wordmark;
+    int x0=(W-m.w)/2, y0=12;
+    // Black plate behind the wordmark so the rain does not show through the letters.
+    int plate=t<300 ? 0 : std::min(200,(int)(t-300)/2);
+    fill(x0-4,y0-3,m.w+8,m.h+6,Black,plate);
+    int wipe=t<400 ? -1 : std::min(m.w,(int)(t-400)*m.w/700);
+    int shimmer=t<1300 ? -100 : (int)(t-1300)*(m.w+60)/800-30;
+    for (int j=0;j<m.h;++j) for (int i=0;i<=wipe && i<m.w;++i) {
+        uint16_t p=m.pixels[j*m.w+i];
+        if (!p) continue;
+        int d=abs(i-j/2-shimmer);
+        if (d<14) p=mix(p,rgb(255,250,220),(14-d)*14);
+        uint16_t &q=fb[(y0+j)*W+x0+i];
+        q=lighter(q,p);
+    }
+    // Leading edge spark while the wordmark wipes in.
+    if (wipe>=0 && wipe<m.w) fill(x0+wipe,y0-2,1,m.h+4,Gold,180);
+    if (t>1500) {
+        const char *sub="DUAL-BAND SCANNER";
+        int n=std::min((int)strlen(sub),(int)(t-1500)/45);
+        char buf[24]; memcpy(buf,sub,n); buf[n]=0;
+        fill(0,y0+m.h+5,W,13,Black,210);
+        text((W-width(assets::small,sub))/2,y0+m.h+6,buf,assets::small,Gold);
+    }
+    if (t>2200) {
+        const char *band="ESP32-C5  /  2.4 + 5 GHz";
+        int k=std::min(255,(int)(t-2200)/3);
+        fill(0,H-12,W,12,Black,220);
+        text((W-width(assets::tiny,band))/2,H-12,band,assets::tiny,Red,k);
+    }
+}
+
+// ---- live view ----
+constexpr uint8_t ch5[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+constexpr int Slots24=13, Slots5=sizeof(ch5), Slots=Slots24+Slots5;
+float shown[Slots];
+int slotOf(int ch) {
+    if (ch>=1 && ch<=13) return ch-1;
+    if (ch==14) return 12;
+    int best=0;
+    for (int i=0;i<Slots5;++i) if (abs(ch5[i]-ch)<abs(ch5[best]-ch)) best=i;
+    return Slots24+best;
+}
+int slotX(int s) { return s<Slots24 ? 3+s*4 : 59+(s-Slots24)*4; }
+
+void header(uint32_t now) {
+    int x=text(2,0,"HEXDECK",assets::tiny,Gold);
+    text(x+3,0,"C5",assets::tiny,Red);
+    char buf[32];
+    if (linked(now)) {
+        snprintf(buf,sizeof(buf),"LINK %s",state.host);
+        int w=std::min(width(assets::tiny,buf)+6,96);
+        int pulse=160+(int)(95*sinf(now/180.0f));
+        fill(W-w-1,1,w,10,Black);
+        fill(W-w-1,1,w,10,Red,pulse);
+        clipLeft=W-w+2; clipRight=W-4;
+        text(W-w+2,0,buf,assets::tiny,Black);
+        clipLeft=0; clipRight=W;
+    } else {
+        const char *dots[]={"SCAN   ","SCAN.  ","SCAN.. ","SCAN..."};
+        text(W-44,0,state.scanning ? dots[(now/300)%4] : "READY",assets::tiny,Dim);
+    }
+}
+
+void bars(uint32_t now) {
+    constexpr int Top=24, Base=52, Tall=Base-Top;
+    int bins[Slots]{};
+    for (int i=0;i<state.count;++i) ++bins[slotOf(state.nets[i].channel)];
+    int peak=4;
+    for (int b:bins) peak=std::max(peak,b);
+    // Panels.
+    fill(1,Base+1,55,1,DarkGold);
+    fill(57,Base+1,102,1,DarkGold);
+    text(3,Top-12,"2.4 GHz",assets::tiny,Dim);
+    text(W-2-width(assets::tiny,"5 GHz"),Top-12,"5 GHz",assets::tiny,Dim);
+    for (int s=0;s<Slots;++s) {
+        float target=bins[s]*(float)Tall/peak;
+        shown[s]+=(target-shown[s])*0.12f;
+        int h=(int)(shown[s]+0.5f), x=slotX(s);
+        for (int j=0;j<h;++j) plot(x,Base-j,mix(Red,Gold,j*255/Tall)), plot(x+1,Base-j,mix(Red,Gold,j*255/Tall)),
+                               plot(x+2,Base-j,mix(DeepRed,Red,j*255/Tall));
+        if (bins[s]) fill(x,Base-h-1,3,1,Light);
+        else fill(x,Base,3,1,DeepRed);
+    }
+    // Sweep line: where the radio should be now, 2.4 GHz first, then 5 GHz.
+    if (state.scanning) {
+        float p=std::min(1.0f,(now-state.startedAt)/(float)std::max<uint32_t>(1500,state.lastDuration));
+        float slot=p*Slots;
+        int s=std::min(Slots-1,(int)slot);
+        int x=slotX(s)+(int)((slot-s)*4);
+        for (int k=0;k<10;++k) fill(x-k,Top,1,Tall+1,Gold,(10-k)*(k ? 14 : 25));
+        fill(slotX(s),Base+2,3,1,Gold);
+    }
+}
+
+void totals(uint32_t now) {
+    char buf[40];
+    snprintf(buf,sizeof(buf),"%d",state.count);
+    int x=text(2,53,buf,assets::bold,Gold);
+    x=text(x+2,55,state.count==1 ? "AP" : "APs",assets::tiny,Light);
+    snprintf(buf,sizeof(buf),"2.4: %d   5: %d",state.band24,state.band5);
+    text(W-2-width(assets::tiny,buf),55,buf,assets::tiny,Light);
+}
+
+void ticker(uint32_t now) {
+    static char line[400]="";
+    static uint32_t built=~0u;
+    static int lineWidth=1;
+    if (built!=state.seq) {
+        built=state.seq;
+        int len=0;
+        line[0]=0;
+        if (!state.count) snprintf(line,sizeof(line),"Sweeping 2.4 and 5 GHz...   ");
+        for (int i=0;i<std::min(state.count,8);++i) {
+            const Net &n=state.nets[i];
+            len+=snprintf(line+len,sizeof(line)-len,"%s %s %d   ",n.ssid[0] ? n.ssid : "<hidden>",
+                          n.channel>14 ? "5G" : "2.4",n.rssi);
+            if (len>=(int)sizeof(line)-1) break;
+        }
+        lineWidth=std::max(1,width(assets::tiny,line));
+    }
+    fill(0,68,W,12,Black,140);
+    int off=(now/28)%lineWidth;
+    text(2-off,68,line,assets::tiny,Gold);
+    text(2-off+lineWidth,68,line,assets::tiny,Gold);
+}
+
+void live(uint32_t now,uint32_t frame) {
+    rain(55,frame);
+    header(now);
+    bars(now);
+    totals(now);
+    ticker(now);
+}
+
+// ---- strongest list ----
+void strongest(uint32_t now,uint32_t frame) {
+    rain(40,frame);
+    text(2,0,"STRONGEST",assets::tiny,Gold);
+    char buf[16];
+    snprintf(buf,sizeof(buf),"%d APs",state.count);
+    text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Dim);
+    fill(0,11,W,1,DarkGold);
+    for (int i=0;i<std::min(state.count,5);++i) {
+        const Net &n=state.nets[i];
+        int y=13+i*13;
+        bool five=n.channel>14;
+        fill(2,y+1,15,10,five ? Red : Gold);
+        text(five ? 6 : 3,y,five ? "5" : "2.4",assets::tiny,Black);
+        clipRight=112;
+        text(21,y,n.ssid[0] ? n.ssid : "<hidden>",assets::tiny,Light);
+        clipRight=W;
+        int strength=std::max(0,std::min(36,(n.rssi+95)*36/60));
+        fill(116,y+3,36,6,DeepRed);
+        fill(116,y+3,strength,6,mix(Red,Gold,strength*7));
+        snprintf(buf,sizeof(buf),"%d",n.rssi);
+        text(W-2-width(assets::tiny,buf),y,buf,assets::tiny,Light);
+    }
+    if (!state.count) text(20,34,"First sweep running...",assets::tiny,Dim);
+}
+
+// ---- main ----
+uint32_t introStart=0;
+int view=0;   // 0 live, 1 strongest
+
+void begin() {
+    panelInit();
+    for (auto &d:drops) newDrop(d,true);
+    std::fill(fb,fb+W*H,Black);
+    push();
+    digitalWrite(lcd::Backlight,LOW);   // backlight on
+    introStart=millis();
+}
+
+void button(uint32_t now) {
+    static bool down=false, held=false;
+    static uint32_t since=0;
+    bool pressed=digitalRead(ButtonPin)==LOW;
+    if (pressed && !down) { down=true; held=false; since=now; }
+    else if (pressed && down && !held && now-since>900) { held=true; introStart=now; view=0; }
+    else if (!pressed && down) {
+        down=false;
+        if (!held && now-since>30) view^=1;
+    }
+}
+
+void tick(uint32_t now) {
+    static uint32_t last=0, frame=0;
+    button(now);
+    if (now-last<33) return;
+    last=now;
+    ++frame;
+    std::fill(fb,fb+W*H,Black);
+    uint32_t t=now-introStart;
+    if (t<3200) intro(t,frame);
+    else if (view==0) live(now,frame);
+    else strongest(now,frame);
+    // Cross-fade the first frames of the live view in from black.
+    if (t>=3200 && t<3600) fill(0,0,W,H,Black,255-(int)(t-3200)*255/400);
+    push();
+}
+}

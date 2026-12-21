@@ -86,5 +86,9 @@ int main(){
     for(int i=0;keys[i];++i){int x=(i%10)*80,y=138+(i/10)*65; panel.drawRect(px(x),py(y),px(x+80)-px(x),py(y+65)-py(y),ruby); char t[]={keys[i],0}; label(x+28,y+17,t,3);}
     button(0,160,"ABC"); button(160,160,"Space"); button(320,160,"Delete"); button(480,160,"Cancel"); button(640,160,"Next"); dump("keyboard.ppm");
     page=Page::Chart; count=5; chart(true); dump("chart.ppm");
+    // Dual-band results from a C5 scanner add a 5 GHz row.
+    aps[5]={"Office-5G","a4:2b:b0:11:22:34",-50,36,A_WPA2}; aps[6]={"Lab-AX","a4:2b:b0:11:22:35",-60,149,A_WPA2};
+    aps[7]={"Mesh","a4:2b:b0:11:22:36",-70,100,A_WPA2};
+    count=8; chart(true); dump("chart-dual.ppm");
     puts("previews ok");
 }

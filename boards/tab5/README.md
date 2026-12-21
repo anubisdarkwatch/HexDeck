@@ -1,10 +1,12 @@
-# HEXDECK 1.2.2 · Darkwatch Edition
+# HEXDECK 1.3.0 · Darkwatch Edition
 
 Anubis Darkwatch • M5Stack Tab5 • ESP32-P4 before revision 3.00
 
 **COMMAND THE SPECTRUM.**
 
-1.2.2 restyles the tool screens to match the launcher: bevelled list rows, red-to-gold signal meters, a gilded inspector panel, gradient channel bars and a bevelled WATCH action. Behaviour is unchanged from 1.2.1.
+1.3.0 adds dual-band Wi-Fi: plug a [HEXDECK C5 scanner](../c5-scanner/) such as the LilyGO T-Dongle-C5 into the USB-A port (or wire one to Port A, G53 / G54, either way round) and Wi-Fi Survey, the channel map, Watch Mode and Field Logger cover 2.4 and 5 GHz. HEXDECK powers both ports. Untested on hardware so far.
+
+1.2.2 restyled the tool screens to match the launcher: bevelled list rows, red-to-gold signal meters, a gilded inspector panel, gradient channel bars and a bevelled WATCH action.
 
 On the splash and launcher, HEX and ANUBIS appear in red, with DECK and DARKWATCH in gold. The launcher jackal is now red. The splash jackal and H badges retain their gold finish. All six tools work as in 1.2.0. The splash and launcher feature animated Egyptian hieroglyphs in deep red. The leading glyphs fade directly into the trails. Tap the splash to skip it. The six tools use gold and black icons with ruby accents, Orbitron headings and controls, and DM Mono readings.
 
@@ -20,7 +22,7 @@ Keep your existing microSD card. HEXDECK checks `/HEXDECK/WIFI.TXT` first. If it
 
 ## Standard installation
 
-[Download the merged Tab5 v1.2.2 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.2.2.bin)
+[Download the merged Tab5 v1.3.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.3.0.bin)
 
 Use the pre-V3 Tab5 you used for the previous build. Check the P4 silicon revision if you have several Tab5s. This image targets revisions below 3.00. Back up any internal settings you want to keep. Writing a merged image replaces the previous app and the settings area.
 
@@ -29,12 +31,12 @@ Connect with a USB data cable. In ESP Tool, select the Tab5 port, add the single
 With esptool 5 on Windows, substitute the correct COM port.
 
 ~~~powershell
-py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.2.2.bin
+py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.3.0.bin
 ~~~
 
 ## Optional update with settings retained
 
-Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 1.2.1, 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v1.2.2-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 1.2.2.
+Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 1.2.2, 1.2.1, 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v1.3.0-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 1.3.0.
 
 ## Controls
 

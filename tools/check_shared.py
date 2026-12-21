@@ -14,8 +14,8 @@ fw = 'firmware/HexDeck/'
 identical = {
     tuple(boards): [fw + n for n in ['Advertisement.h', 'ChannelMap.h', 'DarkwatchAssets.h',
                                      'FieldCard.h', 'FieldFormat.h', 'GlyphRain.h', 'HexDeck.ino',
-                                     'Monitor.h', 'Results.h', 'ToolIcons.h']]
-                    + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py'],
+                                     'Monitor.h', 'Results.h', 'ToolIcons.h', 'DualBand.h']]
+                    + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py', 'tests/dualband.cpp'],
     ('lilygo-p4', 'esp32-8048s043'): [fw + 'partitions.csv', 'tests/run.sh'],
 }
 # Lines allowed to differ between the LILYGO and ESP32-S3 ports.
@@ -41,7 +41,7 @@ for (a, b), files in similar.items():
 # HEXDECK Lite keeps main.cpp's logic and replaces only label(), which fits and
 # word-wraps text for 320 x 240 panels.
 lite = root / 'lite/firmware/HexDeckLite/'
-for name in ['Advertisement.h', 'FieldCard.h', 'FieldFormat.h', 'Monitor.h']:
+for name in ['Advertisement.h', 'FieldCard.h', 'FieldFormat.h', 'Monitor.h', 'DualBand.h']:
     if (lite / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
         errors.append(f'lite/{name} differs from esp32-8048s043')
 def without_label(path):

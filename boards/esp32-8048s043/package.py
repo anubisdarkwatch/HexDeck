@@ -17,7 +17,7 @@ for src in (base/'firmware/HexDeck').glob('*'):
 def part(ext):
     return (d/('HexDeck.ino'+ext+'.bin')).read_bytes()
 full,boot,pt,app=map(part,['.merged','.bootloader','.partitions',''])
-assert ('HEXDECK 1.3.1  /  ESP32-8048S0'+panel).encode() in app
+assert ('HEXDECK 1.4.0  /  ESP32-8048S0'+panel).encode() in app
 for suffix in ('.bootloader',''):
     report=subprocess.check_output([esp,'image-info',d/('HexDeck.ino'+suffix+'.bin')],text=True)
     assert 'Detected image type: ESP32-S3' in report and report.count('(valid)')>=2 and 'Flash size: 16MB' in report,report
@@ -29,7 +29,7 @@ for off,data in [(0,boot),(32768,pt),(57344,(d/'boot_app0.bin').read_bytes()),(6
     expected[off:off+len(data)]=data
 assert expected==full
 data=full[:65536+len(app)]
-fname='HexDeck-ESP32-8048S0'+panel+'-v1.3.1.bin'
+fname='HexDeck-ESP32-8048S0'+panel+'-v1.4.0.bin'
 (out/fname).write_bytes(data)
 sums=base/'SHA256SUMS.txt'
 lines=[l for l in (sums.read_text().splitlines() if sums.exists() else []) if not l.endswith(fname) and 'v1.3.0' not in l]

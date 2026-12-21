@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {images} from '../docs/images.js?v=6';
+import {images} from '../docs/images.js?v=7';
 import {ESPLoader,md5,Transport} from '../docs/serial.js';
-import {flashProtected,program,selectImage} from '../docs/installer.js?v=6';
+import {flashProtected,program,selectImage} from '../docs/installer.js?v=7';
 assert.equal(typeof ESPLoader,'function');assert.equal(typeof Transport,'function');
-assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','s3','s5','s7','cyd','cyd32','core2','cores3']));
-for(const i of images)assert.equal(i.flash,i.board.startsWith('cyd')?4:16,i.file);
+assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','s3','s5','s7','cyd','cyd32','core2','cores3','c5xiao','c5devkit','c5dongle']));
+for(const i of images)assert.equal(i.flash,{cyd:4,cyd32:4,c5devkit:4,c5xiao:8}[i.board]||16,i.file);
 for(const item of images){
   const data=new Uint8Array(await readFile(new URL('../docs/firmware/'+item.file,import.meta.url)));
   assert.equal(createHash('sha256').update(data).digest('hex'),item.sha,item.file);
@@ -43,6 +43,9 @@ assert.equal(selectImage('core2','ESP32',1).board,'core2');
 assert.throws(()=>selectImage('cores3','ESP32',0),/ESP32-S3 port/);
 assert.throws(()=>selectImage('nope','ESP32-S3',0),/Unknown board/);
 assert.equal(selectImage('s3','ESP32-S3',2).board,'s3');
+assert.equal(selectImage('c5dongle','ESP32-C5',100).board,'c5dongle');
+assert.throws(()=>selectImage('c5xiao','ESP32-S3',0),/ESP32-C5 port/);
+assert.throws(()=>selectImage('c5devkit','ESP32-C5',200),/Unsupported/);
 // Original ESP32: eFuse reads, never GET_SECURITY_INFO (its ROM answers 255).
 const esp32=(word0,word6)=>({chip:{CHIP_NAME:'ESP32'},
   readReg:async a=>a===0x3FF5A000?word0:a===0x3FF5A018?word6:assert.fail('unexpected register'),

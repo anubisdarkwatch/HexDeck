@@ -29,9 +29,13 @@ jobs:
             bash "boards/$board/tests/run.sh"
             echo "::endgroup::"
           done
+      - name: C5 scanner screen preview
+        run: |
+          g++ -std=c++17 -O2 -Wall -DHEXSCAN_TDONGLE -Iboards/c5-scanner/tools/preview -Iboards/c5-scanner/firmware/HexScanC5 boards/c5-scanner/tools/preview/preview.cpp -o /tmp/c5preview
+          mkdir -p /tmp/c5frames && /tmp/c5preview /tmp/c5frames && test -s /tmp/c5frames/frame-200.ppm
       - name: Published firmware checksums
         run: |
-          for board in tab5 lilygo-p4 esp32-8048s043 lite; do
+          for board in tab5 lilygo-p4 esp32-8048s043 lite c5-scanner; do
             (cd "boards/$board" && sha256sum -c SHA256SUMS.txt)
           done
       - name: Installer manifest is current
@@ -96,6 +100,21 @@ jobs:
             m5: true
             sketch: boards/lite/firmware/HexDeckLite
             fqbn: esp32:esp32:m5stack_cores3:PartitionScheme=huge_app,PSRAM=enabled
+          - name: C5 scanner XIAO ESP32C5
+            core: 3.3.13
+            sketch: boards/c5-scanner/firmware/HexScanC5
+            fqbn: esp32:esp32:XIAO_ESP32C5:CDCOnBoot=cdc,PartitionScheme=default_8MB
+            flags: -DHEXSCAN_XIAO
+          - name: C5 scanner ESP32-C5-DevKitC-1
+            core: 3.3.13
+            sketch: boards/c5-scanner/firmware/HexScanC5
+            fqbn: esp32:esp32:esp32c5:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=huge_app
+            flags: -DHEXSCAN_DEVKIT
+          - name: C5 scanner LilyGO T-Dongle-C5
+            core: 3.3.13
+            sketch: boards/c5-scanner/firmware/HexScanC5
+            fqbn: esp32:esp32:esp32c5:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=huge_app,PSRAM=enabled
+            flags: -DHEXSCAN_TDONGLE
           - name: M5Stack Tab5 (pre-V3)
             core: 3.3.7
             m5: true
