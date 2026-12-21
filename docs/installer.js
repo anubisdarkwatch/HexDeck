@@ -1,4 +1,4 @@
-import {images} from './images.js?v=5';
+import {images} from './images.js?v=6';
 export function selectImage(board,chip,rev){
   const expected=images.find(i=>i.board===board);
   if(!expected)throw Error('Unknown board. No firmware was written.');

@@ -1,5 +1,5 @@
-import {images} from './images.js?v=5';
-import {flashProtected,program,selectImage} from './installer.js?v=5';
+import {images} from './images.js?v=6';
+import {flashProtected,program,selectImage} from './installer.js?v=6';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3'};
@@ -73,7 +73,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=5');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=6');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});
@@ -112,17 +112,27 @@ button.onclick=async()=>{
 const canvas=$('#rain'),ctx=canvas.getContext('2d'),atlas=new Image();
 const motion=$('#motion');
 let enabled=!matchMedia('(prefers-reduced-motion: reduce)').matches,timer;
+const gilded=document.createElement('canvas');
+function gild(){
+  gilded.width=atlas.naturalWidth;gilded.height=atlas.naturalHeight;
+  const g=gilded.getContext('2d');g.filter='hue-rotate(42deg) saturate(1.3) brightness(1.25)';g.drawImage(atlas,0,0);
+}
 function draw(){
-  const w=canvas.width,h=canvas.height;
+  const w=canvas.width,h=canvas.height,rows=Math.ceil(h/30);
   ctx.clearRect(0,0,w,h);
   const tick=performance.now()/1000;
-  for(let x=8,i=0;x<w;x+=38,i++){
-    const head=Math.floor((tick*(1.4+(i%5)*.3)+i*13.9)%(h/32+15));
-    for(let j=0;j<14;j++){
-      const row=head-j;
-      if(row<0)break;
-      ctx.globalAlpha=(1-j/14)*.52;
-      ctx.drawImage(atlas,((i*41+row*13)%48)*24,0,24,24,x,row*32,22,22);
+  for(let x=4,i=0;x<w;x+=27,i++){
+    for(let d=0;d<2;d++){
+      const k=i*2+d,speed=2.2+(k*7%5)*.45,trail=12+(k*5%9);
+      const head=Math.floor((tick*speed+k*17.3+d*rows*.55)%(rows+trail+6));
+      for(let j=0;j<trail;j++){
+        const row=head-j;
+        if(row<0)break;
+        if(row>rows)continue;
+        const g=((i*41+row*13+d*7)%48)*24;
+        ctx.globalAlpha=j?(1-j/trail)*.55:.95;
+        ctx.drawImage(j?atlas:gilded,g,0,24,24,x,row*30,21,21);
+      }
     }
   }
 }
@@ -130,8 +140,8 @@ function animate(){
   clearInterval(timer);
   canvas.width=innerWidth;canvas.height=innerHeight;
   motion.setAttribute('aria-pressed',String(enabled));
-  if(enabled && atlas.naturalWidth){draw();timer=setInterval(draw,160)}
+  if(enabled && atlas.naturalWidth){draw();timer=setInterval(draw,110)}
 }
-atlas.onload=animate;atlas.src='assets/glyphs.png';
+atlas.onload=()=>{gild();animate()};atlas.src='assets/glyphs.png';
 motion.onclick=()=>{enabled=!enabled;animate()};
 window.addEventListener('resize',animate);

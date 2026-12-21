@@ -27,14 +27,51 @@ Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, se
 
 **A full install replaces your firmware and resets internal settings.** Back up first. The installer writes one merged image at `0x0`, leaves microSD and any C6 firmware alone, and verifies the write. For compatible Tab5 upgrades, [an app-only option](boards/tab5/#optional-update-with-settings-retained) is available separately.
 
-## What you can do
+## What each tool does
 
-- **Wi-Fi Survey** shows signal strength, channel occupancy and network details for 2.4 GHz access points.
-- **BLE Explorer** displays nearby advertisements, decoded fields and raw payloads.
-- **Network Tools** provides a channel chart and local connectivity checks.
-- **Watch Mode** checks for an expected device and alerts after three missed rounds.
-- **Field Logger** compares observation rounds and verifies CSV writes on microSD.
-- **Settings** controls scan intervals, the touch test and deep-red hieroglyph rain.
+Every board runs the same six tools from the home screen. HEXDECK Lite draws them for 320 × 240 screens. All scanning is passive and stays on 2.4 GHz. The [installer page](https://anubisdarkwatch.github.io/HexDeck/#tools) has the same descriptions.
+
+### Wi-Fi Survey
+See every 2.4 GHz access point in range.
+- Listens passively on each channel for 300 ms, without sending probe requests. Hidden networks are included.
+- Lists access points strongest first, each with a signal meter, channel and signal in dBm. Page through long lists.
+- Tap a network to see its name (SSID), BSSID (MAC address), channel, signal and security type, such as WPA2 or open.
+- Tap **WATCH** on that screen to track the network in Watch Mode.
+
+### BLE Explorer
+See nearby Bluetooth Low Energy devices and what they broadcast.
+- Runs a 6-second passive scan and lists advertisers strongest first: up to 96 on full-size boards, 64 on HEXDECK Lite.
+- Each row shows the device name, whether its address is public or random, and signal strength.
+- Tap a device to decode its advertisement: flags, service UUIDs and service data, manufacturer ID and data, TX power and appearance. The raw payload follows in hex.
+- Tap **WATCH** to track the device in Watch Mode. Random addresses can rotate, so phones may drop out.
+
+### Network Tools
+Check the airwaves and a Wi-Fi network you have access to.
+- **Channel map** charts how many access points use each 2.4 GHz channel (1–14), to help pick a quiet one.
+- **Join a network** by typing the SSID and password on the on-screen keyboard, or load them from `/HEXDECK/WIFI.TXT` on microSD (line 1 SSID, line 2 password).
+- Once joined, **Local network** shows your IP address, subnet mask, gateway, DNS server, channel and signal.
+- **Gateway ping** times a ping to your router. **mDNS services** lists web servers, printers (IPP) and AirPlay devices on the network, with their addresses and ports.
+
+### Watch Mode
+Keep an eye on one access point or Bluetooth device.
+- Pick a target from Wi-Fi Survey or BLE Explorer with **WATCH**. HEXDECK then rescans on its own every 30 seconds by default (adjustable in Settings).
+- Shows the last signal strength, seconds since last seen, total checks and consecutive misses.
+- For Wi-Fi it also counts channel changes and shows the previous channel.
+- Raises an **ALERT** after the target is missed in 3 checks in a row. Pause and resume at any time.
+
+### Field Logger
+Record survey rounds to microSD and see what changed.
+- **Scan + save** runs a Wi-Fi survey and a BLE scan, then writes one CSV file per round to a new session folder, `/HEXDECK/<session>/R000001.CSV`.
+- The first round is the baseline. Each later round marks every device `new` or `seen_again`, adds a `not_seen` row for each that disappeared, and shows the counts on screen.
+- Each file is read back and checked before the round counts as saved, so a bad card is caught straight away.
+- **Auto** repeats a round every 60 seconds by default (adjustable). Columns: round, clock time on boards with a real-time clock, elapsed time, radio, status, address and type, name, signal, channel, security and raw BLE advertisement.
+
+### Settings
+Tune HEXDECK. Choices are kept after a restart.
+- **Logger time**: wait between automatic logger rounds, 30 s, 1, 2 or 5 minutes.
+- **Watch time**: wait between Watch Mode checks, 10 s, 30 s, 1 or 2 minutes.
+- **Rain**: turns the hieroglyph rain on the splash and home screens on or off.
+- **Touch test**: tap anywhere to see where the screen registers it and check alignment.
 
 Use only where you have permission. Log files can contain device identifiers. Keep them and any plaintext Wi-Fi profiles private.
 
