@@ -21,7 +21,7 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 | ESP32-2432S028R · 2.8″ CYD | Lite 1.0.1 · experimental, boots on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v1.0.1.bin) |
 | ESP32-2432S032 · 3.2″ CYD | Lite 1.0.2 · experimental, display and touch confirmed on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v1.0.2.bin) |
 | M5Stack Core2 | Lite 1.0.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v1.0.0.bin) |
-| M5Stack CoreS3 | Lite 1.0.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v1.0.0.bin) |
+| M5Stack CoreS3 | Lite 1.0.0 · hardware tested | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v1.0.0.bin) |
 
 Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, select **Connect device**, pick its serial port and review the confirmation. The installer checks the chip and silicon revision. The LILYGO and Tab5 both report an ESP32-P4, so you must choose the physical model. The 4.05″ LILYGO TFT and Tab5 V3 are unsupported.
 
