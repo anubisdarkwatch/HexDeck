@@ -129,6 +129,8 @@ inline void resetTouch(){
 inline void clock(char *,size_t){}
 }
 inline void present(){panel.flush(s3::fb,s3::sync);}
+#define HEXDECK_STAGE
+inline s3::Stage stage;
 inline bool beginPanel(){
     Serial.begin(115200);
     auto *canvas=static_cast<uint16_t*>(ps_malloc(W*H*2));
@@ -136,6 +138,8 @@ inline bool beginPanel(){
         Serial.println("HEXDECK failed to initialize the RGB panel. Check PSRAM (OPI) and board selection.");return false;
     }
     panel.begin(canvas);
+    stage.source=&panel; stage.fb=s3::fb; stage.sync=s3::sync;
+    stage.period=HEXDECK_PANEL==43?33:HEXDECK_PANEL==50?26:45;   // one panel refresh
     SPI.begin(12,13,11,CardCS);
     return true;
 }

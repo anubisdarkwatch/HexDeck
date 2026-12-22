@@ -24,9 +24,15 @@ inline uint16_t blend(uint16_t base,uint16_t color,unsigned amount) {
 inline unsigned alpha(const uint8_t *bits,int index) {
     return (index&1) ? bits[index/2]&15 : bits[index/2]>>4;
 }
+// Panels driven by LovyanGFX or M5GFX hand over a group of rows at once, which
+// is much quicker than closing the transfer after every row.
+template<class P> auto batch(P &p,bool on,int)->decltype(p.startWrite()) { return on?p.startWrite():p.endWrite(); }
+template<class P> void batch(P &,bool,long) {}
+struct Batch { Batch() { batch(panel,true,0); } ~Batch() { batch(panel,false,0); } };
 inline uint16_t row[W];
 template<class Pixel>
 void paint(int left,int top,int width,int height,Pixel pixel) {
+    Batch rows;
     for (int y=0;y<height;++y) {
         for (int x=0;x<width;++x) row[x]=pixel(x,y);
         panel.pushImage(left,top+y,width,1,row);
@@ -46,6 +52,7 @@ inline void text(int left,int top,const char *s,const Face &face,uint16_t ink,
                  uint16_t bg=black,int spacing=0) {
     int width=std::min(W-left,measure(face,s,spacing));
     if (width<=0 || left<0 || top<0) return;
+    Batch rows;
     for (int y=0;y<face.height && y+top<H;++y) {
         std::fill_n(row,width,bg);
         int x=0;
@@ -93,34 +100,60 @@ inline void splash() {
     paint(0,0,W,H,splashPixel);
     center(385,385,860,60,"COMMAND THE SPECTRUM.",assets::brand,gold,black,6);
     signature(962,604,gold);
-    rain::begin(millis(),true);
 }
 #include "Boot.h"
-// The motto decodes from random letters; the signature fades in piece by piece.
-inline void boot::words(int t) {
-    static const char motto[]="COMMAND THE SPECTRUM.";
-    constexpr int count=sizeof(motto)-1, spacing=6;
+// The finished opening, drawn once into a 1280 x 720 picture.
+inline void boot::compose(uint16_t *canvas) {
+    const uint8_t *bits=assets::splash.bits;
+    for (int y=0;y<720;++y) for (int x=0;x<1280;x+=2)
+        if (bits[(y*1280+x)/2]) for (int i=x;i<x+2;++i)
+            if (uint16_t c=splashPixel(i,y)) canvas[y*1280+i]=c;
+    auto write=[&](int x,int y,const char *s,uint16_t ink,int spacing) {
+        const auto &face=assets::brand;
+        for (;*s;x+=face.advance[glyph(*s++)]+spacing)
+            for (int v=0;v<face.height;++v) for (int u=0;u<face.width;++u)
+                if (unsigned a=glyphAlpha(face,*s,u,v)) canvas[(y+v)*1280+x+u]=blend(black,ink,a);
+    };
+    write(mottoL,mottoT,motto,gold,mottoGap);
+    write(1040,617,"ANUBIS",red,3);
+    write(1040,651,"DARKWATCH",gold,2);
+    const auto &dog=assets::jackal;
+    for (int i=0;i<dog.w*dog.h;++i)
+        if (unsigned a=alpha(dog.bits,i)) canvas[(604+i/dog.w)*1280+962+i%dog.w]=blend(black,gold,a);
+}
+// A to Z in red, for the motto's scrambled letters.
+inline void boot::composeLetters(uint16_t *canvas) {
     const auto &face=assets::brand;
-    if (t>=MottoAt && t<MottoAt+MottoFor+100) {
-        int solved=int(ramp(t,MottoAt+120,MottoFor-120)*count), begun=int(ramp(t,MottoAt,MottoFor-160)*count);
-        int width=measure(face,motto,spacing), left=385+(860-width)/2, x=left;
-        for (int i=0;i<count;++i) {
-            char c=motto[i];
-            int cell=std::min(face.advance[glyph(c)]+spacing,left+width-x);
-            bool done=i<solved;
-            if (!done && c!=' ') c=char('A'+fx::scramble(i*131+t/60)%26);
-            uint16_t ink=done?heat(gold,i>=solved-2 && solved<count?.7f:0):red;
-            paint(x,385+(60-face.height)/2,cell,face.height,[&](int u,int v) {
-                return i<begun?blend(black,ink,glyphAlpha(face,c,u,v)):black;
-            });
-            x+=cell;
+    int width=measure(face,motto,mottoGap);
+    mottoL=385+(860-width)/2; mottoR=mottoL+width;
+    mottoT=385+(60-face.height)/2; mottoB=mottoT+face.height;
+    for (int i=0;i<26;++i) for (int v=0;v<face.height;++v) for (int u=0;u<face.width;++u)
+        if (unsigned a=glyphAlpha(face,char('A'+i),u,v)) canvas[(mottoT+v)*1280+i*letterPitch+u]=blend(black,red,a);
+}
+// The motto decodes from random letters. Only letters that change are drawn.
+inline void boot::words(int from,int to) {
+    if (to<MottoAt || from>=MottoAt+MottoFor) return;
+    constexpr int count=sizeof(motto)-1;
+    // 0 not there yet, 1 settled, 2 just settled, 3 and up scrambled
+    auto state=[&](int t,int i) {
+        int solved=ramp(t,MottoAt+120,MottoFor-120)*count/256, begun=ramp(t,MottoAt,MottoFor-160)*count/256;
+        if (i<solved) return i>=solved-2 && solved<count?2:1;
+        return i<begun && motto[i]!=' '?3+int(fx::scramble(i*131+t/60)%26):0;
+    };
+    Box rows=toPanel(0,mottoT,1280,mottoB);
+    for (int i=0,x=mottoL;i<count;++i) {
+        int cell=assets::brand.advance[glyph(motto[i])]+mottoGap, now=state(to,i);
+        int l=x*OW/1280, r=std::min(mottoR,x+cell)*OW/1280;
+        x+=cell;
+        if (now==state(from,i)) continue;
+        for (int y=rows.t;y<rows.b;++y) {
+            const uint16_t *red=letters+(y-rows.t)*OW+(now>=3?(now-3)*letterPitch*OW/1280:0);
+            for (int u=0;u<r-l;++u) {
+                uint16_t c=now>=3?(u<letterPitch*OW/1280?red[u]:black):now?pic[y*OW+l+u]:black;
+                data->line[u]=now==2 && c!=black?heat(c,180):c;
+            }
+            stage.put(l,y,r-l,data->line);
         }
-    }
-    if (t>=SignAt && t<SignAt+SignFor+100) {
-        auto ink=[&](uint16_t c,int late) { return fx::mix(black,c,int(256*ramp(t,SignAt+late,SignFor-200))); };
-        mark(962,604,assets::jackal,ink(gold,0));
-        text(1040,617,"ANUBIS",assets::brand,ink(red,100),black,3);
-        text(1040,651,"DARKWATCH",assets::brand,ink(gold,200),black,2);
     }
 }
 // Symmetric Egyptian wing motif, drawn with metallic steps and a ruby sun.
@@ -218,7 +251,7 @@ inline void menu(int group,bool touchReady) {
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
     for (int i=0;i<4;++i)
         control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
-    rain::begin(millis(),false,pages::groups[group].count==6);
+    rain::begin(millis(),pages::groups[group].count==6);
 }
 // Panel with cut corners: a bright corner edge, a fine rail and a flat
 // interior, so text drawn on the fill colour blends cleanly.
@@ -280,7 +313,7 @@ inline void heading(const char *title,bool watchAction) {
 // Motion for the home pages and for every tool screen.
 inline void homeTick(int group,uint32_t now) {
     if (!rain::enabled) return;
-    rain::tick(now,false);
+    rain::tick(now);
     if (!fx::due(now)) return;
     fx::ruleTick(now);
     int count=pages::groups[group].count;

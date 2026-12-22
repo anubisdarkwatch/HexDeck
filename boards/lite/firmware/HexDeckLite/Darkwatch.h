@@ -25,10 +25,16 @@ inline uint16_t blend(uint16_t base,uint16_t color,unsigned amount) {
 inline unsigned alpha(const uint8_t *bits,int index) {
     return (index&1) ? bits[index/2]&15 : bits[index/2]>>4;
 }
+// Panels driven by LovyanGFX or M5GFX hand over a group of rows at once, which
+// is much quicker than closing the transfer after every row.
+template<class P> auto batch(P &p,bool on,int)->decltype(p.startWrite()) { return on?p.startWrite():p.endWrite(); }
+template<class P> void batch(P &,bool,long) {}
+struct Batch { Batch() { batch(panel,true,0); } ~Batch() { batch(panel,false,0); } };
 inline uint16_t row[W];
 template<class Pixel>
 void paint(int left,int top,int width,int height,Pixel pixel) {
     if (left<0 || top<0 || left+width>W || top+height>H || width<=0) return;
+    Batch rows;
     for (int y=0;y<height;++y) {
         for (int x=0;x<width;++x) row[x]=pixel(x,y);
         panel.pushImage(left,top+y,width,1,row);
@@ -52,6 +58,7 @@ inline void text(int left,int top,const char *s,const Face &face,uint16_t ink,
     if (left<0) left=0;
     int width=std::min(W-left,measure(face,s,spacing)+1);
     if (width<=0 || top<0) return;
+    Batch rows;
     for (int y=0;y<face.height && y+top<H;++y) {
         std::fill_n(row,width,bg);
         int x=0;
@@ -96,14 +103,14 @@ inline void icon(int index,int left,int top,bool big,int pulse=0) {
 inline void splash() {
     panel.fillScreen(black);
     image(0,30,assets::splash);
-    rain::begin(millis(),true);
 }
 #include "Boot.h"
 // Lite's artwork includes the words, so they are revealed rather than typeset.
-inline void boot::words(int t) {
-    if (t>=MottoAt && t<MottoAt+MottoFor+100) show(570,392,1060,440);
-    if (t>=SignAt && t<SignAt+SignFor+100) show(955,600,1240,704);
+inline void boot::words(int from,int to) {
+    if (to>=MottoAt && from<MottoAt+MottoFor) show(570,392,1060,440);
 }
+inline void boot::compose(uint16_t *) {}
+inline void boot::composeLetters(uint16_t *) {}
 inline void wing(int cx,int cy,int span) {
     for (int side:{-1,1}) {
         for (int tier=0;tier<3;++tier) {
@@ -183,7 +190,7 @@ inline void menu(int group,bool touchReady) {
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
     for (int i=0;i<4;++i)
         control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
-    rain::begin(millis(),false,pages::groups[group].count==6);
+    rain::begin(millis(),pages::groups[group].count==6);
 }
 inline void bevel(int left,int top,int w,int h,uint16_t fill,uint16_t corner,uint16_t rail,int cut=4) {
     paint(left,top,w,h,[&](int u,int v)->uint16_t {
@@ -235,7 +242,7 @@ inline void heading(const char *title,bool watchAction) {
 // Motion for the home pages and for every tool screen.
 inline void homeTick(int group,uint32_t now) {
     if (!rain::enabled) return;
-    rain::tick(now,false);
+    rain::tick(now);
     if (!fx::due(now)) return;
     fx::ruleTick(now);
     int count=pages::groups[group].count;

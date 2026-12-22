@@ -1,10 +1,12 @@
-# HEXDECK 2.1.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
+# HEXDECK 2.1.1 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
 
 Experimental port to the low-cost Sunton **ESP32-8048S043C**, **ESP32-8048S050C** and **ESP32-8048S070C**: an ESP32-S3 with 16 MB flash and 8 MB octal PSRAM, a 4.3, 5 or 7-inch 800 × 480 RGB LCD, GT911 capacitive touch and a microSD slot. The S3 has its own Wi-Fi and Bluetooth LE radio, so unlike the P4 boards there is no co-processor firmware to match.
 
 ![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/s3-menu.png)
 
-**2.1.0** animates the opening: the mast is drawn, the dish sends its signal and the logo lights up as it passes. Tap to skip it, or turn it off with **Settings → Motion**. **Settings → Update** installs later versions [over Wi-Fi](../../README.md#updates-over-wi-fi). Neither has run on hardware yet.
+**2.1.1** makes the opening much smoother. The artwork is prepared once in the panel's own pixels, and each frame draws only the parts that light up. The glyph rain now starts with the home screen. On the serial port the board reports how many frames it managed.
+
+**2.1.0** animates the opening: the mast is drawn, the dish sends its signal and the logo lights up as it passes. Tap to skip it, or turn it off with **Settings → Motion**. **Settings → Update** installs later versions [over Wi-Fi](../../README.md#updates-over-wi-fi). Updates have not run on hardware yet.
 
 **2.0.0** adds eight tools (Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth Alarm, LAN Scan and GPS), groups everything on three home pages with new artwork, and gives every screen a moving instrument or ambient effect (**Settings → Motion** turns it off). Logger files gain four GPS columns. The [main README](../../README.md#what-each-tool-does) describes each tool. The new tools have only been tested on a computer with made-up data, not on hardware.
 
@@ -29,7 +31,7 @@ The firmware compiles, the packaged image passes the same checks as the other bo
 Manual install with esptool:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.1.0.bin   # or -8048S050- / -8048S070-
+esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.1.1.bin   # or -8048S050- / -8048S070-
 ~~~
 
 This image includes the bootloader at 0x0 (not 0x2000 as on the P4). A full install replaces the firmware and resets internal settings. The microSD card is not touched.

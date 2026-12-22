@@ -142,6 +142,8 @@ inline void clock(char *dst,size_t bytes){
 }
 }
 inline void present(){panel.flush(lily::fb,lily::sync);}
+#define HEXDECK_STAGE
+inline lily::Stage stage;
 inline bool beginPanel(){
     Serial.begin(115200);
     auto *canvas=static_cast<uint16_t*>(ps_malloc(W*H*2));
@@ -149,6 +151,7 @@ inline bool beginPanel(){
         Serial.println("HEXDECK failed to initialize AMOLED. Check P4 revision, power and panel.");return false;
     }
     panel.begin(canvas);
+    stage.source=&panel; stage.fb=lily::fb; stage.sync=lily::sync;
     // Arduino's P4 peripheral manager supplies VO4 at 3.3 V for GPIO39-48.
     SPI.begin(43,39,44,CardCS);
     return true;
