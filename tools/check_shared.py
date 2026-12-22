@@ -17,7 +17,7 @@ identical = {
                                      'Monitor.h', 'Results.h', 'ToolIcons.h', 'DualBand.h', 'Arsenal.h',
                                      'Live.h', 'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h', 'Pages.h', 'Tools.h']]
                     + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py', 'tests/dualband.cpp',
-                       'tests/arsenal.cpp', 'tests/ota.cpp'],
+                       'tests/arsenal.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
     ('lilygo-p4', 'esp32-8048s043'): [fw + 'partitions.csv', 'tests/run.sh'],
 }
 # Lines allowed to differ between the LILYGO and ESP32-S3 ports.

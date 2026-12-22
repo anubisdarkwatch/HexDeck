@@ -56,7 +56,7 @@ int main(){
      {"NETGEAR-5G-ext","c0:ff:ee:12:34:56",-63,11,WIFI_AUTH_WPA2_PSK},{"[Hidden]","de:ad:be:ef:00:01",-77,6,WIFI_AUTH_WPA2_PSK},{"Lab IoT","02:11:22:33:44:55",-88,3,WIFI_AUTH_WPA2_PSK}};
     std::copy(sample,sample+5,aps);
     rain::enabled=true;
-    splash(); for(unsigned t=0;t<40*80;t+=80) rain::tick(t,true); dump("splash.ppm");
+    splash(); dump("splash.ppm");
     page=Page::Home;
     for(int g=0;g<3;++g){ menu(g,true); for(unsigned t=0;t<4200;t+=35) homeTick(g,t); char n[16]; snprintf(n,16,"home%d.ppm",g); dump(n); }
     page=Page::List; count=5; focus=1; header("WI-FI SURVEY");
@@ -95,8 +95,20 @@ int main(){
     aps[7]={"Mesh","a4:2b:b0:11:22:36",-70,100,WIFI_AUTH_WPA2_PSK};
     count=8; chart(true); dump("chart-dual.ppm");
     // The opening: nothing may land off the panel, and it must end on the full art.
-    boot::begin(); for(int t=1;t<=boot::Length;t+=33) { boot::tick(t); assert(panel.outside==0); if(t<2000 && t+33>=2000) dump("boot.ppm"); }
-    boot::end();
+    for(unsigned pace:{16u,40u,200u}) {
+        boot::begin(); assert(boot::moving);
+        for(uint32_t t=0;boot::tick(clockMs=t);t+=pace) {
+            assert(panel.outside==0);
+            if(getenv("BOOT_FRAMES") && pace==16) { char n[24]; snprintf(n,sizeof(n),"f%04d.ppm",boot::clock); dump(n); }
+        }
+        int wrong=0;
+        for(int y=0;y<H;++y) for(int x=0;x<W;++x) {
+            if((x>=32 && x<52 && y>=30 && y<43) || (x>=138 && x<156 && y>=84 && y<113)) continue; // lamp and arcs
+            wrong+=panel.fb[y*W+x]!=splashPixel(x,y);
+        }
+        assert(!wrong);
+    }
+    boot::end(); clockMs=0;
     scenes([](const char *name){ dump((std::string(name)+".ppm").c_str()); });
     puts("previews ok");
 }

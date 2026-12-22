@@ -773,12 +773,11 @@ void setup() {
     }
     darkwatch::boot::begin();
     touchReady=beginTouch();
-    uint32_t started=millis();
-    while (millis()-started<darkwatch::boot::length()) {
+    // Reading touch takes a moment on some panels, so it only gets some of the passes.
+    for (unsigned pass=0;darkwatch::boot::tick(millis());++pass) {
         int x,y;
-        if (touchReady && readTouch(x,y)) break;
-        darkwatch::boot::tick(millis());
-        delay(15);
+        if (touchReady && pass%16==0 && readTouch(x,y)) break;
+        delay(1);
     }
     WiFi.setPins(12,13,11,10,9,8,15);
     darkwatch::boot::end();

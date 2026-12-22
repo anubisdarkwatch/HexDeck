@@ -114,6 +114,21 @@ public:
             j++; if(e<0)e+=2*j+1;else{--i;e+=2*(j-i)+1;}
         }
     }
+    uint16_t *data() { return pixels; }
+    // Forget pending changes: the panel already shows them, or never should.
+    void settle() { memset(dirty,0,sizeof(dirty)); }
+    // The whole canvas in panel pixels, row by row. `used` has a bit for each
+    // block of 20 canvas pixels that is not black; the rest is skipped.
+    void reduce(const uint64_t *used,uint16_t *out) const {
+        for(int v=0;v<nativeH;v++){
+            uint64_t bits=0;
+            for(int j=0;j<ys[v].count;j++)bits|=used[ys[v].first+j];
+            for(int u=0;u<nativeW;u++){
+                int a=xs[u].first/20, b=(xs[u].first+xs[u].count-1)/20;
+                out[v*nativeW+u]=((bits>>a|bits>>b)&1)?sample(u,v):0;
+            }
+        }
+    }
     // Downscale changed canvas blocks into the landscape frame buffer. sync()
     // receives each written run of panel rows so the cache can be flushed.
     template<class Sync> void flush(uint16_t *fb,Sync sync){
@@ -133,5 +148,28 @@ public:
             if(end>top)sync(fb+top*nativeW,size_t(end-top)*nativeW*2);
         }
     }
+};
+// Where the opening draws: panel pixels, straight into the frame buffer. `canvas`
+// is only borrowed to prepare the artwork, and is reduced with the same filter.
+struct Stage {
+    static constexpr int width=nativeW, height=nativeH;
+    unsigned period=33;            // set to the panel's own refresh by the board
+    uint16_t *fb=nullptr;
+    Canvas *source=nullptr;
+    void (*sync)(uint16_t*,size_t)=nullptr;
+    int top=nativeH, end=0;
+    uint16_t *canvas() { return source->data(); }
+    void shrink(const uint16_t*,const uint64_t *used,uint16_t *out) { source->reduce(used,out); }
+    void clear() {
+        source->fillScreen(0); source->settle();
+        memset(fb,0,nativeW*nativeH*2); sync(fb,nativeW*nativeH*2);
+    }
+    void open() { top=nativeH; end=0; }
+    void put(int x,int y,int w,const uint16_t *c) {
+        if (x<0 || y<0 || x+w>nativeW || y>=nativeH) return;
+        memcpy(fb+y*nativeW+x,c,w*2);
+        top=std::min(top,y); end=std::max(end,y+1);
+    }
+    void close() { if (end>top) sync(fb+top*nativeW,size_t(end-top)*nativeW*2); }
 };
 }

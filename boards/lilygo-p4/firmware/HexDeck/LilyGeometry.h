@@ -102,6 +102,22 @@ public:
             j++; if(e<0)e+=2*j+1;else{--i;e+=2*(j-i)+1;}
         }
     }
+    uint16_t *data() { return pixels; }
+    // Forget pending changes: the panel already shows them, or never should.
+    void settle() { memset(dirty,0,sizeof(dirty)); }
+    // The whole canvas in view pixels, row by row. `used` has a bit for each
+    // block of 20 canvas pixels that is not black; the rest is skipped.
+    void reduce(const uint64_t *used,uint16_t *out) const {
+        for(int v=0;v<viewH;v++){
+            auto py=ys[v]; const auto *line=pixels+W*py.i, *next=py.i<H-1?line+W:line;
+            uint64_t bits=used[py.i]|used[std::min(H-1,py.i+1)];
+            for(int u=0;u<viewW;u++){
+                auto px=xs[u];int nx=std::min(W-1,px.i+1);
+                out[v*viewW+u]=((bits>>(px.i/20)|bits>>(nx/20))&1)?
+                    mix(mix(line[px.i],line[nx],px.frac),mix(next[px.i],next[nx],px.frac),py.frac):0;
+            }
+        }
+    }
     // Rotate into physical portrait scan order, updating only changed blocks.
     template<class Sync> void flush(uint16_t *fb,Sync sync){
         for(int i=0;i<columns;i++){
@@ -126,5 +142,29 @@ public:
             if(updated)sync(fb+(first+padX)*nativeW,(last-first)*nativeW*2);
         }
     }
+};
+// Where the opening draws: panel pixels, straight into the portrait frame
+// buffer. `canvas` is only borrowed to prepare the artwork, and is reduced with the same filter.
+struct Stage {
+    static constexpr int width=viewW, height=viewH;
+    static constexpr unsigned period=16;
+    uint16_t *fb=nullptr;
+    Canvas *source=nullptr;
+    void (*sync)(uint16_t*,size_t)=nullptr;
+    int top=nativeH, end=0;      // changed rows of the portrait buffer
+    uint16_t *canvas() { return source->data(); }
+    void shrink(const uint16_t*,const uint64_t *used,uint16_t *out) { source->reduce(used,out); }
+    void clear() {
+        source->fillScreen(0); source->settle();
+        memset(fb,0,nativeW*nativeH*2); sync(fb,nativeW*nativeH*2);
+    }
+    void open() { top=nativeH; end=0; }
+    void put(int x,int y,int w,const uint16_t *c) {
+        if (x<0 || y<0 || x+w>viewW || y>=viewH) return;
+        uint16_t *to=fb+(x+padX)*nativeW+nativeW-1-padY-y;
+        for (int i=0;i<w;++i,to+=nativeW) *to=c[i];
+        top=std::min(top,x+padX); end=std::max(end,x+padX+w);
+    }
+    void close() { if (end>top) sync(fb+top*nativeW,size_t(end-top)*nativeW*2); }
 };
 }
