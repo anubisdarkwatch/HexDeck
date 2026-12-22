@@ -1,5 +1,5 @@
-import {images} from './images.js?v=9';
-import {flashProtected,program,selectImage} from './installer.js?v=9';
+import {images} from './images.js?v=10';
+import {flashProtected,program,selectImage} from './installer.js?v=10';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
@@ -18,7 +18,10 @@ const checkedBoard=()=>document.querySelector('input[name=board]:checked')?.valu
 let board=checkedBoard(),scene='menu',busy=false;
 function update(){
   $('#device').className='device '+(art[board]||board);
-  $('#preview').src='assets/'+(art[board]||board)+'-'+scene+'.png';
+  const name=art[board]||board;
+  // The opening plays, except on the scanner page and for people who prefer less motion.
+  const plays=scene==='splash' && name!=='c5' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#preview').src='assets/'+name+'-'+scene+(plays?'.webp':'.png');
   $('#preview').alt=boards[board]+' '+scene+' preview';
   document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===scene));
 }
@@ -75,7 +78,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=9');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=10');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});

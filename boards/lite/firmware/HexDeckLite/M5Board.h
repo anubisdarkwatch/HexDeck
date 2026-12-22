@@ -1,4 +1,5 @@
 #pragma once
+#include "Version.h"
 // M5Stack Core2 (ESP32) and CoreS3 (ESP32-S3): 320 x 240 IPS with capacitive
 // touch, a BM8563 RTC and microSD on the LCD's SPI bus.
 constexpr int CardCS=4,CardClock=25000000;
@@ -15,7 +16,8 @@ namespace board { inline bool held=false; }
 #endif
 inline M5GFX panel;
 constexpr char BoardName[]="M5Stack Core2";
-#define HEXDECK_LABEL "HEXDECK Lite 2.0.0  /  M5Stack Core2"
+#define HEXDECK_LABEL "HEXDECK Lite " HEXDECK_VERSION "  /  M5Stack Core2"
+#define HEXDECK_OTA "core2"
 // C5 dual-band scanner link: Port A, G32 / G33 (either way round).
 #define HEXDECK_LINK_A 32
 #define HEXDECK_LINK_B 33
@@ -56,7 +58,8 @@ inline bool readTouch(int &x,int &y) {
 #include <M5Unified.h>
 static auto &panel=M5.Display;
 constexpr char BoardName[]="M5Stack CoreS3";
-#define HEXDECK_LABEL "HEXDECK Lite 2.0.0  /  M5Stack CoreS3"
+#define HEXDECK_LABEL "HEXDECK Lite " HEXDECK_VERSION "  /  M5Stack CoreS3"
+#define HEXDECK_OTA "cores3"
 // C5 dual-band scanner link: Port A, G1 / G2 (either way round), with 5 V turned on.
 #define HEXDECK_LINK_A 1
 #define HEXDECK_LINK_B 2

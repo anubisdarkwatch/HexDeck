@@ -95,6 +95,34 @@ inline void splash() {
     signature(962,604,gold);
     rain::begin(millis(),true);
 }
+#include "Boot.h"
+// The motto decodes from random letters; the signature fades in piece by piece.
+inline void boot::words(int t) {
+    static const char motto[]="COMMAND THE SPECTRUM.";
+    constexpr int count=sizeof(motto)-1, spacing=6;
+    const auto &face=assets::brand;
+    if (t>=MottoAt && t<MottoAt+MottoFor+100) {
+        int solved=int(ramp(t,MottoAt+120,MottoFor-120)*count), begun=int(ramp(t,MottoAt,MottoFor-160)*count);
+        int width=measure(face,motto,spacing), left=385+(860-width)/2, x=left;
+        for (int i=0;i<count;++i) {
+            char c=motto[i];
+            int cell=std::min(face.advance[glyph(c)]+spacing,left+width-x);
+            bool done=i<solved;
+            if (!done && c!=' ') c=char('A'+fx::scramble(i*131+t/60)%26);
+            uint16_t ink=done?heat(gold,i>=solved-2 && solved<count?.7f:0):red;
+            paint(x,385+(60-face.height)/2,cell,face.height,[&](int u,int v) {
+                return i<begun?blend(black,ink,glyphAlpha(face,c,u,v)):black;
+            });
+            x+=cell;
+        }
+    }
+    if (t>=SignAt && t<SignAt+SignFor+100) {
+        auto ink=[&](uint16_t c,int late) { return fx::mix(black,c,int(256*ramp(t,SignAt+late,SignFor-200))); };
+        mark(962,604,assets::jackal,ink(gold,0));
+        text(1040,617,"ANUBIS",assets::brand,ink(red,100),black,3);
+        text(1040,651,"DARKWATCH",assets::brand,ink(gold,200),black,2);
+    }
+}
 // Symmetric Egyptian wing motif, drawn with metallic steps and a ruby sun.
 inline void wing(int cx,int cy,int span) {
     for (int side:{-1,1}) {

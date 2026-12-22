@@ -1,4 +1,6 @@
-# HEXDECK 2.0.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.1.0 · LILYGO T-Display-P4 AMOLED
+
+**2.1.0** animates the opening: the mast is drawn, the dish sends its signal and the logo lights up as it passes. Tap to skip it, or turn it off with **Settings → Motion**. **Settings → Update** installs later versions [over Wi-Fi](../../README.md#updates-over-wi-fi). Neither has run on hardware yet.
 
 **2.0.0** adds eight tools (Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth Alarm, LAN Scan and GPS), groups everything on three home pages with new artwork, and gives every screen a moving instrument or ambient effect (**Settings → Motion** turns it off). Logger files gain four GPS columns. The [main README](../../README.md#what-each-tool-does) describes each tool. The new tools have only been tested on a computer with made-up data, not on hardware.
 

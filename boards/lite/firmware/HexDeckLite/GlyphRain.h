@@ -1,11 +1,13 @@
 #pragma once
 // Included inside namespace darkwatch. Lite version of the hieroglyph rain:
 // 12-pixel glyphs over the splash, and down the edges of the home tiles.
+namespace boot { uint16_t art(int x,int y); }     // the splash as the opening shows it so far
 namespace rain {
 constexpr unsigned frameMs=80;
 constexpr uint16_t rainColor=0x6801;
 constexpr int cell=assets::glyphSize;
 constexpr unsigned columns=26, rows=17;
+constexpr unsigned hidden=0x8000;     // a glyph left out because artwork is there
 inline bool enabled=true, homeRain=true;
 inline unsigned lastFrame=0;
 inline uint32_t startTime=0;
@@ -35,7 +37,7 @@ inline void column(unsigned col,int x,int top,unsigned count,unsigned frame,bool
         unsigned cycle=(step+gap-r%gap)/gap;
         unsigned sign=mix(seed+131*r+cycle)%assets::glyphCount;
         unsigned code=level?1+sign*16+level:0;
-        if (cache[col][r]==code) continue;
+        if ((cache[col][r]&~hidden)==code) continue;
         cache[col][r]=code;
         int intensity=level*(onSplash?9:13);
         const auto *mask=assets::hieroglyphs+sign*cell*cell/2;
@@ -44,15 +46,27 @@ inline void column(unsigned col,int x,int top,unsigned count,unsigned frame,bool
             for (int u=0;u<cell;++u) {
                 int i=v*cell+u;
                 // Only fall through black: the artwork stays on top.
-                uint16_t bg=onSplash?splashPixel(x+u,y+v):black;
-                if (bg!=black) clear=false;
+                uint16_t bg=onSplash?boot::art(x+u,y+v):black;
+                if (bg!=black || (onSplash && splashPixel(x+u,y+v)!=black)) clear=false;
                 unsigned amount=(alpha(mask,i)*intensity+112)/225;
                 patch[i]=bg==black?blend(black,rainColor,amount):bg;
             }
         }
-        if (onSplash && !clear && level) continue;
+        if (onSplash && !clear && level) { cache[col][r]|=hidden; continue; }
         panel.pushImage(x,y,cell,cell,patch);
     }
+}
+// The rain at one splash pixel, for artwork that is repainted over it.
+inline uint16_t at(int x,int y) {
+    x-=4; y-=2;
+    if (x<0 || y<0 || x%12>=cell || y%14>=cell) return black;
+    unsigned col=x/12, r=y/14;
+    if (col>=columns || r>=rows) return black;
+    unsigned code=cache[col][r];
+    if (!code || code&hidden) return black;
+    const auto *mask=assets::hieroglyphs+((code-1)>>4)*cell*cell/2;
+    unsigned level=(code-1)&15;
+    return blend(black,rainColor,(alpha(mask,y%14*cell+x%12)*level*9+112)/225);
 }
 inline void draw(unsigned frame,bool onSplash) {
     if (onSplash) {

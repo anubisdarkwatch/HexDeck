@@ -7,8 +7,8 @@ flags=
 case $target in
   cyd)    fqbn="esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M" ;;
   cyd32)  fqbn="esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M"; flags=-DHEXDECK_CYD_32 ;;
-  core2)  fqbn="esp32:esp32:m5stack_core2:PartitionScheme=huge_app,PSRAM=disabled" ;;
-  cores3) fqbn="esp32:esp32:m5stack_cores3:PartitionScheme=huge_app,PSRAM=enabled" ;;
+  core2)  fqbn="esp32:esp32:m5stack_core2:PartitionScheme=default,PSRAM=disabled" ;;
+  cores3) fqbn="esp32:esp32:m5stack_cores3:PartitionScheme=app3M_fat9M_16MB,PSRAM=enabled" ;;
   *) echo "unknown target $target" >&2; exit 1 ;;
 esac
 arduino-cli compile --jobs 8 --build-path "${HEX_BUILD:-$PWD}/build-lite-$target" \

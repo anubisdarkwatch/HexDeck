@@ -42,7 +42,7 @@ jobs:
         working-directory: web
         run: |
           python3 manifest.py
-          git diff --exit-code ../docs/images.js
+          git diff --exit-code ../docs/images.js ../docs/ota.txt
       - name: Installer tests
         working-directory: web
         run: |
@@ -94,12 +94,12 @@ jobs:
             core: 3.3.13
             m5: true
             sketch: boards/lite/firmware/HexDeckLite
-            fqbn: esp32:esp32:m5stack_core2:PartitionScheme=huge_app,PSRAM=disabled
+            fqbn: esp32:esp32:m5stack_core2:PartitionScheme=default,PSRAM=disabled
           - name: HEXDECK Lite M5Stack CoreS3
             core: 3.3.13
             m5: true
             sketch: boards/lite/firmware/HexDeckLite
-            fqbn: esp32:esp32:m5stack_cores3:PartitionScheme=huge_app,PSRAM=enabled
+            fqbn: esp32:esp32:m5stack_cores3:PartitionScheme=app3M_fat9M_16MB,PSRAM=enabled
           - name: C5 scanner XIAO ESP32C5
             core: 3.3.13
             sketch: boards/c5-scanner/firmware/HexScanC5

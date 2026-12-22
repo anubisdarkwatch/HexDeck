@@ -4,6 +4,8 @@
 
 HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5 and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers and drones, grade Wi-Fi security, watch for deauth attacks, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
 
+**New in 2.1:** an animated opening, and updates over Wi-Fi on every board except the two CYDs. Neither has run on hardware yet.
+
 **New in 2.0:** eight more tools, three home pages with new artwork, and a moving display on every screen. The new tools pass host tests with made-up data but have not run on hardware yet.
 
 [Open the USB firmware installer](https://anubisdarkwatch.github.io/HexDeck/) · [LILYGO guide](boards/lilygo-p4/) · [Tab5 guide](boards/tab5/) · [Sunton ESP32-S3 guide](boards/esp32-8048s043/) · [HEXDECK Lite guide](boards/lite/) · [C5 scanner guide](boards/c5-scanner/)
@@ -14,16 +16,16 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 
 | Board | Version | Chip | Download |
 | --- | --- | --- | --- |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.0.0 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.0.0.bin) |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.0.0 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.0.0.bin) |
-| M5Stack Tab5 · pre-V3 | 2.0.0 · dual-band link untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.0.0.bin) |
-| ESP32-8048S043C · 4.3″ | 2.0.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.0.0.bin) |
-| ESP32-8048S050C · 5″ | 2.0.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.0.0.bin) |
-| ESP32-8048S070C · 7″ | 2.0.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.0.0.bin) |
-| ESP32-2432S028R · 2.8″ CYD | Lite 2.0.0 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.0.0.bin) |
-| ESP32-2432S032 · 3.2″ CYD | Lite 2.0.0 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.0.0.bin) |
-| M5Stack Core2 | Lite 2.0.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.0.0.bin) |
-| M5Stack CoreS3 | Lite 2.0.0 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.0.0.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.1.0 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.1.0.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.1.0 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.1.0.bin) |
+| M5Stack Tab5 · pre-V3 | 2.1.0 · dual-band link untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.1.0.bin) |
+| ESP32-8048S043C · 4.3″ | 2.1.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.1.0.bin) |
+| ESP32-8048S050C · 5″ | 2.1.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.1.0.bin) |
+| ESP32-8048S070C · 7″ | 2.1.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.1.0.bin) |
+| ESP32-2432S028R · 2.8″ CYD | Lite 2.1.0 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.1.0.bin) |
+| ESP32-2432S032 · 3.2″ CYD | Lite 2.1.0 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.1.0.bin) |
+| M5Stack Core2 | Lite 2.1.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.1.0.bin) |
+| M5Stack CoreS3 | Lite 2.1.0 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.1.0.bin) |
 
 Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, select **Connect device**, pick its serial port and review the confirmation. The installer checks the chip and silicon revision. The LILYGO and Tab5 both report an ESP32-P4, so you must choose the physical model. The 4.05″ LILYGO TFT and Tab5 V3 are unsupported.
 
@@ -52,6 +54,22 @@ Flash the scanner with the same [installer](https://anubisdarkwatch.github.io/He
 | LILYGO T-Display-P4 | no free port, so no Zigbee Scan, Deauth Alarm or 5 GHz | — |
 
 Always connect GND. The scanner also prints its scans on its own USB serial port at 115200 baud, so it doubles as a dual-band sniffer for a laptop. Protocol, LEDs and the T-Dongle's screen are described in the [scanner guide](boards/c5-scanner/).
+
+### Updates over Wi-Fi
+
+From 2.1, join Wi-Fi in **Network Tools**, then tap **Settings → Update → Check**. Nothing is contacted before that tap.
+
+- HEXDECK reads `ota.txt` from the installer site over HTTPS with the certificate checked, and offers a version only if it is newer.
+- The new app goes to the spare app slot. HEXDECK switches to it after the size and SHA-256 match, so a broken download changes nothing.
+- A new version is kept once it has run for 12 seconds. If it fails before that, a restart returns to the old one.
+- Settings and microSD stay as they are.
+
+| Board | Over Wi-Fi |
+| --- | --- |
+| Sunton S3 4.3″ / 5″ / 7″, Tab5, T-Display-P4 | Yes, after one USB install of 2.1 |
+| M5Stack Core2, CoreS3 | Yes, after one USB install of 2.1, which also changes the flash layout |
+| CYD 2.8″ / 3.2″ | No. 4 MB of flash has no room for a second copy of the app |
+| C5 scanners | No, they join no network |
 
 ### GPS
 
@@ -159,10 +177,11 @@ See your position and the satellites overhead.
 
 #### Settings
 Tune HEXDECK.
-- **Logger time**: wait between automatic logger rounds, 30 s, 1, 2 or 5 minutes.
-- **Watch time**: wait between Watch Mode checks, 10 s, 30 s, 1 or 2 minutes.
+- **Logger**: wait between automatic logger rounds, 30 s, 1, 2 or 5 minutes.
+- **Watch**: wait between Watch Mode checks, 10 s, 30 s, 1 or 2 minutes.
 - **Motion**: turns the glyph rain and the moving screen effects on or off.
-- **Touch test**: tap anywhere to see where the screen registers it and check alignment.
+- **Update**: installs new versions over [Wi-Fi](#updates-over-wi-fi) and keeps your settings (not on the CYDs).
+- **Touch**: tap anywhere to see where the screen registers it and check alignment.
 
 Use only where you have permission. Log files can contain device identifiers. Keep them and any plaintext Wi-Fi profiles private.
 
@@ -180,6 +199,6 @@ Use only where you have permission. Log files can contain device identifiers. Ke
 
 Each board has its own build instructions, tests and checksum file. HEXDECK Lite (`boards/lite`) shares the scan, watch and logging code and redraws the interface for 320 × 240. Board folders stay self-contained for the Arduino IDE, so shared sources are copied; `python3 tools/check_shared.py` fails if the copies drift. [CI](.github/workflows/ci.yml) runs the host tests, checksum and installer checks, and compiles every firmware target.
 
-The tool screens' list rows, signal meters, inspector panel, channel charts and WATCH action now use the same bevelled gold-and-ruby styling as the home menu. HEXDECK 1.4.0 (Sunton S3), Tab5 1.3.0 and Lite 1.1.0 added the C5 dual-band link (`DualBand.h`, shared by every board) and the 5 GHz channel map. The C5 scanner (`boards/c5-scanner`) is one sketch with three board builds. These compile and pass host tests, including a protocol parser test, but the link has not yet been run on hardware. 1.4.1, Tab5 1.3.1, Lite 1.1.1, LILYGO 1.3.2 and C5 scanner 1.0.1 retone the interface gold from bright yellow to the darker metallic gold of the menu icons; nothing else changes. 2.0.0 adds the eight new tools, the paged home screens and the animated instruments on every board, and the scanner's listening modes. The [web installer](web/) runs entirely in the browser. The [published site files](docs/) include local fonts, previews, the Espressif loader and SHA-256 firmware manifest. The separate `gh-pages` branch serves these files at the root.
+The tool screens' list rows, signal meters, inspector panel, channel charts and WATCH action now use the same bevelled gold-and-ruby styling as the home menu. HEXDECK 1.4.0 (Sunton S3), Tab5 1.3.0 and Lite 1.1.0 added the C5 dual-band link (`DualBand.h`, shared by every board) and the 5 GHz channel map. The C5 scanner (`boards/c5-scanner`) is one sketch with three board builds. These compile and pass host tests, including a protocol parser test, but the link has not yet been run on hardware. 1.4.1, Tab5 1.3.1, Lite 1.1.1, LILYGO 1.3.2 and C5 scanner 1.0.1 retone the interface gold from bright yellow to the darker metallic gold of the menu icons; nothing else changes. 2.0.0 adds the eight new tools, the paged home screens and the animated instruments on every board, and the scanner's listening modes. 2.1.0 adds the animated opening (`Boot.h`) and Wi-Fi updates (`Ota.h`, `Updater.h`); `Version.h` holds the version, and `web/manifest.py` writes the list the boards read. The [web installer](web/) runs entirely in the browser. The [published site files](docs/) include local fonts, previews, the Espressif loader and SHA-256 firmware manifest. The separate `gh-pages` branch serves these files at the root.
 
 ![Tab5 startup and menu](docs/preview.gif)

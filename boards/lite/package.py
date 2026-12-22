@@ -1,6 +1,6 @@
 """Check a HEXDECK Lite build and write its merged USB-installer image."""
 from pathlib import Path
-import hashlib,struct,subprocess,os,sys
+import hashlib,re,struct,subprocess,os,sys
 target=sys.argv[1]
 # chip name for esptool, ESP image chip ID, bootloader offset, flash size, file name
 targets={'cyd':('ESP32',0,0x1000,'4MB','HexDeck-Lite-CYD-ESP32-2432S028R'),
@@ -8,9 +8,8 @@ targets={'cyd':('ESP32',0,0x1000,'4MB','HexDeck-Lite-CYD-ESP32-2432S028R'),
          'core2':('ESP32',0,0x1000,'16MB','HexDeck-Lite-M5Stack-Core2'),
          'cores3':('ESP32-S3',9,0x0,'16MB','HexDeck-Lite-M5Stack-CoreS3')}
 chip,chip_id,boot_at,flash,name=targets[target]
-# 1.1.0: C5 dual-band scanner link and 5 GHz channel map. 2.0.0: metallic gold.
-version='2.0.0'
 base=Path(__file__).resolve().parent
+version=re.search(r'"(.+)"',(base/'firmware/HexDeckLite/Version.h').read_text())[1]
 esp=Path(os.environ.get('ARDUINO_DIRECTORIES_DATA',Path.home()/'.arduino15'))/'packages/esp32/tools/esptool_py/5.3.1/esptool'
 out=base.parents[1]/'docs/firmware'
 d=Path(os.environ.get('HEX_BUILD',base))/('build-lite-'+target)
@@ -28,6 +27,8 @@ for suffix in ('.bootloader',''):
     assert f'Detected image type: {chip}\n' in report and report.count('(valid)')>=2 and f'Flash size: {flash}' in report,report
 start,size=struct.unpack_from('<II',pt,pt.index(b'app0\0')-8)
 assert start==65536 and len(app)<=size
+# Over-the-air updates need a second app slot. The 4 MB CYDs have no room for one.
+assert (b'app1\0' in pt)==(flash=='16MB')
 expected=bytearray(b'\xff'*len(full))
 for off,data in [(boot_at,boot),(32768,pt),(57344,(d/'boot_app0.bin').read_bytes()),(65536,app)]:
     expected[off:off+len(data)]=data

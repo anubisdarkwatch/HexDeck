@@ -10,13 +10,14 @@
 #include <esp_random.h>
 #include "FieldCard.h"
 #include "DualBand.h"
+#include "Ota.h"
 #include <algorithm>
 
 
 namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
-enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings,
+enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
                   Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps };
 Page page = Page::Home;
 bool bluetooth = false;
@@ -646,17 +647,20 @@ void settingsScreen() {
     char text[90];
     snprintf(text,sizeof(text),"Logger interval    %d seconds after each save",logTimes[logIndex]); label(18,95,text);
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,156,text);
-    label(18,217,"Motion             Glyph rain and screen effects");
+    snprintf(text,sizeof(text),"Motion             %s",darkwatch::rain::enabled?"On: glyph rain and screen effects":"Off"); label(18,217,text);
     label(18,284,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
-    label(18,348,"HEXDECK 2.0.0   /   Tab5   /   Anubis Darkwatch");
-    button(0,160,"Logger time");
-    button(160,160,"Watch time");
-    button(320,160,darkwatch::rain::enabled?"Motion: on":"Motion: off",darkwatch::rain::enabled);
-    button(480,160,"Touch test");
-    button(640,160,"Home");
+    label(18,348,"HEXDECK " HEXDECK_VERSION "   /   Tab5   /   Anubis Darkwatch");
+    button(0,133,"Logger");
+    button(133,133,"Watch");
+    button(266,134,"Motion",darkwatch::rain::enabled);
+    button(400,133,"Touch");
+    button(533,133,"Update");
+    button(666,134,"Home");
 }
+#include "Updater.h"
 void settingsAction(int i) {
-    if (i==4) { home(); return; }
+    if (i>=5) { home(); return; }
+    if (i==4) { updater::open(); return; }
     if (i==3) { openTest(); return; }
     if (i==2) {
         darkwatch::rain::enabled=!darkwatch::rain::enabled;
@@ -715,9 +719,10 @@ void tap(int x,int y) {
         watch::target();
     } else if (y>=420 && (page==Page::Settings || page==Page::Watch || page==Page::Services)) {
         int item=x/200;
-        if (page==Page::Settings) settingsAction(x/160);
+        if (page==Page::Settings) settingsAction(x*6/800);
         else if (page==Page::Watch) watch::action(item);
         else net::action(item);
+    } else if (y>=420 && page==Page::Update) { updater::tap(x);
     } else if (page==Page::Keyboard) { net::editTap(x,y);
     } else if (y>=420 && page==Page::Network) { net::action(x/200);
     } else if (y>=420 && page==Page::Lan) { net::action(x/160);
@@ -759,23 +764,24 @@ void input() {
 
 void setup() {
     ready=beginPanel();
-    if (!ready) return;
+    if (!ready) { ota::undo(); return; }
     prefsReady=prefs.begin("hexink",false);
     if (prefsReady) {
         logIndex=prefs.getUChar("logger",1)%4;
         watchIndex=prefs.getUChar("watch",1)%4;
         darkwatch::rain::enabled=prefs.getBool("glyphRain",true);
     }
-    darkwatch::splash();
+    darkwatch::boot::begin();
     touchReady=beginTouch();
     uint32_t started=millis();
-    while (millis()-started<(darkwatch::rain::enabled?2200u:1200u)) {
+    while (millis()-started<darkwatch::boot::length()) {
         int x,y;
         if (touchReady && readTouch(x,y)) break;
-        darkwatch::rain::tick(millis(),true);
+        darkwatch::boot::tick(millis());
         delay(15);
     }
     WiFi.setPins(12,13,11,10,9,8,15);
+    darkwatch::boot::end();
     WiFi.persistent(false);
     WiFi.setAutoReconnect(false);
     WiFi.setScanTimeout(25000);
@@ -784,12 +790,14 @@ void setup() {
 }
 void loop() {
     if (ready) {
+        ota::settle(millis());
         dualband::service();
         input();
         if (page==Page::Home) darkwatch::homeTick(homePage,millis());
         else if (tools::open(page)) tools::tick(millis());
         else {
             if (page==Page::Scanning) scanTick(millis());
+            if (page==Page::Update) updater::tick(millis());
             darkwatch::ambient(millis());
         }
         if (page==Page::Watch) watch::tick();

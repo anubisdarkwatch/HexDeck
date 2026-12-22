@@ -1,5 +1,6 @@
 #pragma once
 // Included inside namespace darkwatch after the splash pixel renderer.
+namespace boot { uint16_t art(int x,int y); }     // the splash as the opening shows it so far
 namespace rain {
 constexpr unsigned frameMs=80;
 // A single deep red (RGB565) keeps the leading glyphs below the icon highlights.
@@ -52,13 +53,25 @@ inline void column(unsigned col,int x,int top,unsigned count,unsigned frame,bool
         for (int v=0;v<cell;++v) {
             for (int u=0;u<cell;++u) {
                 int i=v*cell+u;
-                uint16_t bg=onSplash?splashPixel(x+u,y+v):black;
+                uint16_t bg=onSplash?boot::art(x+u,y+v):black;
                 unsigned amount=(alpha(mask,i)*intensity+112)/225;
                 patch[i]=bg==black?blend(black,rainColor,amount):bg;
             }
         }
         panel.pushImage(x,y,cell,cell,patch);
     }
+}
+// The rain at one splash pixel, for artwork that is repainted over it.
+inline uint16_t at(int x,int y) {
+    x-=13; y-=4;
+    if (x<0 || y<0 || x%30>=cell || y%30>=cell) return black;
+    unsigned col=x/30, r=y/30;
+    if (col>=columns || r>=rows) return black;
+    unsigned code=cache[col][r];
+    if (!code) return black;
+    const auto *mask=assets::hieroglyphs+((code-1)>>4)*cell*cell/2;
+    unsigned level=(code-1)&15;
+    return blend(black,rainColor,(alpha(mask,y%30*cell+x%30)*level*9+112)/225);
 }
 inline void draw(unsigned frame,bool onSplash) {
     if (onSplash) {

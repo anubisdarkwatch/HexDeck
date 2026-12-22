@@ -98,6 +98,12 @@ inline void splash() {
     image(0,30,assets::splash);
     rain::begin(millis(),true);
 }
+#include "Boot.h"
+// Lite's artwork includes the words, so they are revealed rather than typeset.
+inline void boot::words(int t) {
+    if (t>=MottoAt && t<MottoAt+MottoFor+100) show(570,392,1060,440);
+    if (t>=SignAt && t<SignAt+SignFor+100) show(955,600,1240,704);
+}
 inline void wing(int cx,int cy,int span) {
     for (int side:{-1,1}) {
         for (int tier=0;tier<3;++tier) {

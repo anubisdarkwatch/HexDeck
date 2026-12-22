@@ -1,5 +1,6 @@
 #pragma once
 #include "LilyGeometry.h"
+#include "Version.h"
 #include <Wire.h>
 #include <esp_lcd_mipi_dsi.h>
 #include <esp_lcd_panel_io.h>
@@ -13,6 +14,12 @@
 #endif
 
 inline lily::Canvas panel;
+// The two P4 silicon generations need different builds.
+#ifdef CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+#define HEXDECK_OTA "lily-prev3"
+#else
+#define HEXDECK_OTA "lily-v3"
+#endif
 constexpr int CardCS=42,CardClock=16000000;
 constexpr char BoardName[]="T-Display-P4 AMOLED", Bands[]="2.4 GHz";
 // The on-board L76K GPS uses the add-on UART. No free header is left for a C5 scanner.

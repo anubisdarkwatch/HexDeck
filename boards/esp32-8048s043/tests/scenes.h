@@ -121,4 +121,17 @@ static void scenes(std::function<void(const char*)> shoot) {
     // Motion off still draws every screen once.
     darkwatch::rain::enabled=false; tools::audit::open(); run(600); tools::hosts::open(); run(600); shoot("lan-still");
     darkwatch::rain::enabled=true; tools::stop();
+    // Update screens
+    ota::release={"2.2.0","","",2900000};
+    auto update=[&](const char *name,ota::State st,int done,int link) {
+        page=Page::Settings; WiFi.link=link; ota::state=st; ota::percent=done; ota::problem="The download stopped. Nothing was changed.";
+        updater::shown=st; updater::screen();
+        for (int i=0;i<12;++i) { clockMs+=80; if (updater::busy()) updater::bar(clockMs); }
+        shoot(name);
+    };
+    update("update-join",ota::State::Idle,0,0);
+    update("update-ask",ota::State::Checking,0,WL_CONNECTED);
+    update("update-offer",ota::State::Available,0,WL_CONNECTED);
+    update("update-run",ota::State::Installing,62,WL_CONNECTED);
+    update("update-failed",ota::State::Failed,0,WL_CONNECTED);
 }

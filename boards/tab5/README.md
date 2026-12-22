@@ -1,8 +1,10 @@
-# HEXDECK 2.0.0 · Darkwatch Edition
+# HEXDECK 2.1.0 · Darkwatch Edition
 
 Anubis Darkwatch • M5Stack Tab5 • ESP32-P4 before revision 3.00
 
 **COMMAND THE SPECTRUM.**
+
+**2.1.0** animates the opening: the mast is drawn, the dish sends its signal and the logo lights up as it passes. Tap to skip it, or turn it off with **Settings → Motion**. **Settings → Update** installs later versions [over Wi-Fi](../../README.md#updates-over-wi-fi). Neither has run on hardware yet.
 
 **2.0.0** adds eight tools (Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth Alarm, LAN Scan and GPS), groups everything on three home pages with new artwork, and gives every screen a moving instrument or ambient effect (**Settings → Motion** turns it off). Logger files gain four GPS columns. The [main README](../../README.md#what-each-tool-does) describes each tool. The new tools have only been tested on a computer with made-up data, not on hardware. Deauth Alarm and Zigbee Scan need a C5 scanner here; Drone ID uses Bluetooth, plus Wi-Fi with a scanner. A serial GPS can go on Port A.
 
@@ -26,7 +28,7 @@ Keep your existing microSD card. HEXDECK checks `/HEXDECK/WIFI.TXT` first. If it
 
 ## Standard installation
 
-[Download the merged Tab5 v2.0.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.0.0.bin)
+[Download the merged Tab5 v2.1.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.1.0.bin)
 
 Use the pre-V3 Tab5 you used for the previous build. Check the P4 silicon revision if you have several Tab5s. This image targets revisions below 3.00. Back up any internal settings you want to keep. Writing a merged image replaces the previous app and the settings area.
 
@@ -35,12 +37,12 @@ Connect with a USB data cable. In ESP Tool, select the Tab5 port, add the single
 With esptool 5 on Windows, substitute the correct COM port.
 
 ~~~powershell
-py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.0.0.bin
+py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.1.0.bin
 ~~~
 
 ## Optional update with settings retained
 
-Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 1.3.1, 1.3.0, 1.2.2, 1.2.1, 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v2.0.0-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 2.0.0.
+Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 2.0.0, 1.3.1, 1.3.0, 1.2.2, 1.2.1, 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. After an update over Wi-Fi the Tab5 may be running from app1, where this method has no effect: use **Settings → Update** or the merged file instead. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v2.1.0-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 2.1.0.
 
 ## Controls
 

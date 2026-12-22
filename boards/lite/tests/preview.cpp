@@ -26,6 +26,8 @@ struct Panel {
 #include "Darkwatch.h"
 #include "Advertisement.h"
 #include "DualBand.h"
+#include "Ota.h"
+#include "Version.h"
 using namespace darkwatch;
 #include "../../esp32-8048s043/tests/stubs.h"
 const char *security(wifi_auth_mode_t s){return s?"WPA2":"Open";}
@@ -41,6 +43,7 @@ bool chartPending=false;
 #include "ChannelMap.h"
 namespace net { std::string note; void disconnect() {} void menu() {} }
 #include "Tools.h"
+#include "Updater.h"
 #include "../../esp32-8048s043/tests/scenes.h"
 void dump(const char *n){
     FILE *f=fopen(n,"wb"); fprintf(f,"P6\n%d %d\n255\n",W,H);
@@ -71,9 +74,9 @@ int main(){
     button(0,270,"Back to results"); button(270,270,"Find signal"); button(540,260,"Home"); dump("detail.ppm");
     page=Page::Home; header("SETTINGS"); toolMark(5);
     label(18,95,"Logger interval    60 seconds after each save"); label(18,156,"Watch interval     30 seconds between checks");
-    label(18,217,"Motion             Glyph rain and screen effects"); label(18,284,"Tap a control below to change the setting.");
-    label(18,348,"HEXDECK Lite 2.0.0  /  CYD 2.8\"");
-    button(0,160,"Logger time"); button(160,160,"Watch time"); button(320,160,"Motion: on",true); button(480,160,"Touch test"); button(640,160,"Home"); dump("settings.ppm");
+    label(18,217,"Motion             On: glyph rain and screen effects"); label(18,284,"Tap a control below to change the setting.");
+    label(18,348,"HEXDECK Lite " HEXDECK_VERSION "  /  M5Stack CoreS3");
+    button(0,133,"Logger"); button(133,133,"Watch"); button(266,134,"Motion",true); button(400,133,"Touch"); button(533,133,"Update"); button(666,134,"Home"); dump("settings.ppm");
     header("WATCH MODE"); toolMark(3); label(18,83,"HomeNet",3); label(18,136,"Wi-Fi   a4:2b:b0:11:22:33");
     label(18,190,"ALERT: missed in 3 or more checks",3); label(18,246,"Last signal -41 dBm   |   125 s since last seen");
     label(18,293,"Channel 6   |   Changes 1   |   Previous 11"); label(18,352,"Auto on   |   14 checks   |   3 consecutive misses");
@@ -91,6 +94,9 @@ int main(){
     aps[5]={"Office-5G","a4:2b:b0:11:22:34",-50,36,WIFI_AUTH_WPA2_PSK}; aps[6]={"Lab-AX","a4:2b:b0:11:22:35",-60,149,WIFI_AUTH_WPA2_PSK};
     aps[7]={"Mesh","a4:2b:b0:11:22:36",-70,100,WIFI_AUTH_WPA2_PSK};
     count=8; chart(true); dump("chart-dual.ppm");
+    // The opening: nothing may land off the panel, and it must end on the full art.
+    boot::begin(); for(int t=1;t<=boot::Length;t+=33) { boot::tick(t); assert(panel.outside==0); if(t<2000 && t+33>=2000) dump("boot.ppm"); }
+    boot::end();
     scenes([](const char *name){ dump((std::string(name)+".ppm").c_str()); });
     puts("previews ok");
 }

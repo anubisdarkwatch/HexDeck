@@ -7,6 +7,8 @@
 #error Select the ESP32-P4 M5Stack Tab5 board
 #endif
 #include <M5Unified.h>
+#include "Version.h"
+#define HEXDECK_OTA "tab"
 static auto &panel=M5.Display;
 constexpr int W=1280,H=720,CardCS=42,CardClock=25000000;
 constexpr char BoardName[]="M5Stack Tab5", Bands[]="2.4 GHz";

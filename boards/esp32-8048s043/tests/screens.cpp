@@ -12,13 +12,17 @@ s3::Canvas panel;
 #define HEXDECK_TAG "ESP32-S3 4.3\"  /  2.4 GHz + BLE"
 #include "../firmware/HexDeck/Darkwatch.h"
 #include "../firmware/HexDeck/DualBand.h"
+#include "../firmware/HexDeck/Ota.h"
+#include "../firmware/HexDeck/Version.h"
 using namespace darkwatch;
 struct ColorDisplay { static int px(int v) { return v*W/800; } static int py(int v) { return v*H/480; } };
 #include "stubs.h"
+#include "label.inc" // label() cut from main.cpp by run.sh
 void header(const char *t) { darkwatch::heading(t,page==Page::Detail); }
 void button(int x,int width,const char *name,bool selected=false) { int left=ColorDisplay::px(x); darkwatch::control(left,ColorDisplay::px(x+width)-left,name,selected); }
 namespace net { std::string note; void disconnect() {} void menu() {} }
 #include "../firmware/HexDeck/Tools.h"
+#include "../firmware/HexDeck/Updater.h"
 #include "scenes.h"
 int main(int argc,char **argv) {
     std::vector<uint16_t> buf(W*H);

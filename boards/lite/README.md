@@ -6,14 +6,16 @@ HEXDECK Lite runs the same tools as the full-size boards on small 320 × 240 tou
 
 | Board | Chip | Image |
 | --- | --- | --- |
-| ESP32-2432S028R 2.8″ “Cheap Yellow Display” (CYD) | ESP32, 4 MB flash | `HexDeck-Lite-CYD-ESP32-2432S028R-v2.0.0.bin` |
-| ESP32-2432S032 3.2″ CYD (any touch variant) | ESP32, 4 MB flash | `HexDeck-Lite-CYD-ESP32-2432S032C-v2.0.0.bin` |
-| M5Stack Core2 (and Core2 v1.1) | ESP32, 16 MB flash | `HexDeck-Lite-M5Stack-Core2-v2.0.0.bin` |
-| M5Stack CoreS3 / CoreS3-SE | ESP32-S3, 16 MB flash | `HexDeck-Lite-M5Stack-CoreS3-v2.0.0.bin` |
+| ESP32-2432S028R 2.8″ “Cheap Yellow Display” (CYD) | ESP32, 4 MB flash | `HexDeck-Lite-CYD-ESP32-2432S028R-v2.1.0.bin` |
+| ESP32-2432S032 3.2″ CYD (any touch variant) | ESP32, 4 MB flash | `HexDeck-Lite-CYD-ESP32-2432S032C-v2.1.0.bin` |
+| M5Stack Core2 (and Core2 v1.1) | ESP32, 16 MB flash | `HexDeck-Lite-M5Stack-Core2-v2.1.0.bin` |
+| M5Stack CoreS3 / CoreS3-SE | ESP32-S3, 16 MB flash | `HexDeck-Lite-M5Stack-CoreS3-v2.1.0.bin` |
 
 ## Status
 
 **The CoreS3 is hardware tested** and reported working well on 1.0.0. The other Lite boards are **experimental**. The 2.8″ CYD installs from the web installer and boots on hardware. 1.0.1 fixes its touch mapping, which read both axes reversed in 1.0.0. On the 3.2″ ESP32-2432S032C, 1.0.1 got no touch response. 1.0.2 detects the touch controller at boot instead of relying on LovyanGFX's GT911 driver, and touch now works on hardware. Touch is confirmed on hardware on both CYDs (2.8″ with 1.0.1, 3.2″ with 1.0.2). The Core2 has not been run on hardware yet. Every image passes the same packaging checks as the other boards. `tests/run.sh` draws every main screen with the real drawing kit and `label()` from `main.cpp`, and fails if anything lands off the panel. Radio and SD testing on real boards is still pending.
+
+**2.1.0** animates the opening: the mast is drawn, the dish sends its signal and the logo lights up as it passes. Tap to skip it, or turn it off with **Settings → Motion**. **Settings → Update** installs later versions [over Wi-Fi](../../README.md#updates-over-wi-fi) on the Core2 and CoreS3, which now use a flash layout with two app slots. The CYDs have no room for one and update over USB. Neither feature has run on hardware yet.
 
 **2.0.0** adds eight tools (Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth Alarm, LAN Scan and GPS), groups everything on three home pages with new artwork, and gives every screen a moving instrument or ambient effect (**Settings → Motion** turns it off). Logger files gain four GPS columns. The [main README](../../README.md#what-each-tool-does) describes each tool. The new tools have only been tested on a computer with made-up data, not on hardware. A serial GPS can use the C5 link pins; on the 3.2″ CYD its TX goes to GPIO35.
 
@@ -24,7 +26,7 @@ HEXDECK Lite runs the same tools as the full-size boards on small 320 × 240 tou
 Use the [USB installer](https://anubisdarkwatch.github.io/HexDeck/) in desktop Chrome or Edge and pick the board under **HEXDECK Lite**. Or flash the merged image at 0x0 with esptool:
 
 ~~~sh
-esptool --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.0.0.bin
+esptool --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.1.0.bin
 ~~~
 
 The ESP32 images start with the bootloader at 0x1000 and the CoreS3 image at 0x0. The merged file already places each piece, so it always goes at 0x0.
