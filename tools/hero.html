@@ -1,0 +1,38 @@
+<!doctype html><meta charset=utf-8><title>wait</title>
+<!-- Source of docs/assets/hero.jpg, the README banner. Copy into docs/, serve that folder
+     and take a 1280 x 640 screenshot at 2x. Screens are the firmware's own previews. -->
+<link rel=stylesheet href="theme.css"><style>
+html,body{margin:0;background:#050405;overflow:hidden}body::before,body::after{display:none!important}
+#h{position:relative;width:1280px;height:640px;background:radial-gradient(ellipse 760px 420px at 50% 62%,#3a0509 0,#160306 48%,#050405 100%);overflow:hidden}
+canvas{position:absolute;inset:0;opacity:.8}
+.clear{position:absolute;left:50%;transform:translateX(-50%);filter:blur(22px)}
+.s{position:absolute;border-radius:14px;border:2px solid #6b5023;background:#000;box-shadow:0 18px 50px #000c;overflow:hidden}
+.s img{display:block;width:100%;height:100%;object-fit:cover}
+.main{left:350px;top:180px;width:580px;height:348px;border:3px solid #c9973a;border-radius:20px;padding:9px;background:#0b0a0b;box-shadow:0 0 0 1px #000,0 0 70px #c0101866,0 26px 60px #000}
+.main img{border-radius:10px}.w{width:300px;height:180px}
+#logo{position:absolute;left:0;right:0;top:22px;text-align:center}#logo img{height:92px}
+#tag{position:absolute;left:0;right:0;top:126px;text-align:center;font:600 16px Orbitron,sans-serif;letter-spacing:.42em;color:#e5b24a;text-indent:.42em}
+#foot{position:absolute;left:0;right:0;bottom:24px;text-align:center;font:600 19px Orbitron,sans-serif;color:#f4e6c4}
+#foot b{color:#ff2a22;font-weight:600;padding:0 9px}
+#foot small{display:block;margin-top:9px;font:500 16px Manrope,sans-serif;color:#c9ba9b}
+</style><div id=h><canvas id=c width=1280 height=640></canvas>
+<div class=clear style="top:-20px;width:560px;height:190px;background:#0b0304"></div>
+<div class=clear style="top:542px;width:760px;height:120px;background:#0d0305"></div>
+<div class="s w" style="left:34px;top:166px"><img src="assets/tools/tracker.webp"></div>
+<div class="s w" style="left:34px;top:362px"><img src="assets/tools/deauth.webp"></div>
+<div class="s w" style="right:34px;top:166px"><img src="assets/tools/drone.webp"></div>
+<div class="s w" style="right:34px;top:362px"><img src="assets/tools/zigbee.webp"></div>
+<div class="s main"><img src="assets/s3-menu.png"></div>
+<div id=logo><img src="assets/wordmark.png"></div><div id=tag>COMMAND THE SPECTRUM</div>
+<div id=foot>Wi-Fi<b>◆</b>Bluetooth<b>◆</b>Trackers<b>◆</b>Drones<b>◆</b>Zigbee<b>◆</b>GPS<small>Touchscreen field toolkit for ESP32 boards. Install from your browser.</small></div></div>
+<script>
+const g=new Image;g.onload=()=>{
+  const x=document.getElementById('c').getContext('2d'),k=g.height,count=Math.floor(g.width/k);
+  let n=7;const r=()=>(n=(n*16807)%2147483647)/2147483647;
+  x.globalCompositeOperation='lighter';
+  for(let c=0;c<43;c++){const top=r()*26|0,len=6+r()*12|0;
+    for(let j=0;j<22;j++){const a=((j-top+44)%22)/len;if(a>1)continue;
+      x.globalAlpha=.15+.6*(1-a)*(1-a);x.drawImage(g,(r()*count|0)*k,0,k,k,c*30+2,j*30-4,24,24)}}
+  document.title='ok'};
+g.src='assets/glyphs.png';
+</script>

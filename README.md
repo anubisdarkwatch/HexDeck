@@ -10,7 +10,7 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 
 [Open the USB firmware installer](https://anubisdarkwatch.github.io/HexDeck/) · [LILYGO guide](boards/lilygo-p4/) · [Tab5 guide](boards/tab5/) · [Sunton ESP32-S3 guide](boards/esp32-8048s043/) · [HEXDECK Lite guide](boards/lite/) · [C5 scanner guide](boards/c5-scanner/)
 
-![HEXDECK on the LILYGO T-Display-P4 AMOLED, rendered from the firmware](docs/assets/lily-menu.png)
+[![HEXDECK 2.1: the Survey home page with Tracker Finder, Deauth Alarm, Drone ID and Zigbee Scan, drawn by the firmware with sample data](docs/assets/hero.jpg)](https://anubisdarkwatch.github.io/HexDeck/)
 
 ## Choose your board
 
