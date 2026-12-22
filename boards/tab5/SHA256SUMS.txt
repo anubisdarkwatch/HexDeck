@@ -1,2 +1,2 @@
-385f590f8ebd0d1ba722bcbe332dae352095cc1bba3f60f057eb8f5616ea4beb  ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v1.3.1.bin
-d6258e20d3832508696c300b8bb7f46395d7a468f94a59a71a5be99a40ea56bb  upgrade/HexDeck-Tab5-preV3-v1.3.1-app-only.bin
+e4ebf3544aea0cdd3e1472637871711587cc26649a925c65cd76cfdc4d3b5827  ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.0.0.bin
+0d42bccf13f67cb0dbdfbca1a37e8c1c80e9de4cbcc844abab522a9ce6eeda42  upgrade/HexDeck-Tab5-preV3-v2.0.0-app-only.bin

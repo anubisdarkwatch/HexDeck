@@ -5,7 +5,8 @@
 // Boot: glyph rain, the HEXDECK wordmark wipes in and a gold shimmer runs
 // across it. Live view: per-channel bars for 2.4 and 5 GHz with a sweep line
 // that follows the radio across the band, AP totals and a ticker of the
-// strongest networks. BOOT button: switch to the strongest-networks list;
+// strongest networks. When a HEXDECK asks for a listening mode the screen shows
+// that mode instead. BOOT button: switch to the strongest-networks list;
 // hold it to replay the intro.
 #include <SPI.h>
 #include <algorithm>
@@ -312,6 +313,83 @@ void strongest(uint32_t now,uint32_t frame) {
     if (!state.count) text(20,34,"First sweep running...",assets::tiny,Dim);
 }
 
+// ---- listening modes ----
+void ring(int cx,int cy,float r,float thick,uint16_t c,int k) {
+    int e=int(r+thick)+1;
+    for (int y=-e;y<=e;++y) for (int x=-e;x<=e;++x) {
+        float d=fabsf(sqrtf(float(x*x+y*y))-r);
+        if (d<thick) plot(cx+x,cy+y,c,int(k*(1-d/thick)));
+    }
+}
+// Radar for the sniffing modes: a sweep, and a red pulse for each hit.
+void radar(uint32_t now) {
+    constexpr int cx=36, cy=46, R=31;
+    float sweep=now*.0030f;
+    bool alert=state.alertAt && now-state.alertAt<1600;
+    for (int y=-R;y<=R;++y) for (int x=-R;x<=R;++x) {
+        int d2=x*x+y*y;
+        if (d2>R*R) continue;
+        float behind=fmodf(sweep-atan2f(y,x)+12.566371f,6.2831853f);
+        uint16_t c=mix(Black,DeepRed,90+d2*165/(R*R));
+        if (behind<1.4f) c=mix(c,behind<.06f?Gold:Red,int((1.4f-behind)*(behind<.06f?170:110)));
+        plot(cx+x,cy+y,c);
+    }
+    ring(cx,cy,R*.33f,.8f,DarkGold,200); ring(cx,cy,R*.66f,.8f,DarkGold,200); ring(cx,cy,R,1.3f,Gold,255);
+    if (alert) {
+        float t=(now-state.alertAt)/1600.f;
+        ring(cx,cy,4+t*(R-6),2.2f,Red,int(255*(1-t)));
+        ring(cx,cy,0,3.5f,Light,int(255*(1-t)));
+    }
+}
+void listening(uint32_t now,uint32_t frame) {
+    rain(40,frame);
+    static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER"};
+    char buf[32];
+    text(2,0,names[int(state.mode)],assets::tiny,Gold);
+    snprintf(buf,sizeof(buf),"CH %u",state.channel);
+    text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Red);
+    fill(0,11,W,1,DarkGold);
+    if (state.mode==Mode::Zigbee) {
+        constexpr int Base=64, Tall=46;
+        static float shown154[16];
+        for (int i=0;i<16;++i) {
+            float target=std::max(0,std::min(Tall,(state.level[i]+100)*Tall/60));
+            shown154[i]+=(target-shown154[i])*.15f;
+            int x=5+i*9.5f, h=int(shown154[i]);
+            bool here=state.channel==11+i;
+            for (int j=0;j<Tall;j+=3) fill(x,Base-j-1,7,2,j<h?mix(Red,Gold,j*255/Tall):DeepRed,j<h?255:here?200:80);
+        }
+        snprintf(buf,sizeof(buf),"%d network%s",state.meshCount,state.meshCount==1?"":"s");
+        text(2,67,buf,assets::tiny,Light);
+        snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
+        text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
+        return;
+    }
+    if (state.mode==Mode::Track) {
+        int rssi=state.trackRssi;
+        static float needle=0;
+        float target=rssi<=-128 ? 0 : std::max(0.f,std::min(1.f,(rssi+95)/60.f));
+        needle+=(target-needle)*.12f;
+        for (int i=0;i<30;++i) {
+            float p=i/29.f;
+            int h=5+int(p*p*22);
+            fill(5+i*5,72-h,3,h,p<=needle?mix(Red,Gold,int(p*255)):DeepRed,p<=needle?255:120);
+        }
+        if (rssi<=-128) strcpy(buf,"--"); else snprintf(buf,sizeof(buf),"%d",rssi);
+        int x=text(6,16,buf,assets::big,Light);
+        text(x+4,27,"dBm",assets::tiny,Dim);
+        return;
+    }
+    radar(now);
+    bool rid=state.mode==Mode::Drones, alert=state.alertAt && now-state.alertAt<5000;
+    text(76,16,alert ? (rid ? "DRONE HEARD" : "DEAUTH HEARD") : "LISTENING",assets::tiny,alert ? Red : Light);
+    snprintf(buf,sizeof(buf),"%lu",(unsigned long)state.alerts);
+    text(76,27,buf,assets::big,alert ? Red : Gold);
+    text(76,53,rid ? "ID messages" : "deauths",assets::tiny,Light);
+    snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
+    text(76,66,buf,assets::tiny,Dim);
+}
+
 // ---- main ----
 uint32_t introStart=0;
 int view=0;   // 0 live, 1 strongest
@@ -346,6 +424,7 @@ void tick(uint32_t now) {
     std::fill(fb,fb+W*H,Black);
     uint32_t t=now-introStart;
     if (t<3200) intro(t,frame);
+    else if (state.mode!=Mode::Scan) listening(now,frame);
     else if (view==0) live(now,frame);
     else strongest(now,frame);
     // Cross-fade the first frames of the live view in from black.

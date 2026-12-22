@@ -18,10 +18,28 @@ The C5 scans passively, 150 ms per channel, across 2.4 GHz and every 5 GHz chann
 
 It talks on two ports at once: the USB serial port (USB-Serial-JTAG, so plugging the T-Dongle into a laptop shows the same lines) and the UART link, both at 115200 baud 8N1.
 
+### Listening modes (2.0)
+
+A HEXDECK 2.0 can ask the scanner to stop surveying and listen instead. A mode ends 10 seconds after the last request, or at once when a scan is asked for. All modes only receive.
+
+| Mode | Radio | Used by |
+| --- | --- | --- |
+| `SNIFF`, `SNIFF5` | Monitor mode, hopping both bands or 5 GHz only, 200 ms per channel | Deauth Alarm |
+| `RID` | Monitor mode, mostly channel 6, also 1, 11, 44 and 149 | Drone ID |
+| `TRACK` | Monitor mode on one channel, signal of one BSSID | Signal Finder at 5 GHz |
+| `ZIGBEE` | Wi-Fi off, 802.15.4 radio on channels 11–26, 220 ms each | Zigbee Scan |
+
+### GPS relay (2.0)
+
+The XIAO and DevKit pass on a 3.3 V serial GPS (9600 baud), so a HEXDECK with one link port can have both. Connect the GPS module's TX to either pin: XIAO D4 / D5 (GPIO23 / GPIO24), DevKitC-1 v1.2 header J3 GPIO23 / GPIO24. The scanner only listens on them. The T-Dongle has no spare pins.
+
+The listening modes and the relay have not run on hardware yet.
+
 ## T-Dongle-C5 screen
 
 - **Boot:** hieroglyph rain, the HEXDECK wordmark wipes in with a gold shimmer, then *DUAL-BAND SCANNER*.
 - **Live view:** per-channel bars for 2.4 GHz (1–13) and 5 GHz (36–165). A gold sweep line follows the radio across the bands while it scans; bars ease to each new result. Below: the AP total, the split by band and a ticker of the strongest networks. A red **LINK** badge names the HEXDECK that last asked for a scan.
+- **Listening modes:** a radar with a red pulse and a counter for deauths and drones, an energy meter for Zigbee channels, and a large signal reading for Signal Finder.
 - **BOOT button:** tap to switch to the five strongest networks with band tags and signal bars; hold for a second to replay the intro.
 
 `tools/preview/preview.cpp` renders the screen on a PC with made-up scan data, and `tools/make_assets.py` rebuilds `C5Assets.h` from the site's wordmark and glyph art.
@@ -31,11 +49,20 @@ It talks on two ports at once: the USB serial port (USB-Serial-JTAG, so plugging
 One message per line, `\n` terminated:
 
 ```
-scanner -> host   HXS1 HELLO <board> <version> 2.4+5            every second
+scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes      every second
                   HXS1 BEGIN <seq>
-                  HXS1 AP <bssid> <channel> <rssi> <auth> <ssid>  one per network
+                  HXS1 AP <bssid> <channel> <rssi> <auth> <ssid> [w]   one per network; w: WPS on
                   HXS1 END <seq> <count>     or     HXS1 FAIL <seq>
+                  HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
+                  HXS1 MODE SCAN|SNIFF|SNIFF5|RID|ZIGBEE|TRACK <bssid> <channel>
+while listening:
+scanner -> host   HXS1 STAT <channel> <frames> <deauths>
+                  HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
+                  HXS1 RID <mac> <rssi> <25-byte message as hex>
+                  HXS1 ZB <channel> <frames> <energy dBm>
+                  HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>    Thread or Zigbee
+                  HXS1 TRK <rssi>
 ```
 
 `<ssid>` is hex-encoded bytes, or `-` for a hidden network. `<auth>` is the ESP-IDF `wifi_auth_mode_t` number. HEXDECK's side is `DualBand.h` in each board folder; `tests/dualband.cpp` checks its parser.

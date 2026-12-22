@@ -7,7 +7,7 @@ targets={'xiao':('8MB','HexDeck-C5-Scanner-XIAO-ESP32C5'),
          'devkit':('4MB','HexDeck-C5-Scanner-ESP32-C5-DevKitC-1'),
          'tdongle':('16MB','HexDeck-C5-Scanner-LilyGO-T-Dongle-C5')}
 flash,name=targets[target]
-version='1.0.1'
+version='2.0.0'
 base=Path(__file__).resolve().parent
 esp=Path(os.environ.get('ARDUINO_DIRECTORIES_DATA',Path.home()/'.arduino15'))/'packages/esp32/tools/esptool_py/5.3.1/esptool'
 out=base.parents[1]/'docs/firmware'
@@ -19,7 +19,7 @@ def part(ext):
     return (d/('HexScanC5.ino'+ext+'.bin')).read_bytes()
 full,boot,pt,app=map(part,['.merged','.bootloader','.partitions',''])
 board={'xiao':b'XIAO-ESP32C5','devkit':b'ESP32-C5-DevKitC-1','tdongle':b'T-Dongle-C5'}[target]
-assert b'HXS1 HELLO %s %s 2.4+5' in app and board in app and version.encode() in app
+assert b'HXS1 HELLO %s %s 2.4+5 modes' in app and board in app and version.encode() in app
 assert app[12]==23 and boot[12]==23 and boot[0]==0xE9      # ESP32-C5 image chip ID
 for suffix in ('.bootloader',''):
     report=subprocess.check_output([esp,'image-info',d/('HexScanC5.ino'+suffix+'.bin')],text=True)

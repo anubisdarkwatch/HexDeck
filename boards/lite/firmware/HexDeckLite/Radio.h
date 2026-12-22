@@ -1,10 +1,15 @@
 #pragma once
 #include <BLEDevice.h>
 #include <BLEScan.h>
+#if defined(CONFIG_NIMBLE_ENABLED)
+#include <host/ble_hs.h>
+#include <host/ble_gap.h>
+#endif
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <atomic>
 #include "Advertisement.h"
+#include "Live.h"
 
 namespace radio {
 // Wi-Fi and BLE share one 2.4 GHz radio. Initialize each stack once and
@@ -118,4 +123,79 @@ inline int finish() {
     std::sort(devices,devices+found,[](const Device &a,const Device &b){return a.rssi>b.rssi;});
     return found;
 }
+// ---- continuous listening for the live tools ----
+// Every advert goes to live::offer(), which queues the ones a tool asked for.
+static bool listening=false;
+#if defined(CONFIG_NIMBLE_ENABLED)
+// On NimBLE the library keeps every device it hears, so a long listen would
+// fill the memory. Ask the host stack directly instead.
+static int hear(ble_gap_event *event,void *) {
+    if (event->type!=BLE_GAP_EVENT_DISC) return 0;
+    auto &report=event->disc;
+    live::Advert a{};
+    for (int i=0;i<6;++i) a.mac[i]=report.addr.val[5-i];
+    a.random=(report.addr.type&1)!=0;
+    a.rssi=report.rssi;
+    a.length=std::min<size_t>(report.length_data,sizeof(a.payload));
+    if (a.length) memcpy(a.payload,report.data,a.length);
+    live::offer(a);
+    return 0;
+}
+inline bool listen(bool (*want)(const live::Advert &)) {
+    if (listening) return true;
+    if (!radio::ensure(radio::bt) || !ble_hs_synced()) return false;
+    uint8_t type=0;
+    if (ble_hs_id_infer_auto(0,&type)) return false;
+    ble_gap_disc_params params{};
+    params.passive=1;
+    params.itvl=160;
+    params.window=136;
+    live::adverts.clear();
+    live::want=want;
+    listening=ble_gap_disc(type,BLE_HS_FOREVER,&params,hear,nullptr)==0;
+    return listening;
+}
+inline void unlisten() {
+    if (!listening) return;
+    ble_gap_disc_cancel();
+    listening=false;
+    live::want=nullptr;
+}
+#else
+class Ear : public BLEAdvertisedDeviceCallbacks {
+public:
+    void onResult(BLEAdvertisedDevice report) override {
+        live::Advert a{};
+        String text=report.getAddress().toString();
+        for (int i=0;i<6 && int(text.length())>=3*i+2;++i) a.mac[i]=strtoul(text.c_str()+3*i,nullptr,16);
+        a.random=(report.getAddressType()&1)!=0;
+        a.rssi=report.getRSSI();
+        a.length=std::min<size_t>(report.getPayloadLength(),sizeof(a.payload));
+        if (a.length) memcpy(a.payload,report.getPayload(),a.length);
+        live::offer(a);
+    }
+};
+static Ear ear;
+inline bool listen(bool (*want)(const live::Advert &)) {
+    if (listening) return true;
+    if (!radio::ensure(radio::bt)) return false;
+    BLEScan *scan=BLEDevice::getScan();
+    if (!scan || scan->isScanning()) return false;
+    live::adverts.clear();
+    live::want=want;
+    scan->setAdvertisedDeviceCallbacks(&ear,true,false);
+    scan->setActiveScan(false);
+    scan->setInterval(100);
+    scan->setWindow(85);
+    scan->clearResults();
+    listening=scan->start(0,nullptr,false);
+    return listening;
+}
+inline void unlisten() {
+    if (!listening) return;
+    listening=false;
+    live::want=nullptr;
+    if (auto *scan=BLEDevice::getScan()) scan->stop();
+}
+#endif
 }

@@ -16,6 +16,7 @@ constexpr char TouchName[]="Tab5 capacitive touch";
 #define HEXDECK_LINK_A 53
 #define HEXDECK_LINK_B 54
 #define HEXDECK_LINK_USB 1
+#define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to Port A (G53 and G54). TX and RX can go either way round. Then take it where it can see the sky."
 #define HEXDECK_LINK_POWER M5.Power.setExtOutput(true,(m5::ext_port_mask_t)(m5::ext_PA|m5::ext_USB))
 inline bool beginPanel() {
     M5.begin();

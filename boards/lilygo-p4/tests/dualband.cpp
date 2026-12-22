@@ -51,5 +51,30 @@ int main(){
     for(int i=0;i<140;++i){ snprintf(line,sizeof(line),"HXS1 AP 00:00:00:00:00:%02x %d -%d 3 41\n",i&255,1+i%13,30+i%60); say(line); }
     snprintf(line,sizeof(line),"HXS1 END %u 140\n",(unsigned)seq); say(line);
     assert(poll()==Max);
+    release();
+    // Listening modes and GPS lines from a 2.0 scanner.
+    assert(!modes);
+    say("HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes\n");
+    assert(canListen());
+    setMode("SNIFF"); assert(!strcmp(mode,"SNIFF"));
+    say("HXS1 STAT 36 120 3\n");
+    assert(live::channel==36 && live::frames==120 && live::kicks==3);
+    say("HXS1 DEAUTH 36 -51 D aa:bb:cc:00:11:22 aa:bb:cc:00:11:22 ff:ff:ff:ff:ff:ff 7\n");
+    live::Blow b; assert(live::blows.take(b) && b.channel==36 && b.kick.reason==7 && b.kick.to[5]==0xFF && b.kick.from[5]==0x22 && !b.kick.disassoc);
+    say("HXS1 DEAUTH 36 -51 D zz bad\n"); assert(!live::blows.take(b));
+    say("HXS1 RID 02:11:22:33:44:55 -60 0212313538314634544553543030303030303030303100000000\n");
+    live::Rid r; assert(!live::rids.take(r));       // 26 bytes: rejected
+    say("HXS1 RID 02:11:22:33:44:55 -60 02123135383146345445535430303030303030303031000000\n");
+    assert(live::rids.take(r) && r.message[0]==2 && r.message[2]=='1' && r.rssi==-60);
+    say("HXS1 ZB 15 42 -61\nHXS1 ZB 9 1 -1\nHXS1 ZN 1a62 15 0f3c -70 Z\n");
+    Zigbee z; assert(energy[4].frames==42 && energy[4].dbm==-61 && meshes.take(z) && z.pan==0x1a62 && z.source==0x0f3c && !z.thread);
+    say("HXS1 TRK -44\n"); assert(trackRssi==-44 && trackAt==now);
+    say("HXS1 GPS $GNGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*59\n");
+    say("$GNRMC,,V,,,,,,,,,,N*4D\n");
+    assert(live::gps.used==8 && live::gps.heardAt==now && uartHeardAt==now);
+    assert(start("Tab5") && !mode[0]);              // a scan ends the mode
+    snprintf(line,sizeof(line),"HXS1 BEGIN %u\n",(unsigned)seq); say(line);
+    say("HXS1 AP a4:2b:b0:11:22:33 36 -47 3 41 w\nHXS1 AP a4:2b:b0:11:22:34 36 -47 3 42\n");
+    assert(resultCount==2 && results[0].wps && !results[1].wps);
     puts("Dual-band link parser tests passed.");
 }

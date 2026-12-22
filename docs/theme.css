@@ -80,8 +80,12 @@ dialog::backdrop{background:#030305ce;backdrop-filter:blur(5px)}
 dialog p,li{margin:12px 0}dialog b,#target{color:white}ol{padding-left:21px}li::marker{color:var(--gold)}dialog a{border:1px solid #876b38;color:var(--gold);border-radius:10px;padding:14px;margin:14px 0}#install{margin-top:24px}
 .tools{padding:8px 0 72px}
 .tools .lead{max-width:760px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:20px;margin-top:30px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:20px;margin-top:22px}
+@media(min-width:760px){.cards:has(article:nth-child(4):last-child){grid-template-columns:repeat(2,1fr)}.cards:has(article:only-child){grid-template-columns:1fr}.cards article:only-child ul{columns:2;column-gap:44px}}
 .cards article{background:linear-gradient(145deg,#19181bf7,#0e0e11 85%);border:1px solid #393539;border-radius:18px;padding:26px 26px 14px;position:relative}
+.group{margin:52px 0 0;font:700 1.35rem Orbitron,sans-serif;color:#faf9fa;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 16px;border-bottom:1px solid #393539;padding-bottom:14px}
+.group small{font:400 .93rem Manrope,sans-serif;color:var(--muted)}
+.cards article img{display:block;width:calc(100% + 28px);height:auto;margin:-12px -14px 22px;border-radius:10px;border:1px solid #2c282b;background:#000}
 .cards article:hover{border-color:#6b5631}
 .num{font: .81rem DM,monospace;color:var(--red);letter-spacing:.12em}
 .cards h3{font:700 1.12rem Orbitron,sans-serif;color:var(--gold);margin:8px 0 6px}

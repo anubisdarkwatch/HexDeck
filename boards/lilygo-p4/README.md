@@ -1,10 +1,14 @@
-# HEXDECK 1.3.2 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.0.0 · LILYGO T-Display-P4 AMOLED
+
+**2.0.0** adds eight tools (Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth Alarm, LAN Scan and GPS), groups everything on three home pages with new artwork, and gives every screen a moving instrument or ambient effect (**Settings → Motion** turns it off). Logger files gain four GPS columns. The [main README](../../README.md#what-each-tool-does) describes each tool. The new tools have only been tested on a computer with made-up data, not on hardware.
+
+This board uses its built-in L76K GPS (UART pins 22 and 23, woken through the XL9535). It has no free port for a C5 scanner, and its C6 co-processor cannot pass raw Wi-Fi frames, so Deauth Alarm and Zigbee Scan only explain what they need, and Drone ID listens over Bluetooth.
 
 1.3.2 retones the interface gold from bright yellow to the metallic gold of the menu icons, and adds the shared 5 GHz channel-map code (the T-Display-P4 has no C5 scanner link yet). Nothing else changes.
 
 1.3.1 restyled the tool screens to match the home menu: bevelled list rows, red-to-gold signal meters, a gilded inspector panel, gradient channel bars and a bevelled WATCH action. Behaviour is unchanged from 1.3.0.
 
-First test build for the V1 board with the 4.1-inch RM69A10 AMOLED, GT9895 touch controller and rear camera. The camera, LoRa and GPS are outside the scope of this port. The 4.05-inch HI8561 TFT needs a different driver.
+First test build for the V1 board with the 4.1-inch RM69A10 AMOLED, GT9895 touch controller and rear camera. The camera and LoRa are outside the scope of this port. The 4.05-inch HI8561 TFT needs a different driver.
 
 ![Startup preview](../../docs/assets/lily-splash.png)
 

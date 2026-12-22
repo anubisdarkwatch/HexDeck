@@ -2,19 +2,19 @@ from pathlib import Path
 import hashlib,json
 base=Path(__file__).resolve().parents[1]/'docs'
 # board key, filename marker, chip, ESP image chip ID, bootloader offset, version
-boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,'1.3.2'),
-        ('tab','Tab5','ESP32-P4',18,0x2000,'1.3.1'),
-        ('s3','ESP32-8048S043','ESP32-S3',9,0x0,'1.4.1'),
-        ('s5','ESP32-8048S050','ESP32-S3',9,0x0,'1.4.1'),
-        ('s7','ESP32-8048S070','ESP32-S3',9,0x0,'1.4.1'),
-        ('cyd','Lite-CYD-ESP32-2432S028R','ESP32',0,0x1000,'1.1.1'),
-        ('cyd32','Lite-CYD-ESP32-2432S032C','ESP32',0,0x1000,'1.1.1'),
-        ('core2','Lite-M5Stack-Core2','ESP32',0,0x1000,'1.1.1'),
-        ('cores3','Lite-M5Stack-CoreS3','ESP32-S3',9,0x0,'1.1.1'),
+boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,'2.0.0'),
+        ('tab','Tab5','ESP32-P4',18,0x2000,'2.0.0'),
+        ('s3','ESP32-8048S043','ESP32-S3',9,0x0,'2.0.0'),
+        ('s5','ESP32-8048S050','ESP32-S3',9,0x0,'2.0.0'),
+        ('s7','ESP32-8048S070','ESP32-S3',9,0x0,'2.0.0'),
+        ('cyd','Lite-CYD-ESP32-2432S028R','ESP32',0,0x1000,'2.0.0'),
+        ('cyd32','Lite-CYD-ESP32-2432S032C','ESP32',0,0x1000,'2.0.0'),
+        ('core2','Lite-M5Stack-Core2','ESP32',0,0x1000,'2.0.0'),
+        ('cores3','Lite-M5Stack-CoreS3','ESP32-S3',9,0x0,'2.0.0'),
         # HEXDECK C5 dual-band scanners
-        ('c5xiao','C5-Scanner-XIAO-ESP32C5','ESP32-C5',23,0x2000,'1.0.1'),
-        ('c5devkit','C5-Scanner-ESP32-C5-DevKitC-1','ESP32-C5',23,0x2000,'1.0.1'),
-        ('c5dongle','C5-Scanner-LilyGO-T-Dongle-C5','ESP32-C5',23,0x2000,'1.0.1')]
+        ('c5xiao','C5-Scanner-XIAO-ESP32C5','ESP32-C5',23,0x2000,'2.0.0'),
+        ('c5devkit','C5-Scanner-ESP32-C5-DevKitC-1','ESP32-C5',23,0x2000,'2.0.0'),
+        ('c5dongle','C5-Scanner-LilyGO-T-Dongle-C5','ESP32-C5',23,0x2000,'2.0.0')]
 data=[]
 for f in sorted((base/'firmware').glob('*.bin')):
     board,_,chip,chip_id,boot,version=next(b for b in boards if '-'+b[1]+'-' in f.name)

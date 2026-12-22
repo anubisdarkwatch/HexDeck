@@ -56,7 +56,7 @@ image('stamp', shrink(head.crop((26, 10, 66, 72)), (14, 22)))
 icons = Image.open(art / 'icons.ppm')
 for size in (56, 22):
     values = []
-    for k in range(6):
+    for k in range(icons.height // 198):
         values += rgb565(shrink(icons.crop((0, 198 * k, 198, 198 * (k + 1))), (size, size)))
     array('uint16_t', f'icons{size}', values, 16)
 lines.append('constexpr int bigIcon=56, smallIcon=22;')

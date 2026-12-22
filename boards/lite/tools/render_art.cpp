@@ -30,8 +30,8 @@ int main(int argc,char**argv){
     darkwatch::heading("",false); dump("heading.ppm");
     // Tool icons, stacked vertically, and the hieroglyph masks as 8-bit alpha.
     constexpr int n=assets::iconSize;
-    FILE *f=fopen("icons.ppm","wb"); fprintf(f,"P6\n%d %d\n255\n",n,n*6);
-    for(int k=0;k<6;++k) for(int i=0;i<n*n;++i){uint16_t c=assets::icons[k][i];
+    FILE *f=fopen("icons.ppm","wb"); fprintf(f,"P6\n%d %d\n255\n",n,n*assets::iconCount);
+    for(int k=0;k<assets::iconCount;++k) for(int i=0;i<n*n;++i){uint16_t c=darkwatch::iconPixel(k,i);
         fputc((c>>11)*255/31,f);fputc(((c>>5)&63)*255/63,f);fputc((c&31)*255/31,f);}
     fclose(f);
     f=fopen("glyphs.pgm","wb"); fprintf(f,"P5\n24 %d\n255\n",24*assets::glyphCount);

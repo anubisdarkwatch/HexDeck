@@ -9,7 +9,8 @@
 #include <string>
 #include <vector>
 constexpr int W=320,H=240;
-inline uint32_t millis(){return 0;}
+static uint32_t clockMs=0;
+inline uint32_t millis(){return clockMs;}
 struct Panel {
     std::vector<uint16_t> fb=std::vector<uint16_t>(W*H);
     int outside=0;
@@ -24,16 +25,10 @@ struct Panel {
 } panel;
 #include "Darkwatch.h"
 #include "Advertisement.h"
+#include "DualBand.h"
 using namespace darkwatch;
-constexpr int Rows=5;
-enum class Page { Home, List, Detail, Chart } page;
-bool bluetooth=false; int first=0,count=0,focus=0;
-enum wifi_auth_mode_t{A_OPEN,A_WPA2};
-struct AccessPoint{char name[33],address[18];int rssi,channel;wifi_auth_mode_t security;};
-AccessPoint aps[8]={{"HomeNet","a4:2b:b0:11:22:33",-41,6,A_WPA2},{"CoffeeShop Guest Wi-Fi Extra","10:9a:dd:44:55:66",-58,1,A_OPEN},
- {"NETGEAR-5G-ext","c0:ff:ee:12:34:56",-63,11,A_WPA2},{"[Hidden]","de:ad:be:ef:00:01",-77,6,A_WPA2},{"Lab IoT","02:11:22:33:44:55",-88,3,A_WPA2}};
+#include "../../esp32-8048s043/tests/stubs.h"
 const char *security(wifi_auth_mode_t s){return s?"WPA2":"Open";}
-namespace ble{struct Device{char address[18],name[32];int rssi;bool randomAddress,connectable;uint8_t payload[31],length;};Device devices[8];}
 // label(), header() and button() as in main.cpp.
 int px(int v){return v*W/800;} int py(int v){return v*H/480;}
 struct ColorDisplay{static int px(int v){return v*W/800;} static int py(int v){return v*H/480;}};
@@ -41,10 +36,12 @@ struct ColorDisplay{static int px(int v){return v*W/800;} static int py(int v){r
 void header(const char *t){ darkwatch::heading(t,page==Page::Detail); }
 void button(int x,int width,const char *name,bool selected=false){ int left=px(x); darkwatch::control(left,px(x+width)-left,name,selected); }
 void menu(){}
-void scan(){}
 bool chartPending=false;
 #include "Results.h"
 #include "ChannelMap.h"
+namespace net { std::string note; void disconnect() {} void menu() {} }
+#include "Tools.h"
+#include "../../esp32-8048s043/tests/scenes.h"
 void dump(const char *n){
     FILE *f=fopen(n,"wb"); fprintf(f,"P6\n%d %d\n255\n",W,H);
     for(auto c:panel.fb){fputc((c>>11)*255/31,f);fputc(((c>>5)&63)*255/63,f);fputc((c&31)*255/31,f);}
@@ -52,9 +49,13 @@ void dump(const char *n){
     assert(panel.outside==0); panel.outside=0;
 }
 int main(){
+    const AccessPoint sample[5]={{"HomeNet","a4:2b:b0:11:22:33",-41,6,WIFI_AUTH_WPA2_PSK},{"CoffeeShop Guest Wi-Fi Extra","10:9a:dd:44:55:66",-58,1,WIFI_AUTH_OPEN},
+     {"NETGEAR-5G-ext","c0:ff:ee:12:34:56",-63,11,WIFI_AUTH_WPA2_PSK},{"[Hidden]","de:ad:be:ef:00:01",-77,6,WIFI_AUTH_WPA2_PSK},{"Lab IoT","02:11:22:33:44:55",-88,3,WIFI_AUTH_WPA2_PSK}};
+    std::copy(sample,sample+5,aps);
     rain::enabled=true;
     splash(); for(unsigned t=0;t<40*80;t+=80) rain::tick(t,true); dump("splash.ppm");
-    page=Page::Home; menu(true); for(unsigned t=0;t<30*80;t+=80) rain::tick(t,false); dump("home.ppm");
+    page=Page::Home;
+    for(int g=0;g<3;++g){ menu(g,true); for(unsigned t=0;t<4200;t+=35) homeTick(g,t); char n[16]; snprintf(n,16,"home%d.ppm",g); dump(n); }
     page=Page::List; count=5; focus=1; header("WI-FI SURVEY");
     label(15,72,"5 APs heard  |  1-5 of 5  |  strongest first"); surveyRows();
     button(0,160,"Home"); button(160,240,"Rescan"); button(400,200,"Prev page"); button(600,200,"Next page"); dump("list.ppm");
@@ -67,12 +68,12 @@ int main(){
     bluetooth=false; count=5;
     page=Page::Detail; header("ACCESS POINT"); toolMark(0); label(18,95,"HomeNet",3); label(18,174,"BSSID     a4:2b:b0:11:22:33");
     label(18,228,"Channel   6   /   2.4 GHz"); label(18,282,"Signal    -41 dBm"); label(18,336,"Security  WPA2");
-    button(0,400,"Back to results"); button(400,400,"Home"); dump("detail.ppm");
+    button(0,270,"Back to results"); button(270,270,"Find signal"); button(540,260,"Home"); dump("detail.ppm");
     page=Page::Home; header("SETTINGS"); toolMark(5);
     label(18,95,"Logger interval    60 seconds after each save"); label(18,156,"Watch interval     30 seconds between checks");
-    label(18,217,"Hieroglyph rain    Splash and home menu"); label(18,284,"Tap a control below to change the setting.");
-    label(18,348,"HEXDECK Lite 1.0.0  /  CYD 2.8\"");
-    button(0,160,"Logger time"); button(160,160,"Watch time"); button(320,160,"Rain: on",true); button(480,160,"Touch test"); button(640,160,"Home"); dump("settings.ppm");
+    label(18,217,"Motion             Glyph rain and screen effects"); label(18,284,"Tap a control below to change the setting.");
+    label(18,348,"HEXDECK Lite 2.0.0  /  CYD 2.8\"");
+    button(0,160,"Logger time"); button(160,160,"Watch time"); button(320,160,"Motion: on",true); button(480,160,"Touch test"); button(640,160,"Home"); dump("settings.ppm");
     header("WATCH MODE"); toolMark(3); label(18,83,"HomeNet",3); label(18,136,"Wi-Fi   a4:2b:b0:11:22:33");
     label(18,190,"ALERT: missed in 3 or more checks",3); label(18,246,"Last signal -41 dBm   |   125 s since last seen");
     label(18,293,"Channel 6   |   Changes 1   |   Previous 11"); label(18,352,"Auto on   |   14 checks   |   3 consecutive misses");
@@ -87,8 +88,9 @@ int main(){
     button(0,160,"ABC"); button(160,160,"Space"); button(320,160,"Delete"); button(480,160,"Cancel"); button(640,160,"Next"); dump("keyboard.ppm");
     page=Page::Chart; count=5; chart(true); dump("chart.ppm");
     // Dual-band results from a C5 scanner add a 5 GHz row.
-    aps[5]={"Office-5G","a4:2b:b0:11:22:34",-50,36,A_WPA2}; aps[6]={"Lab-AX","a4:2b:b0:11:22:35",-60,149,A_WPA2};
-    aps[7]={"Mesh","a4:2b:b0:11:22:36",-70,100,A_WPA2};
+    aps[5]={"Office-5G","a4:2b:b0:11:22:34",-50,36,WIFI_AUTH_WPA2_PSK}; aps[6]={"Lab-AX","a4:2b:b0:11:22:35",-60,149,WIFI_AUTH_WPA2_PSK};
+    aps[7]={"Mesh","a4:2b:b0:11:22:36",-70,100,WIFI_AUTH_WPA2_PSK};
     count=8; chart(true); dump("chart-dual.ppm");
+    scenes([](const char *name){ dump((std::string(name)+".ppm").c_str()); });
     puts("previews ok");
 }

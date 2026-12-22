@@ -1,6 +1,8 @@
 #pragma once
 #include "DarkwatchAssets.h"
 #include "ToolIcons.h"
+#include "Pages.h"
+#include <cmath>
 
 namespace darkwatch {
 using assets::Mask;
@@ -30,11 +32,15 @@ void paint(int left,int top,int width,int height,Pixel pixel) {
         panel.pushImage(left,top+y,width,1,row);
     }
 }
+inline uint16_t iconPixel(int index,int i) { return assets::iconPalette[index][assets::icons[index][i]]; }
 inline int glyph(char c) { return c>=32 && c<=126 ? c-32 : '?'-32; }
 inline int measure(const Face &face,const char *s,int spacing=0) {
     int width=0;
     for (;*s;++s) width+=face.advance[glyph(*s)]+spacing;
     return std::max(0,width-spacing);
+}
+inline unsigned glyphAlpha(const Face &face,char c,int x,int y) {
+    return x<0 || y<0 || x>=face.width || y>=face.height ? 0 : alpha(face.bits,(glyph(c)*face.height+y)*face.width+x);
 }
 inline void text(int left,int top,const char *s,const Face &face,uint16_t ink,
                  uint16_t bg=black,int spacing=0) {
@@ -81,6 +87,7 @@ inline uint16_t splashPixel(int x,int y) {
     bool accent=bottomWave || radioArc || hexLetters;
     return blend(black,accent?red:gold,a);
 }
+#include "Fx.h"
 #include "GlyphRain.h"
 inline void splash() {
     paint(0,0,W,H,splashPixel);
@@ -116,6 +123,7 @@ inline void masthead(bool touchReady) {
     panel.fillRect(973,105,283,3,red);
     panel.fillRect(507,98,267,18,black);
     wing(640,106,112);
+    fx::rule={106,310,506,774,970,6};
 }
 inline uint16_t framePixel(int x,int y,int w,int h) {
     // Paired gold rails with red corners, cut on four diagonals.
@@ -130,41 +138,59 @@ inline uint16_t framePixel(int x,int y,int w,int h) {
     if (dx==5 || dy==5 || bevel==8) return darkGold;
     return black;
 }
-// Repeat the launcher artwork in the space next to tool instructions.
-inline void toolMark(int index,int top=218) {
+// Repeat the launcher artwork in the space next to tool instructions. Its
+// rubies keep beating while the screen is open.
+inline int markIndex=-1, markTop=0;
+inline void toolMark(int index,int top=218,int pulse=0) {
     constexpr int left=997, box=244;
+    markIndex=index; markTop=top;
     paint(left,top,box,box,[&](int x,int y)->uint16_t {
         int u=x-(box-assets::iconSize)/2;
         int v=y-(box-assets::iconSize)/2;
         if (u>=0 && v>=0 && u<assets::iconSize && v<assets::iconSize)
-            return assets::icons[index][v*assets::iconSize+u];
+            return fx::gem(iconPixel(index,v*assets::iconSize+u),pulse);
         return framePixel(x,y,box,box);
     });
 }
-inline void tile(int index,int left,int top,const char *title) {
-    constexpr int w=398,h=262;
-    paint(left,top,w,h,[&](int x,int y)->uint16_t {
-        if (x<16 || x>=w-16 || y<9 || y>=h-16) return framePixel(x,y,w,h);
-        int u=x-(w-assets::iconSize)/2,v=y-6;
-        if (u>=0 && v>=0 && u<assets::iconSize && v<assets::iconSize)
-            return assets::icons[index][v*assets::iconSize+u];
-        return black;
-    });
-    // Small inlaid ruby at either side of the caption divider.
-    panel.fillRect(left+33,top+201,332,1,darkGold);
-    for (int cx:{left+31,left+366}) {
-        for (int i=-4;i<=4;++i)
-            panel.fillRect(cx-4+abs(i),top+201+i,9-2*abs(i),1,red);
-    }
-    center(left+9,top+202,w-18,52,title,assets::title,light,black,1);
+inline void icon(int index,int left,int top,int pulse=0) {
+    constexpr int n=assets::iconSize;
+    paint(left,top,n,n,[&](int x,int y) { return fx::gem(iconPixel(index,y*n+x),pulse); });
 }
-inline void menu(bool touchReady) {
+inline pages::Box tileBox(int group,int i) {
+    auto b=pages::box(group,i);
+    return {b.x*W/800,b.y*H/480,b.w*W/800,b.h*H/480};
+}
+inline void tile(int group,int i) {
+    auto &e=pages::groups[group].tools[i];
+    auto b=tileBox(group,i);
+    paint(b.x,b.y,b.w,b.h,[&](int x,int y) { return framePixel(x,y,b.w,b.h); });
+    if (pages::groups[group].count==6) {
+        icon(int(e.tool),b.x+(b.w-assets::iconSize)/2,b.y+7);
+        center(b.x+9,b.y+197,b.w-18,42,e.title,assets::title,light);
+        // The caption's box covers the lower rails, so draw those again, then
+        // the divider with an inlaid ruby at either end.
+        paint(b.x,b.y+b.h-6,b.w,6,[&](int x,int y) { return framePixel(x,b.h-6+y,b.w,b.h); });
+        panel.fillRect(b.x+33,b.y+199,b.w-66,1,darkGold);
+        for (int cx:{b.x+31,b.x+b.w-32})
+            for (int k=-4;k<=4;++k) panel.fillRect(cx-4+abs(k),b.y+199+k,9-2*abs(k),1,red);
+        return;
+    }
+    icon(int(e.tool),b.x+20,b.y+21);
+    panel.fillRect(b.x+226,b.y+34,1,172,darkGold);
+    for (int k=-4;k<=4;++k) panel.fillRect(b.x+222+abs(k),b.y+120+k,9-2*abs(k),1,red);
+    text(b.x+246,b.y+22,e.title,assets::title,light);
+    text(b.x+247,b.y+74,e.note1,assets::small,sand);
+    text(b.x+247,b.y+102,e.note2,assets::small,sand);
+}
+inline void control(int x,int w,const char *name,bool selected);
+inline void menu(int group,bool touchReady) {
     panel.fillScreen(black);
     masthead(touchReady);
-    constexpr const char *titles[]={"WI-FI SURVEY","BLE EXPLORER","NETWORK TOOLS",
-                                    "WATCH MODE","FIELD LOGGER","SETTINGS"};
-    for (int i=0;i<6;++i) tile(i,24+(i%3)*417,133+(i/3)*284,titles[i]);
-    rain::begin(millis(),false);
+    markIndex=-1;
+    for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
+    for (int i=0;i<4;++i)
+        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
+    rain::begin(millis(),false,pages::groups[group].count==6);
 }
 // Panel with cut corners: a bright corner edge, a fine rail and a flat
 // interior, so text drawn on the fill colour blends cleanly.
@@ -211,6 +237,7 @@ inline void heading(const char *title,bool watchAction) {
     panel.fillRect(24,81,204,3,red);
     panel.fillRect(1052,81,204,3,red);
     wing(640,82,46);
+    fx::rule={82,230,580,700,1050,6}; markIndex=-1;
     mark(26,10,assets::stamp,gold);
     text(90,20,"HEXDECK",assets::title,red,black,1);
     panel.fillRect(278,25,2,31,outline);
@@ -221,5 +248,28 @@ inline void heading(const char *title,bool watchAction) {
     } else {
         text(962,25,"ANUBIS DARKWATCH",assets::brand,sand,black,1);
     }
+}
+// Motion for the home pages and for every tool screen.
+inline void homeTick(int group,uint32_t now) {
+    if (!rain::enabled) return;
+    rain::tick(now,false);
+    if (!fx::due(now)) return;
+    fx::ruleTick(now);
+    int count=pages::groups[group].count;
+    // One icon beats at a time, moving from tile to tile.
+    constexpr unsigned beat=1700;
+    int turn=(now/beat)%count, pulse=fx::heartbeat(now,beat);
+    auto b=tileBox(group,turn);
+    bool six=count==6;
+    icon(int(pages::groups[group].tools[turn].tool),b.x+(six?(b.w-assets::iconSize)/2:20),b.y+(six?7:21),pulse);
+    if (!six) for (int i=fx::frame&1;i<count;i+=2) {
+        auto t=tileBox(group,i);
+        fx::strip(pages::groups[group].tools[i].tool,t.x+248,t.y+146,336,60,now);
+    }
+}
+inline void ambient(uint32_t now) {
+    if (!rain::enabled || !fx::due(now)) return;
+    fx::ruleTick(now);
+    if (markIndex>=0 && (fx::frame&1)) toolMark(markIndex,markTop,fx::heartbeat(now,2600));
 }
 }

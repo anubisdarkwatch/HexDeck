@@ -32,7 +32,7 @@ jobs:
       - name: C5 scanner screen preview
         run: |
           g++ -std=c++17 -O2 -Wall -DHEXSCAN_TDONGLE -Iboards/c5-scanner/tools/preview -Iboards/c5-scanner/firmware/HexScanC5 boards/c5-scanner/tools/preview/preview.cpp -o /tmp/c5preview
-          mkdir -p /tmp/c5frames && /tmp/c5preview /tmp/c5frames && test -s /tmp/c5frames/frame-200.ppm
+          mkdir -p /tmp/c5frames && /tmp/c5preview /tmp/c5frames && test -s /tmp/c5frames/frame-510.ppm
       - name: Published firmware checksums
         run: |
           for board in tab5 lilygo-p4 esp32-8048s043 lite c5-scanner; do

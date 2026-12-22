@@ -1,10 +1,12 @@
-# HEXDECK 1.4.1 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
+# HEXDECK 2.0.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
 
 Experimental port to the low-cost Sunton **ESP32-8048S043C**, **ESP32-8048S050C** and **ESP32-8048S070C**: an ESP32-S3 with 16 MB flash and 8 MB octal PSRAM, a 4.3, 5 or 7-inch 800 × 480 RGB LCD, GT911 capacitive touch and a microSD slot. The S3 has its own Wi-Fi and Bluetooth LE radio, so unlike the P4 boards there is no co-processor firmware to match.
 
 ![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/s3-menu.png)
 
-All six tools behave as on the LILYGO 1.3.1 build. One firmware source builds all three sizes; `HEXDECK_PANEL` (43, 50 or 70) selects the panel timing and pins. The interface is drawn on the shared 1280 × 720 canvas and area-averaged onto the 800 × 480 panel, so artwork, fonts and touch targets match the other boards.
+**2.0.0** adds eight tools (Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth Alarm, LAN Scan and GPS), groups everything on three home pages with new artwork, and gives every screen a moving instrument or ambient effect (**Settings → Motion** turns it off). Logger files gain four GPS columns. The [main README](../../README.md#what-each-tool-does) describes each tool. The new tools have only been tested on a computer with made-up data, not on hardware.
+
+One firmware source builds all three sizes; `HEXDECK_PANEL` (43, 50 or 70) selects the panel timing and pins. The interface is drawn on the shared 1280 × 720 canvas and area-averaged onto the 800 × 480 panel, so artwork, fonts and touch targets match the other boards.
 
 ## Status
 
@@ -25,7 +27,7 @@ The firmware compiles, the packaged image passes the same checks as the other bo
 Manual install with esptool:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v1.4.1.bin   # or -8048S050- / -8048S070-
+esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.0.0.bin   # or -8048S050- / -8048S070-
 ~~~
 
 This image includes the bootloader at 0x0 (not 0x2000 as on the P4). A full install replaces the firmware and resets internal settings. The microSD card is not touched.
@@ -34,6 +36,7 @@ This image includes the bootloader at 0x0 (not 0x2000 as on the P4). A full inst
 
 - 4.3″ and 5″ RGB panel: DE 40, VSYNC 41, HSYNC 39, PCLK 42 (12.5 MHz on the 4.3″, 16 MHz on the 5″), porches 8/4/8; data B 8/3/46/9/1, G 5/6/7/15/16/4, R 45/48/47/21/14. Backlight on GPIO 2.
 - 7″ RGB panel: DE 41, VSYNC 40, HSYNC 39, PCLK 42 at 12.5 MHz, HSYNC 30/16/210 and VSYNC 13/10/22 (pulse/back/front), syncs idle low; data B 15/7/6/5/4, G 9/46/3/8/16/1, R 14/21/47/48/45.
+- 2.0.0: a serial GPS can use the P3 link pins in place of a C5 scanner; the board tries 115200 and 9600 baud, each way round.
 - 1.4.1 retones the interface gold to the metallic gold of the menu icons.
 - 1.4.0 adds the [C5 dual-band scanner](../c5-scanner/) link on the P3 header (GPIO17 / GPIO18, either way round, plus GND) and a 5 GHz row on the channel map.
 - 1.3.1 drops the old ESP-Hosted wording from the radio error message.

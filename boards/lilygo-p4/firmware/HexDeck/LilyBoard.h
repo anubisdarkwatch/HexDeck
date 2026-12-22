@@ -15,6 +15,12 @@
 inline lily::Canvas panel;
 constexpr int CardCS=42,CardClock=16000000;
 constexpr char BoardName[]="T-Display-P4 AMOLED", Bands[]="2.4 GHz";
+// The on-board L76K GPS uses the add-on UART. No free header is left for a C5 scanner.
+#define HEXDECK_LINK_A 23
+#define HEXDECK_LINK_B 22
+#define HEXDECK_LINK_FIXED 1
+#define HEXDECK_NO_C5 1
+#define HEXDECK_GPS_HINT "The built-in GPS has not answered yet. Give it a few seconds, with the GPS antenna connected and a view of the sky."
 constexpr char TouchName[]="GT9895  /  1232 x 568 AMOLED";
 namespace lily {
 inline uint16_t *fb;
@@ -55,11 +61,11 @@ inline bool power(){
     uint8_t state[2],cfg[2];
     if(!readBytes(0x20,2,1,state,2) || !readBytes(0x20,6,1,cfg,2))return false;
     // P00 (3V3) and P15 (card) are active low. Select the internal antenna,
-    // keep Ethernet and C6 in reset and preserve unrelated outputs.
+    // keep Ethernet and C6 in reset, wake the GPS (P11) and preserve unrelated outputs.
     uint8_t port0=(state[0]&~0x2f)|0x02;
-    port1=(state[1]&~0x31)|0x01;
+    port1=(state[1]&~0x31)|0x03;
     if(!write8(0x20,2,port0) || !write8(0x20,3,port1) ||
-       !write8(0x20,6,(cfg[0]&~0x2f)|0x10) || !write8(0x20,7,(cfg[1]&~0x31)|0x0c))return false;
+       !write8(0x20,6,(cfg[0]&~0x2f)|0x10) || !write8(0x20,7,(cfg[1]&~0x33)|0x0c))return false;
     delay(30);
     if(!write8(0x20,2,port0|4))return false;
     delay(120);

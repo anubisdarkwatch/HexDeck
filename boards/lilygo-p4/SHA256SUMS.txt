@@ -1,2 +1,2 @@
-156e31f8c74062b0eee8f045a20e44cd6296cc3c2771c7b7140f81bc14db2d12  ../../docs/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v1.3.2.bin
-a1368a41a9224f2688aa0ce6b8acaed1faf9f4c25e1a3b86456d12a5aa351f3e  ../../docs/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v1.3.2.bin
+9343e860cb71892d82b3bde1b4b4ee5b3c19ca06bd4f1f3553a19bd4eb7ade8e  ../../docs/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.0.0.bin
+4effd4426c19a40ec5d6357c27f2d7859ae6c6f50e200b7a61079a089b70ef36  ../../docs/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.0.0.bin

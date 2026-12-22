@@ -21,15 +21,15 @@ constexpr int CardCS=10,CardClock=16000000;
 #if HEXDECK_PANEL==43
 constexpr char BoardName[]="ESP32-8048S043", Bands[]="2.4 GHz";
 #define HEXDECK_TAG "ESP32-S3 4.3\"  /  2.4 GHz + BLE"
-#define HEXDECK_LABEL "HEXDECK 1.4.1  /  ESP32-8048S043  /  Anubis Darkwatch"
+#define HEXDECK_LABEL "HEXDECK 2.0.0  /  ESP32-8048S043  /  Anubis Darkwatch"
 #elif HEXDECK_PANEL==50
 constexpr char BoardName[]="ESP32-8048S050", Bands[]="2.4 GHz";
 #define HEXDECK_TAG "ESP32-S3 5.0\"  /  2.4 GHz + BLE"
-#define HEXDECK_LABEL "HEXDECK 1.4.1  /  ESP32-8048S050  /  Anubis Darkwatch"
+#define HEXDECK_LABEL "HEXDECK 2.0.0  /  ESP32-8048S050  /  Anubis Darkwatch"
 #elif HEXDECK_PANEL==70
 constexpr char BoardName[]="ESP32-8048S070", Bands[]="2.4 GHz";
 #define HEXDECK_TAG "ESP32-S3 7.0\"  /  2.4 GHz + BLE"
-#define HEXDECK_LABEL "HEXDECK 1.4.1  /  ESP32-8048S070  /  Anubis Darkwatch"
+#define HEXDECK_LABEL "HEXDECK 2.0.0  /  ESP32-8048S070  /  Anubis Darkwatch"
 #else
 #error HEXDECK_PANEL must be 43, 50 or 70
 #endif
@@ -37,6 +37,7 @@ constexpr char TouchName[]="GT911  /  800 x 480 RGB LCD";
 // C5 dual-band scanner link: P3 header GPIO17 / GPIO18 (either way round).
 #define HEXDECK_LINK_A 17
 #define HEXDECK_LINK_B 18
+#define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to GPIO17 and GPIO18. TX and RX can go either way round. Then take it where it can see the sky."
 namespace s3 {
 constexpr int Backlight=2, TouchSDA=19, TouchSCL=20, TouchINT=18, TouchRST=38;
 inline uint16_t *fb;

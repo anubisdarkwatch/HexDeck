@@ -2,6 +2,8 @@
 // HEXDECK Lite drawing kit: the Darkwatch look redrawn for 320 x 240 panels.
 // Same function names as the full-size kit, so main.cpp is shared logic.
 #include "LiteAssets.h"
+#include "Pages.h"
+#include <cmath>
 
 namespace darkwatch {
 using assets::Face;
@@ -35,21 +37,20 @@ void paint(int left,int top,int width,int height,Pixel pixel) {
 inline void image(int left,int top,const Image &im) {
     panel.pushImage(left,top,im.w,im.h,im.pixels);
 }
-inline void icon(int index,int left,int top,bool big) {
-    int n=big?assets::bigIcon:assets::smallIcon;
-    panel.pushImage(left,top,n,n,(big?assets::icons56:assets::icons22)+index*n*n);
-}
 inline int glyph(char c) { return c>=32 && c<=126 ? c-32 : '?'-32; }
 inline int measure(const Face &face,const char *s,int spacing=0) {
     int width=0;
     for (;*s;++s) width+=face.advance[glyph(*s)]+spacing;
     return std::max(0,width-spacing);
 }
+inline unsigned glyphAlpha(const Face &face,char c,int x,int y) {
+    return x<0 || y<0 || x>=face.cell || y>=face.height ? 0 : alpha(face.bits,(glyph(c)*face.height+y)*face.cell+x);
+}
 // Text is clipped to the panel; a cut-off line ends in the background colour.
 inline void text(int left,int top,const char *s,const Face &face,uint16_t ink,
                  uint16_t bg=black,int spacing=0) {
     if (left<0) left=0;
-    int width=std::min(W-left,measure(face,s,spacing)+face.cell);
+    int width=std::min(W-left,measure(face,s,spacing)+1);
     if (width<=0 || top<0) return;
     for (int y=0;y<face.height && y+top<H;++y) {
         std::fill_n(row,width,bg);
@@ -85,6 +86,12 @@ inline uint16_t splashPixel(int x,int y) {
     y-=30;
     return y>=0 && y<assets::splash.h ? assets::splash.pixels[y*assets::splash.w+x] : black;
 }
+#include "Fx.h"
+inline void icon(int index,int left,int top,bool big,int pulse=0) {
+    int n=big?assets::bigIcon:assets::smallIcon;
+    auto pixels=(big?assets::icons56:assets::icons22)+index*n*n;
+    paint(left,top,n,n,[&](int x,int y) { return fx::gem(pixels[y*n+x],pulse); });
+}
 #include "GlyphRain.h"
 inline void splash() {
     panel.fillScreen(black);
@@ -116,6 +123,7 @@ inline void masthead(bool touchReady) {
     image(222,4,assets::signature);
     if (!touchReady) text(140,13,"TOUCH OFFLINE",assets::brand,red);
     rule(39,26);
+    fx::rule={39,78,126,194,242,2};
 }
 // Gold rail frame with red corner cuts, sized for the Lite tiles and panels.
 inline uint16_t framePixel(int x,int y,int w,int h) {
@@ -130,28 +138,46 @@ inline uint16_t framePixel(int x,int y,int w,int h) {
 // The full-size screens show the tool artwork beside the text. Here it sits
 // in the header's right corner so the text keeps the whole width.
 inline bool watchShown=false;
-inline void toolMark(int index,int=0) {
+inline int markIndex=-1;
+inline void toolMark(int index,int=0,int pulse=0) {
     if (watchShown) return;
-    icon(index,W-assets::smallIcon-4,3,false);
+    markIndex=index;
+    icon(index,W-assets::smallIcon-4,3,false,pulse);
 }
-inline void tile(int index,int left,int top,const char *title) {
-    constexpr int w=101,h=92;
-    paint(left,top,w,h,[](int x,int y){ return framePixel(x,y,w,h); });
-    icon(index,left+(w-assets::bigIcon)/2,top+5,true);
-    panel.fillRect(left+10,top+66,w-20,1,darkGold);
-    for (int cx:{left+9,left+w-10}) {
-        for (int i=-2;i<=2;++i) panel.fillRect(cx-2+abs(i),top+66+i,5-2*abs(i),1,red);
+inline pages::Box tileBox(int group,int i) {
+    auto b=pages::box(group,i);
+    return {b.x*W/800,b.y*H/480,b.w*W/800,b.h*H/480};
+}
+inline void tile(int group,int i) {
+    auto &e=pages::groups[group].tools[i];
+    auto b=tileBox(group,i);
+    paint(b.x,b.y,b.w,b.h,[&](int x,int y){ return framePixel(x,y,b.w,b.h); });
+    if (pages::groups[group].count==6) {
+        icon(int(e.tool),b.x+(b.w-assets::bigIcon)/2,b.y+4,true);
+        panel.fillRect(b.x+10,b.y+62,b.w-20,1,darkGold);
+        for (int cx:{b.x+9,b.x+b.w-10})
+            for (int k=-2;k<=2;++k) panel.fillRect(cx-2+abs(k),b.y+62+k,5-2*abs(k),1,red);
+        center(b.x+4,b.y+63,b.w-8,14,e.title,assets::brand,light);
+        return;
     }
-    center(left+4,top+68,w-8,20,title,assets::brand,light,black);
+    icon(int(e.tool),b.x+6,b.y+12,true);
+    // Two-word names take two lines beside the icon.
+    char name[20];
+    snprintf(name,sizeof(name),"%s",e.title);
+    char *second=strchr(name,' ');
+    if (second) *second++=0;
+    text(b.x+68,b.y+8,name,assets::nav,light);
+    if (second) text(b.x+68,b.y+22,second,assets::nav,gold);
 }
-inline void menu(bool touchReady) {
+inline void control(int x,int w,const char *name,bool selected);
+inline void menu(int group,bool touchReady) {
     panel.fillScreen(black);
     masthead(touchReady);
-    constexpr const char *titles[]={"WI-FI SURVEY","BLE EXPLORER","NETWORK",
-                                    "WATCH MODE","FIELD LOGGER","SETTINGS"};
-    // Tiles match the 800 x 480 hit regions in main.cpp scaled to the panel.
-    for (int i=0;i<6;++i) tile(i,5+(i%3)*105,42+(i/3)*94,titles[i]);
-    rain::begin(millis(),false);
+    markIndex=-1;
+    for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
+    for (int i=0;i<4;++i)
+        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
+    rain::begin(millis(),false,pages::groups[group].count==6);
 }
 inline void bevel(int left,int top,int w,int h,uint16_t fill,uint16_t corner,uint16_t rail,int cut=4) {
     paint(left,top,w,h,[&](int u,int v)->uint16_t {
@@ -188,6 +214,7 @@ inline void bar(int left,int base,int w,int h,bool focus) {
 inline void heading(const char *title,bool watchAction) {
     panel.fillScreen(black);
     rule(HeaderH-1,14);
+    fx::rule={HeaderH-1,78,138,182,242,2}; markIndex=-1;
     image(3,3,assets::stamp);
     text(21,4,"HEXDECK",assets::title,red);
     int left=22+measure(assets::title,"HEXDECK");
@@ -198,5 +225,28 @@ inline void heading(const char *title,bool watchAction) {
         bevel(244,2,72,24,ruby,gold,red);
         center(244,2,72,24,"WATCH",assets::nav,light,ruby,1);
     }
+}
+// Motion for the home pages and for every tool screen.
+inline void homeTick(int group,uint32_t now) {
+    if (!rain::enabled) return;
+    rain::tick(now,false);
+    if (!fx::due(now)) return;
+    fx::ruleTick(now);
+    int count=pages::groups[group].count;
+    // One icon beats at a time, moving from tile to tile.
+    constexpr unsigned beat=1700;
+    int turn=(now/beat)%count, pulse=fx::heartbeat(now,beat);
+    auto b=tileBox(group,turn);
+    bool six=count==6;
+    icon(int(pages::groups[group].tools[turn].tool),b.x+(six?(b.w-assets::bigIcon)/2:6),b.y+(six?4:12),true,pulse);
+    if (!six) for (int i=fx::frame&1;i<count;i+=2) {
+        auto t=tileBox(group,i);
+        fx::strip(pages::groups[group].tools[i].tool,t.x+68,t.y+42,76,26,now);
+    }
+}
+inline void ambient(uint32_t now) {
+    if (!rain::enabled || !fx::due(now)) return;
+    fx::ruleTick(now);
+    if (markIndex>=0) toolMark(markIndex,0,fx::heartbeat(now,2600));
 }
 }

@@ -1,6 +1,7 @@
 // Render T-Dongle-C5 screen frames with made-up scan data:
 //   g++ -O2 -std=c++17 -DHEXSCAN_TDONGLE -Itools/preview -Ifirmware/HexScanC5 tools/preview/preview.cpp -o OUT/preview
-//   OUT/preview OUT   (writes frame-NNN.ppm at 30 fps, 9 seconds)
+//   OUT/preview OUT   (writes frame-NNN.ppm at 30 fps, 9 seconds,
+//   then two seconds of each listening mode)
 #include "Screen.h"
 #include <string>
 ScanState state;
@@ -31,5 +32,15 @@ int main(int argc,char **argv) {
             strcpy(state.host,"CYD 2.8"); state.hostAt=fakeNow;
         }
         screen::tick(fakeNow);
+    }
+    const Mode modes[]={Mode::Sniff,Mode::Drones,Mode::Zigbee,Mode::Track};
+    for (Mode m:modes) {
+        state.mode=m; state.alerts=m==Mode::Sniff ? 14 : 5; state.heard=1874; state.meshCount=2;
+        for (uint32_t end=fakeNow+2000;fakeNow<end;fakeNow+=33) {
+            state.channel=m==Mode::Zigbee ? 11+fakeNow/220%16 : m==Mode::Track ? 40 : 6;
+            state.alertAt=fakeNow-fakeNow%1700; state.trackRssi=-47;
+            for (int i=0;i<16;++i) state.level[i]=i==4 ? -46 : i==9 ? -58 : -92+i*5%17;
+            screen::tick(fakeNow);
+        }
     }
 }

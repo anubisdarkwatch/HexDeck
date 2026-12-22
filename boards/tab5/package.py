@@ -1,7 +1,7 @@
 from pathlib import Path
 import hashlib,struct,subprocess,os
 base=Path(__file__).resolve().parent
-version='1.3.1'
+version='2.0.0'
 esp=Path(os.environ.get('ARDUINO_DIRECTORIES_DATA',Path.home()/'.arduino15'))/'packages/esp32/tools/esptool_py/5.1.0/esptool'
 out=base.parents[1]/'docs/firmware'
 d=Path(os.environ.get('HEX_BUILD',base))/'build-tab'

@@ -31,12 +31,12 @@ int main(int argc,char **argv){
     // Home tiles: the centre of each tile maps back into the same logical tile.
     for(unsigned maxX:{800u,480u}){
         unsigned maxY=maxX==800?480:272;
-        for(int i=0;i<6;i++){
-            int u=24+199+417*(i%3),v=133+131+284*(i/3);
+        for(int g=0;g<pages::Groups;g++)for(int i=0;i<pages::groups[g].count;i++){
+            auto b=pages::box(g,i);
+            int u=(b.x+b.w/2)*W/800,v=(b.y+b.h/2)*H/480;
             assert(touchToCanvas(u*maxX/W,v*maxY/H,maxX,maxY,x,y));
             assert(abs(x-u)<=3 && abs(y-v)<=3);
-            assert(x*800/W>=12+262*(i%3) && x*800/W<265+262*(i%3));
-            assert(y*480/H>=84+189*(i/3) && y*480/H<269+189*(i/3));
+            assert(pages::hit(g,x*800/W,y*480/H)==pages::groups[g].tools[i].tool);
         }
     }
     Touch touch;
@@ -69,8 +69,9 @@ int main(int argc,char **argv){
         fclose(fp);
     };
     darkwatch::splash();render("splash");
-    darkwatch::menu(true);render("menu");
-    darkwatch::rain::tick(1600,false);render("rain");
+    darkwatch::menu(0,true);render("menu");
+    for(int t=0;t<1600;t+=35)darkwatch::homeTick(0,t);
+    render("rain");
     // Incremental updates must match a full redraw of the same canvas.
     auto incremental=out;
     auto copy=buf; panel.pushImage(0,0,W,H,copy.data());
