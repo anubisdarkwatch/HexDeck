@@ -9,21 +9,25 @@
 #include "Radio.h"
 #include <esp_random.h>
 #include "FieldCard.h"
+#include "DualBand.h"
+#include "Ota.h"
 #include <algorithm>
 
 
 namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
-enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings };
+enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps };
 Page page = Page::Home;
 bool bluetooth = false;
-int fieldPage = 0, fieldPages = 1;
+int fieldPage = 0, fieldPages = 1, homePage = 0;
 uint32_t scanStart = 0;
 struct AccessPoint {
     char name[33], address[18];
     int rssi, channel;
     wifi_auth_mode_t security;
+    bool wps;
 };
 AccessPoint aps[Capacity];
 int total = 0, count = 0, focus = 0, first = 0;
@@ -80,9 +84,11 @@ void button(int x,int width,const char *name,bool selected=false) {
     darkwatch::control(left,ColorDisplay::px(x+width)-left,name,selected);
 }
 #include "Results.h"
+namespace tools { void stop(); void findSelected(); }
 void home() {
+    tools::stop();
     page=Page::Home;
-    darkwatch::menu(touchReady);
+    darkwatch::menu(homePage,touchReady);
 }
 void showList() {
     page = Page::List;
@@ -120,8 +126,8 @@ void details() {
             const auto &text=fields.lines[i];
             label(16,214+39*(i%perPage),text.c_str(),text.size()>63?1:2);
         }
-        button(0,200,"Results"); button(200,200,"Prev fields");
-        button(400,200,"Next fields"); button(600,200,"Home");
+        button(0,160,"Results"); button(160,160,"Prev fields");
+        button(320,160,"Next fields"); button(480,160,"Find signal"); button(640,160,"Home");
         return;
     }
     auto &ap = aps[focus];
@@ -133,8 +139,7 @@ void details() {
     snprintf(line,sizeof(line),"Channel   %d   /   %s GHz",ap.channel,ap.channel>14?"5":"2.4"); label(18,228,line);
     snprintf(line,sizeof(line),"Signal    %d dBm",ap.rssi); label(18,282,line);
     snprintf(line,sizeof(line),"Security  %s",security(ap.security)); label(18,336,line);
-    button(0,400,"Back to results");
-    button(400,400,"Home");
+    button(0,270,"Back to results"); button(270,270,"Find signal"); button(540,260,"Home");
 
 }
 void scan();
@@ -163,6 +168,7 @@ void screen() {
     } else {
         label(18,152,"Insert a FAT32 microSD card.");
         label(18,211,"First round sets the comparison baseline.");
+        label(18,270,arsenal::current(live::gps,millis())?"GPS position is added to every round.":"With a GPS, each round also saves its position.");
     }
     snprintf(line,sizeof(line),"Auto interval: %d s after save   |   %s",logTimes[logIndex],automatic?"Running":"Manual"); label(18,340,line);
     button(0,300,"Scan + save"); button(300,280,automatic?"Auto: on":"Auto: off",automatic);
@@ -208,9 +214,12 @@ bool save(int bleCount) {
     if (!card.mount() || !SD.exists(folder)) return false;
     field::RoundFile file;
     if (!file.begin(folder,saved+1)) return false;
-    file.line("round,rtc_local,elapsed_s,radio,status,address,address_type,name,rssi_dbm,channel,security,advertisement_hex");
+    file.line("round,rtc_local,elapsed_s,radio,status,address,address_type,name,rssi_dbm,channel,security,advertisement_hex,latitude,longitude,altitude_m,satellites");
+    char place[64]=",,,,";
+    const auto &gps=live::gps;
+    if (arsenal::current(gps,millis())) snprintf(place,sizeof(place),",%.6f,%.6f,%.1f,%d",gps.lat,gps.lon,gps.alt,gps.used);
     std::string prefix=std::to_string(saved+1)+","+stamp+","+std::to_string(elapsed)+",";
-    file.line(prefix+"session,complete,,,,,,,");
+    file.line(prefix+"session,complete,,,,,,,"+place);
     std::vector<field::Key> current;
     current.reserve(wifiCount+bleCount);
     int fresh=0,gone=0;
@@ -220,7 +229,7 @@ bool save(int bleCount) {
         if (!field::contains(current,key)) { current.push_back(key); if (!seen && saved) ++fresh; }
         const char *type=kind=='W'?"bssid":kind=='P'?"public":"random";
         file.line(prefix+(kind=='W'?"wifi,":"ble,")+field::change(!saved,seen)+","+address+","+type+","+
-                  field::quotedName(name)+","+std::to_string(rssi)+","+tail);
+                  field::quotedName(name)+","+std::to_string(rssi)+","+tail+place);
     };
     for (unsigned i=0;i<wifiCount;++i) {
         const auto &ap=aps[i];
@@ -233,7 +242,7 @@ bool save(int bleCount) {
     for (const auto &key:previous) if (!field::contains(current,key)) {
         ++gone;
         const char *type=key.kind=='W'?"bssid":key.kind=='P'?"public":"random";
-        file.line(prefix+(key.kind=='W'?"wifi,":"ble,")+"not_seen,"+key.address+","+type+",,,,,");
+        file.line(prefix+(key.kind=='W'?"wifi,":"ble,")+"not_seen,"+key.address+","+type+",,,,,"+place);
     }
     if (!file.commit()) return false;
     previous.swap(current); ++saved; added=fresh; missing=gone; lastWifi=wifiCount; lastBle=bleCount;
@@ -351,7 +360,7 @@ void lan() {
         snprintf(line,sizeof(line),"Channel %d    Signal %d dBm",WiFi.channel(),(int)WiFi.RSSI()); label(18,270,line);
     }
     label(18,345,note.c_str());
-    button(0,260,"Gateway ping"); button(260,270,"mDNS services"); button(530,270,"Disconnect");
+    button(0,160,"Ping"); button(160,160,"LAN scan"); button(320,160,"Services"); button(480,160,"Disconnect"); button(640,160,"Home");
 }
 bool readProfile(char *ssid,char *pass) {
     field::Card card;
@@ -489,6 +498,7 @@ void services(bool query) {
     }
     button(0,200,"Next type"); button(200,200,"Refresh"); button(400,200,"Next page"); button(600,200,"Back");
 }
+void lanScan();
 void action(int item) {
     if (page==Page::Network) {
         if (item==0) { startChart(); }
@@ -498,9 +508,11 @@ void action(int item) {
     } else if (page==Page::Chart) { chartAction(item); }
     else if (page==Page::Join) { disconnect(); note="Join cancelled."; menu(); }
     else if (page==Page::Lan) {
-        if (item==2) { disconnect(); note="Disconnected."; menu(); }
-        else if (!item) ping();
-        else { serviceType=0; services(true); }
+        if (item==4) home();
+        else if (item==3) { disconnect(); note="Disconnected."; menu(); }
+        else if (item==2) { serviceType=0; services(true); }
+        else if (item==1) lanScan();
+        else ping();
     } else if (page==Page::Services) {
         if (!item) { serviceType=(serviceType+1)%3; services(true); }
         if (item==1) services(true);
@@ -509,26 +521,43 @@ void action(int item) {
     }
 }
 }
+#include "Tools.h"
+void net::lanScan() { tools::hosts::open(); }
 
 void finishScan(int n) {
     failed = n < 0;
     total = std::max(0,n);
     count = std::min(total,Capacity);
+    const bool dual = dualband::active();   // results came from a C5 scanner
     for (int i = 0; i < count; ++i) {
         auto &ap = aps[i];
-        String ssid = WiFi.SSID(i);
-        snprintf(ap.name,sizeof(ap.name),"%s",ssid.length() ? ssid.c_str() : "[Hidden]");
+        if (dual) {
+            const auto &r = dualband::results[i];
+            snprintf(ap.name,sizeof(ap.name),"%s",r.name[0] ? r.name : "[Hidden]");
+            snprintf(ap.address,sizeof(ap.address),"%s",r.address);
+            ap.rssi = r.rssi;
+            ap.channel = r.channel;
+            ap.security = (wifi_auth_mode_t)r.auth;
+            ap.wps = r.wps;
+        } else {
+            String ssid = WiFi.SSID(i);
+            snprintf(ap.name,sizeof(ap.name),"%s",ssid.length() ? ssid.c_str() : "[Hidden]");
+            WiFi.BSSIDstr(i).toCharArray(ap.address,sizeof(ap.address));
+            ap.rssi = WiFi.RSSI(i);
+            ap.channel = WiFi.channel(i);
+            ap.security = WiFi.encryptionType(i);
+            auto *record = static_cast<wifi_ap_record_t*>(WiFi.getScanInfoByIndex(i));
+            ap.wps = record && record->wps;
+        }
         for (char *p = ap.name; *p; ++p)
             if ((unsigned char)*p < 32 || (unsigned char)*p > 126) *p = '?';
-        WiFi.BSSIDstr(i).toCharArray(ap.address,sizeof(ap.address));
-        ap.rssi = WiFi.RSSI(i);
-        ap.channel = WiFi.channel(i);
-        ap.security = WiFi.encryptionType(i);
     }
     std::sort(aps,aps+count,[](const AccessPoint &a,const AccessPoint &b) { return a.rssi > b.rssi; });
-    WiFi.scanDelete();
+    if (dual) dualband::release();
+    else WiFi.scanDelete();
     first = focus = 0;
     if (net::chartPending) { net::chart(!failed); return; }
+    if (tools::audit::pending) { tools::audit::open(); return; }
     if (watch::inScan) { watch::complete(failed?-1:count); return; }
     if (logger::active) {
         if (failed) { logger::error("Wi-Fi scan failed. Round was not saved. Tap to retry."); return; }
@@ -544,11 +573,13 @@ void finishBle(int n) {
     showList();
 }
 void scan() {
+    tools::stop();
     page = Page::Scanning;
     if (watch::inScan) header("WATCH CHECK");
     else if (logger::active) header(bluetooth ? "FIELD LOGGER / 2 OF 2: BLE" : "FIELD LOGGER / 1 OF 2: WI-FI");
+    else if (tools::audit::pending) header("SECURITY CHECK");
     else header(bluetooth ? "BLE EXPLORER" : "WI-FI SURVEY");
-    darkwatch::toolMark(bluetooth?1:0);
+    darkwatch::toolMark(bluetooth?1:tools::audit::pending?10:0);
     if (watch::inScan) button(0,800,"Home after check");
     if (bluetooth) {
         label(18,165,"Listening for BLE advertisements...",3);
@@ -559,12 +590,35 @@ void scan() {
         scanStart=millis();
         return;
     }
+    if (dualband::present()) {
+        char line[64];
+        snprintf(line,sizeof(line),"Dual-band scan by %s...",dualband::scanner);
+        label(18,165,dualband::Bands,3);
+        label(18,232,line);
+        present();
+        if (dualband::start(BoardName)) return;
+    }
     label(18,165,Bands,3);
     label(18,232,"Passive scan in progress...");
 
     present();
     int result = radio::station() ? WiFi.scanNetworks(true,true,true,300) : WIFI_SCAN_FAILED;
     if (result != WIFI_SCAN_RUNNING) finishScan(result);
+}
+// A signal trace under the text while a scan runs.
+void scanTick(uint32_t now) {
+    if (!darkwatch::rain::enabled || now-darkwatch::fx::frameAt<darkwatch::fx::frameMs) return;
+    constexpr bool small=darkwatch::fx::Small;
+    const int left=small?6:30, w=W-left-(small?6:320), top=ColorDisplay::py(282), h=ColorDisplay::py(120);
+    const float t=now/1000.f;
+    darkwatch::fx::trace(left,top,w,h,[&](int x) {
+        float u=x/float(w), rise=std::sin(u*3.1416f), v=.12f;
+        for (int k=0;k<4;++k) {
+            float at=darkwatch::fx::fraction(k*.27f+t*(.05f+.02f*k)), d=(u-at)*(small?16:22);
+            v+=(.30f+.22f*std::sin(t*2+k*1.7f))*rise/(1+d*d);
+        }
+        return v+.03f*std::sin(u*140+t*9);
+    },darkwatch::fx::Pulse{int(darkwatch::fx::fraction(t*.42f)*w),w});
 }
 unsigned touchCount = 0;
 void testScreen(int x=-1,int y=-1) {
@@ -590,22 +644,25 @@ void settingsScreen() {
     char text[90];
     snprintf(text,sizeof(text),"Logger interval    %d seconds after each save",logTimes[logIndex]); label(18,95,text);
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,156,text);
-    label(18,217,"Hieroglyph rain    Splash and home menu");
+    snprintf(text,sizeof(text),"Motion             %s",darkwatch::rain::enabled?"On: glyph rain and screen effects":"Off"); label(18,217,text);
     label(18,284,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
-    label(18,348,"HEXDECK 1.3.0  /  T-Display-P4 AMOLED  /  Anubis Darkwatch");
-    button(0,160,"Logger time");
-    button(160,160,"Watch time");
-    button(320,160,darkwatch::rain::enabled?"Rain: on":"Rain: off",darkwatch::rain::enabled);
-    button(480,160,"Touch test");
-    button(640,160,"Home");
+    label(18,348,"HEXDECK " HEXDECK_VERSION "  /  T-Display-P4 AMOLED  /  Anubis Darkwatch");
+    button(0,133,"Logger");
+    button(133,133,"Watch");
+    button(266,134,"Motion",darkwatch::rain::enabled);
+    button(400,133,"Touch");
+    button(533,133,"Update");
+    button(666,134,"Home");
 }
+#include "Updater.h"
 void settingsAction(int i) {
-    if (i==4) { home(); return; }
+    if (i>=5) { home(); return; }
+    if (i==4) { updater::open(); return; }
     if (i==3) { openTest(); return; }
     if (i==2) {
         darkwatch::rain::enabled=!darkwatch::rain::enabled;
         bool saved=prefsReady && prefs.putBool("glyphRain",darkwatch::rain::enabled)==1;
-        settingsNote=saved?"Saved":"Rain changed for this session only.";
+        settingsNote=saved?"Saved":"Motion changed for this session only.";
         settingsScreen();
         return;
     }
@@ -616,20 +673,39 @@ void settingsAction(int i) {
     } else settingsNote="Could not save setting.";
     settingsScreen();
 }
+void openTool(Tool tool) {
+    switch (tool) {
+    case Tool::Wifi: case Tool::Ble: bluetooth=tool==Tool::Ble; scan(); break;
+    case Tool::Channel: net::startChart(); break;
+    case Tool::Network:
+        net::note="";
+        if (WiFi.status()==WL_CONNECTED) net::lan(); else net::menu();
+        break;
+    case Tool::Watch: watch::screen(); break;
+    case Tool::Logger: logger::open(); break;
+    case Tool::Finder: tools::finder::open(); break;
+    case Tool::Drone: tools::drone::open(); break;
+    case Tool::Zigbee: tools::zigbee::open(); break;
+    case Tool::Security: tools::audit::start(); break;
+    case Tool::Tracker: tools::tracker::open(); break;
+    case Tool::Deauth: tools::deauth::open(); break;
+    case Tool::Lan: tools::hosts::open(); break;
+    case Tool::Gps: tools::gps::open(); break;
+    default: break;
+    }
+}
 void tap(int x,int y) {
     if (x < 0 || x >= 800 || y < 0 || y >= 480) return;
     if (page == Page::Home) {
-        const int left[] = {12,274,536};
-        const int top[] = {84,273};
-        for (int r=0;r<2;++r) for (int c=0;c<3;++c) {
-            if (x<left[c] || x>=left[c]+253 || y<top[r] || y>=top[r]+185) continue;
-            int tile=r*3+c;
-            if (tile==0 || tile==1) { bluetooth=tile==1; scan(); return; }
-            if (tile==2) { net::note=""; net::menu(); return; }
-            if (tile==3) { watch::screen(); return; }
-            if (tile==4) { logger::open(); return; }
-            if (tile==5) { settingsNote=""; settingsScreen(); return; }
+        if (y>=pages::TabY) {
+            int tab=x/pages::TabW;
+            if (tab==pages::Groups) { settingsNote=""; settingsScreen(); }
+            else if (tab!=homePage) { homePage=tab; home(); }
+            return;
         }
+        openTool(pages::hit(homePage,x,y));
+    } else if (tools::open(page)) {
+        tools::tap(x,y);
     } else if (page==Page::Scanning && watch::inScan && y>=420) {
         watch::leave=true;
     } else if (page==Page::Logger && y>=420) {
@@ -640,23 +716,25 @@ void tap(int x,int y) {
         watch::target();
     } else if (y>=420 && (page==Page::Settings || page==Page::Watch || page==Page::Services)) {
         int item=x/200;
-        if (page==Page::Settings) settingsAction(x/160);
+        if (page==Page::Settings) settingsAction(x*6/800);
         else if (page==Page::Watch) watch::action(item);
         else net::action(item);
+    } else if (y>=420 && page==Page::Update) { updater::tap(x);
     } else if (page==Page::Keyboard) { net::editTap(x,y);
     } else if (y>=420 && page==Page::Network) { net::action(x/200);
-    } else if (y>=420 && page==Page::Lan) { net::action(x<260?0:x<530?1:2);
+    } else if (y>=420 && page==Page::Lan) { net::action(x/160);
     } else if (y>=420 && page==Page::Chart) { net::action(x/400);
     } else if (y>=420 && page==Page::Join) { net::action(0);
     } else if (page==Page::TouchTest) {
         if (y>=420 && x>=400) { settingsScreen(); return; }
         ++touchCount; testScreen(x,y);
     } else if (page == Page::Detail && y >= 420) {
-        if (!bluetooth) { if (x < 400) showList(); else home(); }
-        else if (x<200) showList();
-        else if (x>=600) home();
+        int item=bluetooth?x/160:x<270?0:x<540?3:4;
+        if (item==0) showList();
+        else if (item==3) tools::findSelected();
+        else if (item==4) home();
         else {
-            int next=fieldPage+(x<400?-1:1);
+            int next=fieldPage+(item==1?-1:1);
             if (next>=0 && next<fieldPages) { fieldPage=next; details(); }
         }
     } else if (page == Page::List) {
@@ -683,35 +761,45 @@ void input() {
 
 void setup() {
     ready=beginPanel();
-    if (!ready) return;
+    if (!ready) { ota::undo(); return; }
     prefsReady=prefs.begin("hexink",false);
     if (prefsReady) {
         logIndex=prefs.getUChar("logger",1)%4;
         watchIndex=prefs.getUChar("watch",1)%4;
         darkwatch::rain::enabled=prefs.getBool("glyphRain",true);
     }
-    darkwatch::splash();
+    darkwatch::boot::begin();
     present();
     touchReady=beginTouch();
     uint32_t started=millis();
-    while (millis()-started<(darkwatch::rain::enabled?2200u:1200u)) {
+    while (millis()-started<darkwatch::boot::length()) {
         int x,y;
         if (touchReady && readTouch(x,y)) break;
-        darkwatch::rain::tick(millis(),true);
+        darkwatch::boot::tick(millis());
         present();
         delay(15);
     }
     WiFi.setPins(18,19,14,15,16,17,lily::resetToken);
+    darkwatch::boot::end();
     WiFi.persistent(false);
     WiFi.setAutoReconnect(false);
     WiFi.setScanTimeout(25000);
+    dualband::begin();
     home();
     present();
 }
 void loop() {
     if (ready) {
+        ota::settle(millis());
+        dualband::service();
         input();
-        if (page==Page::Home) darkwatch::rain::tick(millis(),false);
+        if (page==Page::Home) darkwatch::homeTick(homePage,millis());
+        else if (tools::open(page)) tools::tick(millis());
+        else {
+            if (page==Page::Scanning) scanTick(millis());
+            if (page==Page::Update) updater::tick(millis());
+            darkwatch::ambient(millis());
+        }
         if (page==Page::Watch) watch::tick();
         if (page==Page::Join) net::tickJoin();
         if ((page==Page::Lan || page==Page::Services) && WiFi.status()!=WL_CONNECTED) {
@@ -731,7 +819,7 @@ void loop() {
                 finishBle(-1);
             }
         } else if (page == Page::Scanning) {
-            int n = WiFi.scanComplete();
+            int n = dualband::active() ? dualband::poll() : WiFi.scanComplete();
             if (n != WIFI_SCAN_RUNNING) finishScan(n);
         }
         present();

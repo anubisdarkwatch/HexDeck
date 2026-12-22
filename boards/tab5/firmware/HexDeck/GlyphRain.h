@@ -1,5 +1,6 @@
 #pragma once
 // Included inside namespace darkwatch after the splash pixel renderer.
+namespace boot { uint16_t art(int x,int y); }     // the splash as the opening shows it so far
 namespace rain {
 constexpr unsigned frameMs=80;
 // A single deep red (RGB565) keeps the leading glyphs below the icon highlights.
@@ -7,7 +8,7 @@ constexpr uint16_t rainColor=0x6801;
 constexpr int cell=24;
 constexpr unsigned columns=42, rows=24;
 constexpr unsigned empty=0;
-inline bool enabled=true;
+inline bool enabled=true, homeRain=true;
 inline unsigned lastFrame=0;
 inline uint32_t startTime=0;
 inline uint16_t cache[columns][rows]{};
@@ -52,13 +53,25 @@ inline void column(unsigned col,int x,int top,unsigned count,unsigned frame,bool
         for (int v=0;v<cell;++v) {
             for (int u=0;u<cell;++u) {
                 int i=v*cell+u;
-                uint16_t bg=onSplash?splashPixel(x+u,y+v):black;
+                uint16_t bg=onSplash?boot::art(x+u,y+v):black;
                 unsigned amount=(alpha(mask,i)*intensity+112)/225;
                 patch[i]=bg==black?blend(black,rainColor,amount):bg;
             }
         }
         panel.pushImage(x,y,cell,cell,patch);
     }
+}
+// The rain at one splash pixel, for artwork that is repainted over it.
+inline uint16_t at(int x,int y) {
+    x-=13; y-=4;
+    if (x<0 || y<0 || x%30>=cell || y%30>=cell) return black;
+    unsigned col=x/30, r=y/30;
+    if (col>=columns || r>=rows) return black;
+    unsigned code=cache[col][r];
+    if (!code) return black;
+    const auto *mask=assets::hieroglyphs+((code-1)>>4)*cell*cell/2;
+    unsigned level=(code-1)&15;
+    return blend(black,rainColor,(alpha(mask,y%30*cell+x%30)*level*9+112)/225);
 }
 inline void draw(unsigned frame,bool onSplash) {
     if (onSplash) {
@@ -67,15 +80,18 @@ inline void draw(unsigned frame,bool onSplash) {
         }
         return;
     }
+    if (!homeRain) return;
+    // Three columns on either side of each icon on the six-tile page.
     for (int tile=0;tile<6;++tile) {
-        int left=24+417*(tile%3),top=133+284*(tile/3);
+        int left=24+416*(tile%3),top=123+252*(tile/3);
         for (int k=0;k<6;++k) {
-            int x=left+(k<3?18+27*k:302+27*(k-3));
-            column(tile*6+k,x,top+29,6,frame,false);
+            int x=left+(k<3?18+27*k:304+27*(k-3));
+            column(tile*6+k,x,top+26,6,frame,false);
         }
     }
 }
-inline void begin(uint32_t now,bool onSplash) {
+inline void begin(uint32_t now,bool onSplash,bool tiles=true) {
+    homeRain=tiles;
     startTime=now;
     lastFrame=0;
     memset(cache,0,sizeof(cache));

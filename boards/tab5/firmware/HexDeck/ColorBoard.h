@@ -7,10 +7,19 @@
 #error Select the ESP32-P4 M5Stack Tab5 board
 #endif
 #include <M5Unified.h>
+#include "Version.h"
+#define HEXDECK_OTA "tab"
 static auto &panel=M5.Display;
 constexpr int W=1280,H=720,CardCS=42,CardClock=25000000;
 constexpr char BoardName[]="M5Stack Tab5", Bands[]="2.4 GHz";
 constexpr char TouchName[]="Tab5 capacitive touch";
+// C5 dual-band scanner link: the USB-A host port (a T-Dongle-C5 plugs straight in)
+// or Port A, G53 / G54 (either way round). Both get 5 V from the IO expander.
+#define HEXDECK_LINK_A 53
+#define HEXDECK_LINK_B 54
+#define HEXDECK_LINK_USB 1
+#define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to Port A (G53 and G54). TX and RX can go either way round. Then take it where it can see the sky."
+#define HEXDECK_LINK_POWER M5.Power.setExtOutput(true,(m5::ext_port_mask_t)(m5::ext_PA|m5::ext_USB))
 inline bool beginPanel() {
     M5.begin();
     if (panel.width()<panel.height()) panel.setRotation(1);

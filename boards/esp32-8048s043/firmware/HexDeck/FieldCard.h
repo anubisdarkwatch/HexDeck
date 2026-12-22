@@ -1,0 +1,63 @@
+#pragma once
+#include <SD.h>
+#include "ColorBoard.h"
+#include "FieldFormat.h"
+
+namespace field {
+class Card {
+public:
+    bool mount() {
+        mounted=SD.begin(CardCS,SPI,CardClock) && SD.cardType()!=CARD_NONE;
+        if (!mounted) release();
+        return mounted;
+    }
+    ~Card() { if (mounted) release(); }
+private:
+    bool mounted=false;
+    void release() {
+        SD.end();
+        digitalWrite(CardCS,HIGH);
+    }
+};
+class RoundFile {
+public:
+    bool begin(const char *folder,unsigned round) {
+        snprintf(path,sizeof(path),"%s/R%06u.CSV",folder,round);
+        if (SD.exists(path)) return false;
+        // A fresh temp name leaves interrupted writes separate from completed rounds.
+        for (int i=0;i<8;++i) {
+            snprintf(tmp,sizeof(tmp),"%s/%08lX.TMP",folder,(unsigned long)esp_random());
+            if (!SD.exists(tmp)) { f=SD.open(tmp,"w"); return bool(f); }
+        }
+        return false;
+    }
+    void line(const std::string &s) {
+        if (!ok) return;
+        auto bytes=reinterpret_cast<const uint8_t*>(s.data());
+        ok=f.write(bytes,s.size())==s.size() && f.write(uint8_t('\n'))==1;
+        expected=digest(expected,bytes,s.size());
+        const uint8_t lf=10; expected=digest(expected,&lf,1);
+        length+=s.size()+1;
+    }
+    bool commit() {
+        f.flush(); ok=ok && !f.getWriteError() && f.size()==length; f.close();
+        if (!ok) return false;
+        f=SD.open(tmp,"r");
+        uint8_t buf[512]; uint32_t h=2166136261u; size_t read=0;
+        if (!f) return false;
+        while (read<length) {
+            int n=f.read(buf,std::min(sizeof(buf),length-read));
+            if (n<=0) break;
+            h=digest(h,buf,n); read+=n;
+        }
+        f.close();
+        return read==length && h==expected && !SD.exists(path) && SD.rename(tmp,path);
+    }
+private:
+    File f;
+    char path[64]{},tmp[64]{};
+    size_t length=0;
+    bool ok=true;
+    uint32_t expected=2166136261u;
+};
+}

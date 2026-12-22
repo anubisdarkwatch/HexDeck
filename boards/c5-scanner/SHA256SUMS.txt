@@ -1,0 +1,3 @@
+9099e1ed66cf91661c2f443e8c201a47c618543d8170785b4dea0f5f4cd30c92  ../../docs/firmware/HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.0.0.bin
+05f6f782d6d2d5ce7cd94895aa8a7ec54466e9acc835161cc004f01f76ad3a42  ../../docs/firmware/HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.0.0.bin
+e700d14fc67457cfc18ac834e8a6703cc063123016d303c732b1fdf46bf8cb04  ../../docs/firmware/HexDeck-C5-Scanner-XIAO-ESP32C5-v2.0.0.bin

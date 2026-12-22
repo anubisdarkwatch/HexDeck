@@ -1,0 +1,155 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Host tests and installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Shared sources in sync
+        run: python3 tools/check_shared.py
+      - name: Board host tests
+        run: |
+          for board in tab5 lilygo-p4 esp32-8048s043 lite; do
+            echo "::group::$board"
+            bash "boards/$board/tests/run.sh"
+            echo "::endgroup::"
+          done
+      - name: C5 scanner screen preview
+        run: |
+          g++ -std=c++17 -O2 -Wall -DHEXSCAN_TDONGLE -Iboards/c5-scanner/tools/preview -Iboards/c5-scanner/firmware/HexScanC5 boards/c5-scanner/tools/preview/preview.cpp -o /tmp/c5preview
+          mkdir -p /tmp/c5frames && /tmp/c5preview /tmp/c5frames && test -s /tmp/c5frames/frame-510.ppm
+      - name: Published firmware checksums
+        run: |
+          for board in tab5 lilygo-p4 esp32-8048s043 lite c5-scanner; do
+            (cd "boards/$board" && sha256sum -c SHA256SUMS.txt)
+          done
+      - name: Installer manifest is current
+        working-directory: web
+        run: |
+          python3 manifest.py
+          git diff --exit-code ../docs/images.js ../docs/ota.txt
+      - name: Installer tests
+        working-directory: web
+        run: |
+          npm ci
+          node test.mjs
+
+  firmware:
+    name: Compile ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: LILYGO T-Display-P4 (pre-V3)
+            core: 3.3.13
+            sketch: boards/lilygo-p4/firmware/HexDeck
+            fqbn: esp32:esp32:esp32p4:ChipVariant=prev3,PSRAM=enabled,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,FlashMode=dio
+          - name: LILYGO T-Display-P4 (v3.01+)
+            core: 3.3.13
+            sketch: boards/lilygo-p4/firmware/HexDeck
+            fqbn: esp32:esp32:esp32p4:ChipVariant=postv3,PSRAM=enabled,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,FlashMode=dio
+          - name: ESP32-8048S043
+            core: 3.3.13
+            sketch: boards/esp32-8048s043/firmware/HexDeck
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            flags: -DHEXDECK_PANEL=43
+          - name: ESP32-8048S050
+            core: 3.3.13
+            sketch: boards/esp32-8048s043/firmware/HexDeck
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            flags: -DHEXDECK_PANEL=50
+          - name: ESP32-8048S070
+            core: 3.3.13
+            sketch: boards/esp32-8048s043/firmware/HexDeck
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            flags: -DHEXDECK_PANEL=70
+          - name: HEXDECK Lite CYD (ESP32-2432S028R)
+            core: 3.3.13
+            lovyan: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M
+          - name: HEXDECK Lite CYD 3.2" (ESP32-2432S032C)
+            core: 3.3.13
+            lovyan: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:esp32:PartitionScheme=huge_app,FlashSize=4M
+            flags: -DHEXDECK_CYD_32
+          - name: HEXDECK Lite M5Stack Core2
+            core: 3.3.13
+            m5: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:m5stack_core2:PartitionScheme=default,PSRAM=disabled
+          - name: HEXDECK Lite M5Stack CoreS3
+            core: 3.3.13
+            m5: true
+            sketch: boards/lite/firmware/HexDeckLite
+            fqbn: esp32:esp32:m5stack_cores3:PartitionScheme=app3M_fat9M_16MB,PSRAM=enabled
+          - name: C5 scanner XIAO ESP32C5
+            core: 3.3.13
+            sketch: boards/c5-scanner/firmware/HexScanC5
+            fqbn: esp32:esp32:XIAO_ESP32C5:CDCOnBoot=cdc,PartitionScheme=default_8MB
+            flags: -DHEXSCAN_XIAO
+          - name: C5 scanner ESP32-C5-DevKitC-1
+            core: 3.3.13
+            sketch: boards/c5-scanner/firmware/HexScanC5
+            fqbn: esp32:esp32:esp32c5:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=huge_app
+            flags: -DHEXSCAN_DEVKIT
+          - name: C5 scanner LilyGO T-Dongle-C5
+            core: 3.3.13
+            sketch: boards/c5-scanner/firmware/HexScanC5
+            fqbn: esp32:esp32:esp32c5:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=huge_app,PSRAM=enabled
+            flags: -DHEXSCAN_TDONGLE
+          - name: M5Stack Tab5 (pre-V3)
+            core: 3.3.7
+            m5: true
+            sketch: boards/tab5/firmware/HexDeck
+            fqbn: esp32:esp32:m5stack_tab5:ChipVariant=prev3,PSRAM=enabled
+    env:
+      INDEX: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: arduino-esp32-${{ matrix.core }}
+      - name: Install Arduino-ESP32 ${{ matrix.core }}
+        run: |
+          arduino-cli core update-index --additional-urls "$INDEX"
+          arduino-cli core install "esp32:esp32@${{ matrix.core }}" --additional-urls "$INDEX"
+      - name: Install pinned M5Stack libraries
+        if: matrix.m5
+        run: |
+          lib="$HOME/Arduino/libraries"
+          mkdir -p "$lib"
+          for spec in M5Unified@96576a14247ddc935149145aa6b51943464120f1 M5GFX@28d47949bdc84f30881623476f555398e2194313; do
+            name=${spec%@*}; rev=${spec#*@}
+            git init -q "$lib/$name"
+            git -C "$lib/$name" fetch -q --depth 1 "https://github.com/m5stack/$name" "$rev"
+            git -C "$lib/$name" checkout -q FETCH_HEAD
+          done
+      - name: Install pinned LovyanGFX
+        if: matrix.lovyan
+        run: |
+          lib="$HOME/Arduino/libraries/LovyanGFX"
+          git init -q "$lib"
+          git -C "$lib" fetch -q --depth 1 https://github.com/lovyan03/LovyanGFX 6b09d5c3bec906ad1b4b736ef5bb0060f097cdf9
+          git -C "$lib" checkout -q FETCH_HEAD
+      - name: Compile
+        run: arduino-cli compile --warnings default -b "${{ matrix.fqbn }}" --build-property "compiler.cpp.extra_flags=${{ matrix.flags }}" --build-path build "${{ matrix.sketch }}"

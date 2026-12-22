@@ -1,0 +1,298 @@
+#pragma once
+// Decoders behind the 2.0 tools: item trackers, drone Remote ID, Wi-Fi
+// management frames, 802.15.4 headers and GPS sentences. No hardware calls,
+// so tests/arsenal.cpp can feed them captured bytes. HEXDECK and the C5
+// scanner share this file.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace arsenal {
+inline uint16_t le16(const uint8_t *p) { return p[0]|(p[1]<<8); }
+inline int32_t le32(const uint8_t *p) { return int32_t(uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24)); }
+inline uint32_t hash(const uint8_t *p,int n) {
+    uint32_t h=2166136261u;
+    for (int i=0;i<n;++i) h=(h^p[i])*16777619u;
+    return h;
+}
+
+// ---- Bluetooth advertising data ----
+// Finds one AD structure: type 0xFF by company ID, or 0x16 by 16-bit UUID.
+inline const uint8_t *field(const uint8_t *p,int size,uint8_t type,uint16_t id,int &n) {
+    for (int at=0;at+1<size;) {
+        int length=p[at];
+        if (!length || at+1+length>size) break;
+        if (p[at+1]==type && length>=3 && le16(p+at+2)==id) { n=length-3; return p+at+4; }
+        at+=1+length;
+    }
+    return nullptr;
+}
+
+// ---- item trackers ----
+struct TrackerInfo { const char *name=nullptr; bool away=false; };   // away: says it is apart from its owner
+inline bool tracker(const uint8_t *p,int size,TrackerInfo &out) {
+    int n;
+    if (auto d=field(p,size,0xFF,0x004C,n)) {
+        // Apple Find My, type 0x12. 25 bytes means away from the owner's devices.
+        if (n>=3 && d[0]==0x12 && d[1]==0x19) {
+            static const char *kinds[]={"Apple Find My","AirTag","Find My item","AirPods"};
+            out.name=kinds[(d[2]>>4)&3]; out.away=true;
+            return true;
+        }
+        return false;   // the two-byte form comes from anyone's iPhone or Mac
+    }
+    if (field(p,size,0x16,0xFEED,n) || field(p,size,0x16,0xFEEC,n)) { out.name="Tile"; return true; }
+    if (auto d=field(p,size,0x16,0xFD5A,n)) {
+        int state=n?d[0]&7:0;
+        out.name="Galaxy SmartTag"; out.away=state>=1 && state<=3;
+        return true;
+    }
+    if (auto d=field(p,size,0x16,0xFEAA,n)) {
+        // Google Find Hub uses frame types 0x40 and 0x41; other values are Eddystone beacons.
+        if (n<1 || (d[0]!=0x40 && d[0]!=0x41)) return false;
+        out.name="Find Hub tag"; out.away=d[0]==0x41;
+        return true;
+    }
+    if (auto d=field(p,size,0x16,0xFCB2,n)) {
+        out.name="Tracker tag"; out.away=n>=2 && !(d[1]&1);
+        return true;
+    }
+    if (field(p,size,0x16,0xFE33,n)) { out.name="Chipolo"; return true; }
+    return false;
+}
+
+// ---- drone Remote ID (ASTM F3411 / Open Drone ID) ----
+constexpr int RidSize=25;
+struct Drone {
+    uint8_t mac[6]{};
+    char id[21]="", op[21]="";
+    uint8_t type=0;
+    bool airborne=false, located=false, pilot=false, wifi=false;
+    double lat=0,lon=0,pilotLat=0,pilotLon=0;
+    float alt=NAN,height=NAN,speed=NAN,heading=NAN;
+    int rssi=0;
+    uint32_t seen=0;
+};
+inline void copyText(char *out,const uint8_t *p) {
+    int n=0;
+    for (;n<20 && p[n];++n) out[n]=p[n]>=32 && p[n]<127?char(p[n]):'?';
+    while (n && out[n-1]==' ') --n;
+    out[n]=0;
+}
+inline bool place(const uint8_t *p,double &lat,double &lon) {
+    int32_t a=le32(p),b=le32(p+4);
+    if ((!a && !b) || a>900000000 || a< -900000000 || b>1800000000 || b< -1800000000) return false;
+    lat=a*1e-7; lon=b*1e-7;
+    return true;
+}
+inline float altitude(const uint8_t *p) { uint16_t v=le16(p); return v?v*.5f-1000:NAN; }
+inline void remoteId(Drone &d,const uint8_t *m) {
+    switch (m[0]>>4) {
+    case 0:
+        if (m[1]>>4) { copyText(d.id,m+2); d.type=m[1]&15; }
+        break;
+    case 1: {
+        int status=m[1]>>4;
+        d.airborne=status==2;
+        int angle=m[2]+((m[1]&2)?180:0);
+        d.heading=angle<=360?angle:NAN;
+        d.speed=m[3]==255?NAN:(m[1]&1)?m[3]*.75f+63.75f:m[3]*.25f;
+        d.located=place(m+5,d.lat,d.lon);
+        d.alt=altitude(m+15);
+        if (std::isnan(d.alt)) d.alt=altitude(m+13);
+        d.height=altitude(m+17);
+        break; }
+    case 4: d.pilot=place(m+2,d.pilotLat,d.pilotLon); break;
+    case 5: copyText(d.op,m+2); break;
+    }
+}
+// Calls each(message) for one message or for every message in a pack.
+template<class Each> int unpack(const uint8_t *p,int n,Each each) {
+    if (n<RidSize && !(n>=3 && (p[0]>>4)==15)) return 0;
+    if ((p[0]>>4)!=15) { each(p); return 1; }
+    int count=p[2],used=0;
+    if (p[1]!=RidSize || count>9) return 0;
+    for (;used<count && 3+(used+1)*RidSize<=n;++used) each(p+3+used*RidSize);
+    return used;
+}
+// One 25-byte message from a Bluetooth 4 advert: service 0xFFFA, app code 0x0D, counter.
+inline const uint8_t *bleRemoteId(const uint8_t *p,int size) {
+    int n;
+    auto d=field(p,size,0x16,0xFFFA,n);
+    return d && n>=2+RidSize && d[0]==0x0D ? d+2 : nullptr;
+}
+
+// ---- 802.11 management frames ----
+struct Kick { uint8_t from[6],to[6],bssid[6]; uint16_t reason; bool disassoc; };
+inline bool kick(const uint8_t *f,int n,Kick &k) {
+    if (n<26 || (f[0]!=0xC0 && f[0]!=0xA0)) return false;
+    memcpy(k.to,f+4,6); memcpy(k.from,f+10,6); memcpy(k.bssid,f+16,6);
+    // A protected frame (802.11w) carries an encrypted reason.
+    k.reason=(f[1]&0x40)?0:le16(f+24);
+    k.disassoc=f[0]==0xA0;
+    return true;
+}
+// Remote ID over Wi-Fi: a vendor element in beacons, or a NAN service frame.
+template<class Each> int wifiRemoteId(const uint8_t *f,int n,Each each) {
+    if (n<38) return 0;
+    if (f[0]==0x80) {
+        for (int at=36;at+2<=n;at+=2+f[at+1]) {
+            int length=f[at+1];
+            if (at+2+length>n) break;
+            const uint8_t *e=f+at+2;
+            if (f[at]==0xDD && length>=5+3 && e[0]==0xFA && e[1]==0x0B && e[2]==0xBC && e[3]==0x0D)
+                return unpack(e+5,length-5,each);
+        }
+    } else if (f[0]==0xD0) {
+        static const uint8_t nan[]={0x04,0x09,0x50,0x6F,0x9A,0x13}, service[]={0x88,0x69,0x19,0x9D,0x92,0x09};
+        if (memcmp(f+24,nan,6)) return 0;
+        for (int at=30;at+3<=n;) {
+            int length=le16(f+at+1);
+            const uint8_t *a=f+at+3;
+            if (at+3+length>n) break;
+            // Service ID, instance, requestor, control, info length, counter, then the pack.
+            if (f[at]==3 && length>11 && !memcmp(a,service,6)) return unpack(a+11,length-11,each);
+            at+=3+length;
+        }
+    }
+    return 0;
+}
+
+// ---- 802.15.4 ----
+struct Mesh { uint16_t pan=0xFFFF, source=0xFFFF; bool thread=false; };
+// f starts at the frame control field. Thread secures frames at the MAC layer
+// and Zigbee does not, which tells the two apart for data frames.
+inline bool mesh(const uint8_t *f,int n,Mesh &m) {
+    if (n<5) return false;
+    int fcf=le16(f), type=fcf&7, dst=(fcf>>10)&3, src=(fcf>>14)&3;
+    if (type==2 || type>3) return false;
+    int at=3;
+    uint16_t pan=0xFFFF;
+    if (dst) { if (at+2>n) return false; pan=le16(f+at); at+=2+(dst==3?8:2); }
+    if (src) {
+        if (!(fcf&0x40)) { if (at+2>n) return false; pan=le16(f+at); at+=2; }
+        if (src==2 && at+2<=n) m.source=le16(f+at);
+    }
+    if (pan==0xFFFF) return false;
+    m.pan=pan; m.thread=(fcf&8)!=0;
+    return true;
+}
+
+// ---- GPS (NMEA 0183) ----
+struct Satellite { uint8_t id, elevation, snr; uint16_t azimuth; };
+struct Fix {
+    bool valid=false;
+    double lat=0,lon=0;
+    float alt=0,speed=0,course=0,hdop=99;   // metres, km/h, degrees
+    int used=0, inView=0;
+    char time[24]="";                       // UTC, YYYY-MM-DD HH:MM:SS
+    Satellite sky[24]{};
+    int skyCount=0;
+    uint32_t heardAt=0, fixAt=0, skyAt=0;
+};
+inline double toDegrees(const char *v,const char *side) {
+    double raw=atof(v);
+    int whole=int(raw/100);
+    double d=whole+(raw-whole*100)/60;
+    return *side=='S' || *side=='W' ? -d : d;
+}
+// Takes one line; true when it was a sentence with a good checksum.
+inline bool nmea(Fix &g,const char *line,uint32_t now) {
+    if (line[0]!='$') return false;
+    const char *star=strrchr(line,'*');
+    if (!star || star-line>90 || strlen(star)<3) return false;
+    uint8_t sum=0;
+    for (const char *p=line+1;p<star;++p) sum^=uint8_t(*p);
+    if (strtoul(star+1,nullptr,16)!=sum) return false;
+    char text[92];
+    int n=star-line-1;
+    memcpy(text,line+1,n); text[n]=0;
+    const char *part[24]; int parts=0;
+    part[parts++]=text;
+    for (char *p=text;*p && parts<24;++p) if (*p==',') { *p=0; part[parts++]=p+1; }
+    if (strlen(part[0])<5) return true;
+    g.heardAt=now;
+    const char *kind=part[0]+strlen(part[0])-3;
+    if (!strcmp(kind,"RMC") && parts>=10) {
+        g.valid=part[2][0]=='A';
+        if (g.valid) {
+            g.lat=toDegrees(part[3],part[4]); g.lon=toDegrees(part[5],part[6]);
+            g.speed=atof(part[7])*1.852f; g.course=atof(part[8]); g.fixAt=now;
+        }
+        const char *t=part[1],*d=part[9];
+        if (strlen(t)>=6 && strlen(d)==6)
+            snprintf(g.time,sizeof(g.time),"20%.2s-%.2s-%.2s %.2s:%.2s:%.2s",d+4,d+2,d,t,t+2,t+4);
+    } else if (!strcmp(kind,"GGA") && parts>=10) {
+        g.used=atoi(part[7]);
+        if (part[8][0]) g.hdop=atof(part[8]);
+        if (part[9][0]) g.alt=atof(part[9]);
+    } else if (!strcmp(kind,"GSV") && parts>=4) {
+        // Constellations report in turn. Start over once every few seconds.
+        if (now-g.skyAt>4000) { g.skyCount=0; g.skyAt=now; }
+        for (int i=4;i+3<parts;i+=4) {
+            if (!part[i][0]) continue;
+            Satellite s{uint8_t(atoi(part[i])),uint8_t(atoi(part[i+1])),uint8_t(atoi(part[i+3])),uint16_t(atoi(part[i+2])%360)};
+            // The same number means different satellites in GPS, GLONASS and BeiDou.
+            int k=0;
+            while (k<g.skyCount && (g.sky[k].id!=s.id || g.sky[k].azimuth!=s.azimuth)) ++k;
+            if (k<24) { g.sky[k]=s; if (k==g.skyCount) ++g.skyCount; }
+        }
+        g.inView=g.skyCount;
+    }
+    return true;
+}
+inline bool current(const Fix &g,uint32_t now) { return g.valid && now-g.fixAt<5000; }
+
+// Great-circle distance in metres and initial bearing in degrees.
+inline double distance(double lat1,double lon1,double lat2,double lon2) {
+    constexpr double r=.017453292519943295;
+    double a=sin((lat2-lat1)*r/2),b=sin((lon2-lon1)*r/2);
+    double h=a*a+cos(lat1*r)*cos(lat2*r)*b*b;
+    return 12742000*asin(sqrt(h<1?h:1));
+}
+inline double bearing(double lat1,double lon1,double lat2,double lon2) {
+    constexpr double r=.017453292519943295;
+    double y=sin((lon2-lon1)*r)*cos(lat2*r);
+    double x=cos(lat1*r)*sin(lat2*r)-sin(lat1*r)*cos(lat2*r)*cos((lon2-lon1)*r);
+    double d=atan2(y,x)/r;
+    return d<0?d+360:d;
+}
+inline const char *compass(double degrees) {
+    static const char *names[]={"N","NE","E","SE","S","SW","W","NW"};
+    return names[int(degrees/45+.5)&7];
+}
+
+// ---- network grading ----
+// `auth` is the ESP-IDF wifi_auth_mode_t number.
+struct Grade { char letter; const char *why; };
+inline Grade grade(int auth,bool wps) {
+    switch (auth) {
+    case 0: return {'F',"Open: not encrypted"};
+    case 1: return {'F',"WEP: broken in minutes"};
+    case 2: case 16: return {'D',"WPA only: outdated"};
+    case 4: return {'C',"Still accepts old WPA"};
+    case 8: return {'C',"WAPI: rarely updated"};
+    }
+    if (wps && (auth==3 || auth==7)) return {'C',"WPS on: guessable PIN"};
+    switch (auth) {
+    case 3: return {'B',"WPA2, fairly safe"};
+    case 7: return {'B',"WPA3, also takes WPA2"};
+    case 5: return {'B',"WPA2 Enterprise"};
+    case 15: return {'B',"WPA2/WPA3 Enterprise"};
+    case 9: return {'B',"Encrypted, no password"};
+    case 6: case 11: case 12: return {'A',"WPA3"};
+    case 10: case 14: return {'A',"WPA3 Enterprise"};
+    case 13: return {'A',"DPP: keyed per device"};
+    }
+    return {'C',"Security type unknown"};
+}
+// Two networks share a name, and one is open while the other wants a password:
+// how a fake copy looks. Enhanced Open (9) legitimately has an open twin.
+inline bool twins(int authA,int authB) { return (authA==0)!=(authB==0) && authA!=9 && authB!=9; }
+
+// Weak signal far out, strong near the middle: 0 (here) to 1 (edge).
+inline float range(int rssi) { return std::clamp((-38-rssi)/60.f,0.f,1.f); }
+}

@@ -2,9 +2,12 @@
 set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
+# screens.cpp draws text with main.cpp's own label().
+sed -n '/^void label(int x,int y,const char \*value,int size=2) {$/,/^}$/p' ../firmware/HexDeck/main.cpp > "$tmp/label.inc"
 trap 'rm -rf "$tmp"' EXIT
-for t in panel advertisement watch; do
-  g++ -std=c++17 -O2 -fsanitize=address,undefined -fno-sanitize-recover -no-pie "$t.cpp" -o "$tmp/$t"
+for t in panel advertisement watch dualband arsenal ota screens; do
+  [ -f "$t.cpp" ] || continue
+  g++ -std=c++17 -O2 -fsanitize=address,undefined -fno-sanitize-recover -no-pie -I"$tmp" "$t.cpp" -o "$tmp/$t"
   ASAN_OPTIONS=detect_leaks=0 "$tmp/$t" "$@"
 done
 python3 storage.py

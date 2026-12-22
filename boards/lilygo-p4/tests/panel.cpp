@@ -15,13 +15,13 @@ static void sum(uint8_t *a,int n){
 int main(int argc,char **argv){
     int x,y;
     assert(!touchToCanvas(1060,0,x,y) && !touchToCanvas(0,2400,x,y));
-    for(int i=0;i<6;i++){
-        int u=24+199+417*(i%3),v=133+131+284*(i/3);
+    for(int g=0;g<pages::Groups;g++)for(int i=0;i<pages::groups[g].count;i++){
+        auto b=pages::box(g,i);
+        int u=(b.x+b.w/2)*W/800,v=(b.y+b.h/2)*H/480;
         int rx=(nativeW-padY-v*viewH/H)*1060/nativeW;
         int ry=(padX+u*viewW/W)*2400/nativeH;
         assert(touchToCanvas(rx,ry,x,y) && abs(x-u)<=3 && abs(y-v)<=3);
-        assert(x*800/W>=12+262*(i%3) && x*800/W<265+262*(i%3));
-        assert(y*480/H>=84+189*(i/3) && y*480/H<269+189*(i/3));
+        assert(pages::hit(g,x*800/W,y*480/H)==pages::groups[g].tools[i].tool);
     }
     uint8_t conf[100]={100};conf[81]=0x32;conf[82]=0x11;conf[83]=1;
     sum(conf,sizeof(conf));assert(reportAddress(conf,100)==0x11132);
@@ -53,8 +53,9 @@ int main(int argc,char **argv){
         fclose(fp);
     };
     darkwatch::splash();render("splash");
-    darkwatch::menu(true);render("menu");
-    darkwatch::rain::tick(1600,false);render("rain");
+    darkwatch::menu(0,true);render("menu");
+    for(int t=0;t<1600;t+=35)darkwatch::homeTick(0,t);
+    render("rain");
     auto incremental=out;
     auto copy=buf; panel.pushImage(0,0,W,H,copy.data());
     panel.flush(out.data(),sync);assert(out==incremental);
