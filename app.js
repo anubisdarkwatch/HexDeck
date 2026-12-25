@@ -1,12 +1,12 @@
-import {images} from './images.js?v=13';
-import {flashProtected,program,selectImage} from './installer.js?v=13';
+import {images} from './images.js?v=14';
+import {flashProtected,program,selectImage} from './installer.js?v=14';
 const $=s=>document.querySelector(s);
-const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
+const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',crow:'Elecrow CrowPanel Advanced 5″ P4',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
-  c5dongle:'LilyGO T-Dongle-C5',c5xiao:'Seeed XIAO ESP32C5',c5devkit:'ESP32-C5-DevKitC-1'};
+  c5dongle:'LilyGO T-Dongle-C5',c5xiao:'Seeed XIAO ESP32C5',c5devkit:'ESP32-C5-DevKitC-1',h2:'ESP32-H2 module'};
 // The Sunton S3 boards share one UI, as do the HEXDECK Lite boards. The C5
-// scanners show the T-Dongle-C5's own screen.
-const art={s5:'s3',s7:'s3',cyd:'lite',cyd32:'lite',core2:'lite',cores3:'lite',c5dongle:'c5',c5xiao:'c5',c5devkit:'c5'};
+// scanners show the T-Dongle-C5's own screen, and the H2 its usual host.
+const art={s5:'s3',s7:'s3',cyd:'lite',cyd32:'lite',core2:'lite',cores3:'lite',c5dongle:'c5',c5xiao:'c5',c5devkit:'c5',h2:'crow'};
 const chipOf=b=>images.find(i=>i.board===b).chip;
 // esptool-js gives the original ESP32 a plain revision number (0-3).
 const revNum=(chip,rev)=>chip==='ESP32'?String(rev):Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
@@ -53,7 +53,7 @@ $('#download').onclick=()=>{
     a.textContent=(item.chip==='ESP32-P4'?revText(item.chip,item.min)+'–'+revText(item.chip,item.max).split(' rev ')[1]:item.chip)+' · v'+item.version+' BIN';
     a.href='firmware/'+item.file;a.download=item.file;d.append(a);
   }
-  const hint=document.createElement('p');hint.textContent=(chipOf(board)==='ESP32-P4'?'Choose the silicon revision reported by esptool. ':'')+'Flash one merged BIN at 0x0. This resets internal settings.';d.append(hint);
+  const hint=document.createElement('p');hint.textContent=(chipOf(board)==='ESP32-P4'?(board==='crow'?'V1.x boards take the first file, V2.0 boards the second. ':'Choose the silicon revision reported by esptool. '):'')+'Flash one merged BIN at 0x0. This resets internal settings.';d.append(hint);
   show('downloads','Manual download');
 };
 function confirmBoard(item,rev){
@@ -64,7 +64,7 @@ function confirmBoard(item,rev){
 }
 function lock(on){
   busy=on;
-  for(const el of [button,$('#boards'),$('#lite'),$('#guide'),$('#download')])el.disabled=on;
+  for(const el of [button,$('#boards'),$('#lite'),$('#c5'),$('#guide'),$('#download')])el.disabled=on;
   $('#connect span').textContent=on?'Working…':'Connect device';
 }
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
@@ -78,7 +78,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=13');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=14');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});
