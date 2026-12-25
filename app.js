@@ -1,5 +1,5 @@
-import {images} from './images.js?v=12';
-import {flashProtected,program,selectImage} from './installer.js?v=12';
+import {images} from './images.js?v=13';
+import {flashProtected,program,selectImage} from './installer.js?v=13';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
@@ -78,7 +78,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=12');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=13');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});

@@ -7,10 +7,10 @@ export const images = [
     "min": 0,
     "max": 199,
     "flash": 4,
-    "version": "2.2.0",
-    "file": "HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.2.0.bin",
-    "size": 1158336,
-    "sha": "8b9aae808c6c34d12c1963205cc764ad23e4767e0e4b3c861a79c734704d8a80"
+    "version": "2.3.0",
+    "file": "HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.3.0.bin",
+    "size": 1418720,
+    "sha": "93fbb7404544b1b6779553ecbb8ed75bc157d592a2fed2d56b2712ea5c2db945"
   },
   {
     "board": "c5dongle",
@@ -20,10 +20,10 @@ export const images = [
     "min": 0,
     "max": 199,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.2.0.bin",
-    "size": 1234000,
-    "sha": "c8890251e9775084da4141ecfb882615f624658103e72f7133cca943a916dd11"
+    "version": "2.3.0",
+    "file": "HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.3.0.bin",
+    "size": 1494496,
+    "sha": "79c583b7b61f32a4e5cd1d2c5bf980dd9f2dedc2b71b3ffe2873f2571fdb94c1"
   },
   {
     "board": "c5xiao",
@@ -33,10 +33,10 @@ export const images = [
     "min": 0,
     "max": 199,
     "flash": 8,
-    "version": "2.2.0",
-    "file": "HexDeck-C5-Scanner-XIAO-ESP32C5-v2.2.0.bin",
-    "size": 1141824,
-    "sha": "0c2c0da35161ab421f0b487fe3110cd2f2d4af3020e2a5c0b18308aae0ffec26"
+    "version": "2.3.0",
+    "file": "HexDeck-C5-Scanner-XIAO-ESP32C5-v2.3.0.bin",
+    "size": 1402208,
+    "sha": "9c2d27107437576db9ee21dd04bbcf0a5456ee36a1149855ec466d8801a074f2"
   },
   {
     "board": "s3",
@@ -46,10 +46,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-ESP32-8048S043-v2.2.0.bin",
-    "size": 3500784,
-    "sha": "905e7031a9e8729e9614769496eb3d90cf75ecbdaa16a1f4843c563566c16f5a"
+    "version": "2.3.0",
+    "file": "HexDeck-ESP32-8048S043-v2.3.0.bin",
+    "size": 3553920,
+    "sha": "04461bc9487e75dc9b53b5e6737daf9f4579cef4b729cfe720cb803e3f94277a"
   },
   {
     "board": "s5",
@@ -59,10 +59,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-ESP32-8048S050-v2.2.0.bin",
-    "size": 3500784,
-    "sha": "de25752d7d8a4daadc0a539f5fa1489e64aed8f98d16b66605a79d53467996be"
+    "version": "2.3.0",
+    "file": "HexDeck-ESP32-8048S050-v2.3.0.bin",
+    "size": 3553904,
+    "sha": "399b680f2323a7d5c84288765d6141faeca3d798c9c00b7d4ab62bfbb7ba6c4a"
   },
   {
     "board": "s7",
@@ -72,10 +72,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-ESP32-8048S070-v2.2.0.bin",
-    "size": 3500784,
-    "sha": "f36436718cc325931702353cd1d54db3c508b16a008729ad1c0896a9db419ec9"
+    "version": "2.3.0",
+    "file": "HexDeck-ESP32-8048S070-v2.3.0.bin",
+    "size": 3553920,
+    "sha": "d67d1c709f94cdb959b3247027903ce625e3be59f9de3d91d8ee86bc8370209a"
   },
   {
     "board": "cyd",
@@ -85,10 +85,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 4,
-    "version": "2.2.0",
-    "file": "HexDeck-Lite-CYD-ESP32-2432S028R-v2.2.0.bin",
-    "size": 2726352,
-    "sha": "008a6c9c042c80100ffb06f64ff77c3f56542e58be8cd5c33a1263399f78d3fd"
+    "version": "2.3.0",
+    "file": "HexDeck-Lite-CYD-ESP32-2432S028R-v2.3.0.bin",
+    "size": 2741152,
+    "sha": "8fc5f03f3499a759106a8b5c6a7032806a2d5b4c528c48aaee79a4fe879f47b9"
   },
   {
     "board": "cyd32",
@@ -98,10 +98,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 4,
-    "version": "2.2.0",
-    "file": "HexDeck-Lite-CYD-ESP32-2432S032C-v2.2.0.bin",
-    "size": 2732848,
-    "sha": "b779a3e4d87c7c72a0c7cacf044fd311798b98bce08cf1fb2ccfc4c3bf73e92f"
+    "version": "2.3.0",
+    "file": "HexDeck-Lite-CYD-ESP32-2432S032C-v2.3.0.bin",
+    "size": 2747600,
+    "sha": "8a941ab68f1e004065c27831160316cfda1158ed25d6f3e8b152e8f4ef904927"
   },
   {
     "board": "core2",
@@ -111,10 +111,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-Lite-M5Stack-Core2-v2.2.0.bin",
-    "size": 2981792,
-    "sha": "e71b862e4019d9be99f96b92f479c404643a962a1cf584a9fe07b3b878882940"
+    "version": "2.3.0",
+    "file": "HexDeck-Lite-M5Stack-Core2-v2.3.0.bin",
+    "size": 2996512,
+    "sha": "a9bf637cb5902f07252069d9c08b7c6176544805c65b893311d532fdf18b3aa9"
   },
   {
     "board": "cores3",
@@ -124,10 +124,10 @@ export const images = [
     "min": 0,
     "max": 99,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-Lite-M5Stack-CoreS3-v2.2.0.bin",
-    "size": 2518736,
-    "sha": "dd775a90e7a6ebbfa9d2ba2309886ecca1eef98473483245c5074ef67dc92c72"
+    "version": "2.3.0",
+    "file": "HexDeck-Lite-M5Stack-CoreS3-v2.3.0.bin",
+    "size": 2538928,
+    "sha": "745a2769abbebe51327f10a6546a0aea7ce693d59a1c08d7869d966feaa0f090"
   },
   {
     "board": "lily",
@@ -137,10 +137,10 @@ export const images = [
     "min": 1,
     "max": 199,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-T-Display-P4-AMOLED-preV3-v2.2.0.bin",
-    "size": 3495328,
-    "sha": "620cb19cfbea61afabc4b68062b2ded72a5aaad5b75097aae3daa8c7253c5e7d"
+    "version": "2.3.0",
+    "file": "HexDeck-T-Display-P4-AMOLED-preV3-v2.3.0.bin",
+    "size": 3544288,
+    "sha": "b84f21608a3a8571cab6ee480cde51bdd82528987ab4ea3312cf3f6d7358634b"
   },
   {
     "board": "lily",
@@ -150,10 +150,10 @@ export const images = [
     "min": 301,
     "max": 399,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.2.0.bin",
-    "size": 3497632,
-    "sha": "a63fdfa0871a877d578bd61e041271d8d759ebdd24b43b4043417ed64557cbd1"
+    "version": "2.3.0",
+    "file": "HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.3.0.bin",
+    "size": 3546576,
+    "sha": "0e4ae770feab673b0dec3817cc8912844a60f2ab43368030ac8b5f0f98b11e4e"
   },
   {
     "board": "tab",
@@ -163,9 +163,9 @@ export const images = [
     "min": 1,
     "max": 199,
     "flash": 16,
-    "version": "2.2.0",
-    "file": "HexDeck-Tab5-preV3-Darkwatch-v2.2.0.bin",
-    "size": 3617552,
-    "sha": "e679fdfa12c66f36b76027f269564deb83bcc4e0b1c3a67e6e66f8b9ba62a130"
+    "version": "2.3.0",
+    "file": "HexDeck-Tab5-preV3-Darkwatch-v2.3.0.bin",
+    "size": 3666720,
+    "sha": "2152f5ca0cc865684685831b6c7811b70a67fa94c6ca64fa6f44862e9a55d8b0"
   }
 ];
