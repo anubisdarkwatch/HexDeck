@@ -9,7 +9,7 @@ from pathlib import Path
 import difflib, re, sys
 
 root = Path(__file__).resolve().parents[1] / 'boards'
-boards = ['tab5', 'lilygo-p4', 'esp32-8048s043']
+boards = ['tab5', 'lilygo-p4', 'esp32-8048s043', 'crowpanel-p4']
 fw = 'firmware/HexDeck/'
 identical = {
     tuple(boards): [fw + n for n in ['Advertisement.h', 'ChannelMap.h', 'DarkwatchAssets.h',
@@ -19,12 +19,15 @@ identical = {
                                      'Makers.h', 'Ward.h', 'Demo.h', 'LongRange.h']]
                     + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py', 'tests/dualband.cpp',
                        'tests/arsenal.cpp', 'tests/ward.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
-    ('lilygo-p4', 'esp32-8048s043'): [fw + 'partitions.csv', 'tests/run.sh'],
+    ('lilygo-p4', 'esp32-8048s043', 'crowpanel-p4'): [fw + 'partitions.csv', 'tests/run.sh'],
+    # The CrowPanel has the same 800 x 480 panel format and touch chip as the Suntons.
+    ('esp32-8048s043', 'crowpanel-p4'): [fw + 'S3Geometry.h', fw + 'Darkwatch.h', 'tests/panel.cpp'],
 }
-# Lines allowed to differ between the LILYGO and ESP32-S3 ports.
+# Lines allowed to differ between the P4 and ESP32-S3 ports.
 board_lines = [r'clock\(stamp', r'HEXDECK_VERSION', r'WiFi\.setPins', r'2\.4 GHz \+ BLE', r'HEXDECK_(TAG|LABEL)', r'C6 radio error|Radio error\. Tap Rescan',
-               r'^// .*(T-Display-P4|ESP32-S3).*(transport|radio)']
-similar = {('lilygo-p4', 'esp32-8048s043'): [fw + 'main.cpp', fw + 'Radio.h', fw + 'Darkwatch.h']}
+               r'^// .*(T-Display-P4|ESP32-S3|CrowPanel).*(transport|radio)']
+similar = {('lilygo-p4', 'esp32-8048s043'): [fw + 'main.cpp', fw + 'Radio.h', fw + 'Darkwatch.h'],
+           ('crowpanel-p4', 'esp32-8048s043'): [fw + 'main.cpp', fw + 'Radio.h']}
 
 errors = []
 for group, files in identical.items():
@@ -51,6 +54,11 @@ for name in ['Advertisement.h', 'FieldCard.h', 'FieldFormat.h', 'Monitor.h', 'Du
 for name in ['Arsenal.h', 'Live.h', 'LongRange.h']:
     if (root / 'c5-scanner/firmware/HexScanC5' / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
         errors.append(f'c5-scanner/{name} differs from esp32-8048s043')
+for name in ['Arsenal.h', 'Live.h', 'LongRange.h', 'Version.h']:
+    if (root / 'h2-module/firmware/HexRadioH2' / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
+        errors.append(f'h2-module/{name} differs from esp32-8048s043')
+if (root / 'h2-module/firmware/HexRadioH2/Mesh154.h').read_bytes() != (root / 'c5-scanner/firmware/HexScanC5/Mesh154.h').read_bytes():
+    errors.append('h2-module/Mesh154.h differs from c5-scanner')
 def without_label(path):
     text = path.read_text()
     start = text.index('void label(int x,int y,const char *value,int size=2) {')

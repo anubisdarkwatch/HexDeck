@@ -7,7 +7,7 @@ static uint32_t now=1000;
 uint32_t millis(){return now;}
 #include "../firmware/HexDeck/DualBand.h"
 using namespace dualband;
-static void say(const char *text,bool usb=false){ for(const char *p=text;*p;++p) feed(usb?usbLine:uartLine,*p,usb); }
+static void say(const char *text,bool usb=false){ for(const char *p=text;*p;++p) feed(usb?usbLine:uartLine,*p,usb?Port::Usb:Port::Uart); }
 
 int main(){
     assert(!present() && !start("Test"));
@@ -86,5 +86,18 @@ int main(){
     snprintf(line,sizeof(line),"HXS1 BEGIN %u\n",(unsigned)seq); say(line);
     say("HXS1 AP a4:2b:b0:11:22:33 36 -47 3 41 w\nHXS1 AP a4:2b:b0:11:22:34 36 -47 3 42\n");
     assert(resultCount==2 && results[0].wps && !results[1].wps);
+    // A radio module next to the scanner: its own port, its own mode, never a scan.
+    auto slot=[](const char *p){ for(;*p;++p) feed(slotLine,*p,Port::Slot); };
+    assert(!helping() && !canMesh()==!canListen());
+    say("HXS1 HELLO XIAO-ESP32C5 2.3.0 2.4+5 modes names cams\n");
+    slot("HXS1 RADIO ESP32-H2 2.4.0 zigbee far\n");
+    assert(helping() && helpMesh() && helpFar() && helperPort==Port::Slot && !strcmp(helper,"ESP32-H2"));
+    assert(scannerPort==Port::Uart && !strcmp(scanner,"XIAO-ESP32C5") && canSpot());
+    setAssist("ZIGBEE"); assert(!strcmp(assist,"ZIGBEE") && !mode[0]);
+    slot("HXS1 ZB 20 7 -50\nHXS1 HELLO Fake 9 modes\nHXS1 RID 02:11:22:33:44:55 -60 02123135383146345445535430303030303030303031000000 L\n");
+    assert(energy[9].frames==7 && !strcmp(scanner,"XIAO-ESP32C5") && live::rids.take(r) && r.link==live::LongRange);
+    setAssist(""); assert(!assist[0]);
+    now+=5000; assert(!helping() && !canMesh() && !present());
+    slot("HXS1 RADIO Other 1.0\n"); assert(helping() && !helpMesh() && !helpFar());
     puts("Dual-band link parser tests passed.");
 }

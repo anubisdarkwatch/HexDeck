@@ -1,13 +1,21 @@
 #pragma once
-#include <SD.h>
 #include "ColorBoard.h"
+#if defined(HEXDECK_CARD)
+#define SD HEXDECK_CARD      // the board header has its own card, not on SPI
+#else
+#include <SD.h>
+#endif
 #include "FieldFormat.h"
 
 namespace field {
 class Card {
 public:
     bool mount() {
+#if defined(HEXDECK_CARD)
+        mounted=SD.begin();
+#else
         mounted=SD.begin(CardCS,SPI,CardClock) && SD.cardType()!=CARD_NONE;
+#endif
         if (!mounted) release();
         return mounted;
     }
@@ -16,7 +24,9 @@ private:
     bool mounted=false;
     void release() {
         SD.end();
+#if !defined(HEXDECK_CARD)
         digitalWrite(CardCS,HIGH);
+#endif
     }
 };
 class RoundFile {

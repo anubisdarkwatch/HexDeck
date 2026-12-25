@@ -21,13 +21,13 @@ static void scenes(std::function<void(const char*)> shoot) {
     tools::zigbee::open(); run(2000); shoot("zigbee-noc5");
     tools::gps::open(); run(2000); shoot("gps-empty");
 
-    auto renewed=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.3.0 2.4+5 modes names cams"; dualband::handle(s,false); };
-    auto hello=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes"; dualband::handle(s,false); };
+    auto renewed=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.3.0 2.4+5 modes names cams"; dualband::handle(s,dualband::Port::Uart); };
+    auto hello=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes"; dualband::handle(s,dualband::Port::Uart); };
     // Signal Finder closing in on a network
     tools::finder::target("HomeNet","A4:2B:B0:11:22:33",false,false,40,-78);
     for (int i=0;i<150;++i) {
         hello();
-        char s[24]; snprintf(s,sizeof(s),"HXS1 TRK %d",-80+i/4+(i*7)%5); dualband::handle(s,false);
+        char s[24]; snprintf(s,sizeof(s),"HXS1 TRK %d",-80+i/4+(i*7)%5); dualband::handle(s,dualband::Port::Uart);
         run(200);
     }
     shoot("finder");
@@ -90,6 +90,13 @@ static void scenes(std::function<void(const char*)> shoot) {
         for (auto &b:r.mac) b^=0x55;
         memset(r.message,0,25); r.message[0]=0x02; r.message[1]=0x12; snprintf(reinterpret_cast<char*>(r.message+2),21,"1581F5FH4C00238"); live::rids.put(r);
         run(200); assert(tools::drone::count==3 && tools::drone::list[tools::drone::order[0]].text[0]);
+        // With a radio module the C5 stays on Wi-Fi and the module listens far.
+        auto module=[&]{ dualband::helperAt=clockMs; dualband::helperMesh=dualband::helperFar=true; };
+        module(); renewed(); run(200); assert(!strcmp(dualband::mode,"RID") && !strcmp(dualband::assist,"RIDL"));
+        tools::zigbee::open(); assert(!dualband::assist[0]);
+        module(); renewed(); run(200); assert(!dualband::mode[0] && !strcmp(dualband::assist,"ZIGBEE"));
+        dualband::heardAt=0; module(); run(200); assert(dualband::canMesh() && !dualband::canListen());
+        tools::stop(); dualband::helperAt=0;
     }
 
     // Camera finder: nothing, then sure and unsure signs
@@ -115,8 +122,8 @@ static void scenes(std::function<void(const char*)> shoot) {
     for (int t=0;t<90;++t) {
         hello();
         char s[96]; int n=t%31==9?4:t>68&&t<80?9:0;
-        snprintf(s,sizeof(s),"HXS1 STAT %d 41 %d",t%2?36:6,n); dualband::handle(s,false);
-        if (n) { snprintf(s,sizeof(s),"HXS1 DEAUTH 36 -%d D aa:bb:cc:00:11:22 aa:bb:cc:00:11:22 %s 7",40+t%9,t%3?"ff:ff:ff:ff:ff:ff":"02:11:22:33:44:55"); dualband::handle(s,false); }
+        snprintf(s,sizeof(s),"HXS1 STAT %d 41 %d",t%2?36:6,n); dualband::handle(s,dualband::Port::Uart);
+        if (n) { snprintf(s,sizeof(s),"HXS1 DEAUTH 36 -%d D aa:bb:cc:00:11:22 aa:bb:cc:00:11:22 %s 7",40+t%9,t%3?"ff:ff:ff:ff:ff:ff":"02:11:22:33:44:55"); dualband::handle(s,dualband::Port::Uart); }
         run(500);
         if (t==30) shoot("deauth-quiet");
     }
@@ -126,10 +133,10 @@ static void scenes(std::function<void(const char*)> shoot) {
     tools::zigbee::open();
     for (int t=0;t<200;++t) {
         hello(); char s[64]; int i=t%16;
-        snprintf(s,sizeof(s),"HXS1 ZB %d %d -%d",11+i,(i==4||i==9)?7:i==14?2:0,i==4?48:i==9?57:i==14?70:88-(i*37)%19); dualband::handle(s,false);
-        if (i==4) { snprintf(s,sizeof(s),"HXS1 ZN 1a62 15 %x -58 Z",t); dualband::handle(s,false); }
-        if (i==9) { snprintf(s,sizeof(s),"HXS1 ZN f00d 20 %x -66 T",t&3); dualband::handle(s,false); }
-        if (i==14) { char z[]="HXS1 ZN 8c11 25 0 -81 Z"; dualband::handle(z,false); }
+        snprintf(s,sizeof(s),"HXS1 ZB %d %d -%d",11+i,(i==4||i==9)?7:i==14?2:0,i==4?48:i==9?57:i==14?70:88-(i*37)%19); dualband::handle(s,dualband::Port::Uart);
+        if (i==4) { snprintf(s,sizeof(s),"HXS1 ZN 1a62 15 %x -58 Z",t); dualband::handle(s,dualband::Port::Uart); }
+        if (i==9) { snprintf(s,sizeof(s),"HXS1 ZN f00d 20 %x -66 T",t&3); dualband::handle(s,dualband::Port::Uart); }
+        if (i==14) { char z[]="HXS1 ZN 8c11 25 0 -81 Z"; dualband::handle(z,dualband::Port::Uart); }
         run(100);
     }
     assert(tools::zigbee::count==3); shoot("zigbee");
@@ -164,13 +171,13 @@ static void scenes(std::function<void(const char*)> shoot) {
     tools::tap(300,440); assert(tools::guard::home.name[0]); tools::tap(300,440); assert(!tools::guard::home.name[0]);
     // Fake AP
     tools::fake::open(); run(2500); shoot("fake-noc5");
-    auto renew=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.2.0 2.4+5 modes names"; dualband::handle(s,false); };
+    auto renew=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.2.0 2.4+5 modes names"; dualband::handle(s,dualband::Port::Uart); };
     hello(); tools::fake::open(); run(2500); shoot("fake-old");
     tools::fake::open();
     auto called=[&](int channel,int rssi,const char *mac,const char *name) {
         char hex[67]="",s[120];
         for (int i=0;name[i];++i) sprintf(hex+2*i,"%02x",uint8_t(name[i]));
-        snprintf(s,sizeof(s),"HXS1 NAME %d %d %s %s",channel,rssi,mac,hex); dualband::handle(s,false);
+        snprintf(s,sizeof(s),"HXS1 NAME %d %d %s %s",channel,rssi,mac,hex); dualband::handle(s,dualband::Port::Uart);
     };
     for (int t=0;t<60;++t) {
         renew();

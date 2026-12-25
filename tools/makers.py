@@ -130,6 +130,6 @@ inline const char *ofRadio(const uint8_t *mac) {{
 }}
 '''
     boards = Path(__file__).resolve().parents[1] / 'boards'
-    for b in ('esp32-8048s043/firmware/HexDeck', 'tab5/firmware/HexDeck', 'lilygo-p4/firmware/HexDeck', 'lite/firmware/HexDeckLite'):
+    for b in ('esp32-8048s043/firmware/HexDeck', 'tab5/firmware/HexDeck', 'lilygo-p4/firmware/HexDeck', 'crowpanel-p4/firmware/HexDeck', 'lite/firmware/HexDeckLite'):
         (boards / b / 'Makers.h').write_text(text)
     print(f'{len(table)} prefixes, {len(set(table.values()))} makers, {len(names) + len(spots) * 4 + len(runs) + len(blocks) * 4} bytes')

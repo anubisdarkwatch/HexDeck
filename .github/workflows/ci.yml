@@ -24,7 +24,7 @@ jobs:
         run: python3 tools/check_shared.py
       - name: Board host tests
         run: |
-          for board in tab5 lilygo-p4 esp32-8048s043 lite; do
+          for board in tab5 lilygo-p4 esp32-8048s043 crowpanel-p4 lite h2-module; do
             echo "::group::$board"
             bash "boards/$board/tests/run.sh"
             echo "::endgroup::"
@@ -35,7 +35,7 @@ jobs:
           mkdir -p /tmp/c5frames && /tmp/c5preview /tmp/c5frames && test -s /tmp/c5frames/frame-510.ppm
       - name: Published firmware checksums
         run: |
-          for board in tab5 lilygo-p4 esp32-8048s043 lite c5-scanner; do
+          for board in tab5 lilygo-p4 esp32-8048s043 crowpanel-p4 lite c5-scanner h2-module; do
             (cd "boards/$board" && sha256sum -c SHA256SUMS.txt)
           done
       - name: Installer manifest is current
@@ -64,6 +64,18 @@ jobs:
             core: 3.3.13
             sketch: boards/lilygo-p4/firmware/HexDeck
             fqbn: esp32:esp32:esp32p4:ChipVariant=postv3,PSRAM=enabled,FlashSize=16M,PartitionScheme=custom,USBMode=hwcdc,CDCOnBoot=cdc,FlashMode=dio
+          - name: CrowPanel Advanced 5 P4 (V1.x)
+            core: 3.3.13
+            sketch: boards/crowpanel-p4/firmware/HexDeck
+            fqbn: esp32:esp32:esp32p4:ChipVariant=prev3,PSRAM=enabled,FlashSize=16M,PartitionScheme=custom,CDCOnBoot=default,FlashMode=dio
+          - name: CrowPanel Advanced 5 P4 (V2.0)
+            core: 3.3.13
+            sketch: boards/crowpanel-p4/firmware/HexDeck
+            fqbn: esp32:esp32:esp32p4:ChipVariant=postv3,PSRAM=enabled,FlashSize=16M,PartitionScheme=custom,CDCOnBoot=default,FlashMode=dio
+          - name: ESP32-H2 radio module
+            core: 3.3.13
+            sketch: boards/h2-module/firmware/HexRadioH2
+            fqbn: esp32:esp32:esp32h2:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=huge_app
           - name: ESP32-8048S043
             core: 3.3.13
             sketch: boards/esp32-8048s043/firmware/HexDeck

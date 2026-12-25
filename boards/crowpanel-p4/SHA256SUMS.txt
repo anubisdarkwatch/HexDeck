@@ -1,0 +1,2 @@
+54e7efe4fb2b77c469c505c1b7aac14755d0aa587bb1d4a011d81f5354ff7c28  ../../docs/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.4.0.bin
+15de459ee8a47871a3d15452832e09df217b2c250d9518e9f3ea44c34fe48451  ../../docs/firmware/HexDeck-CrowPanel-5-P4-V2.0-v2.4.0.bin

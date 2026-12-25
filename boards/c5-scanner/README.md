@@ -74,4 +74,6 @@ scanner -> host   HXS1 STAT <channel> <frames> <deauths>
 
 ## Build
 
+2.4.0 moves the 802.15.4 code to `Mesh154.h`, shared with the [H2 module](../h2-module/). It behaves as before.
+
 Arduino-ESP32 3.3.13 (with the ESP32-C5 libraries). `build.sh` compiles and then runs `package.py`, which checks the images and writes the merged installer image and `SHA256SUMS.txt`.

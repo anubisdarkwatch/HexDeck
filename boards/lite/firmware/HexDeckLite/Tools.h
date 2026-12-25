@@ -151,6 +151,7 @@ void stop() {
     arp::running=false;
     live::wantNames=live::wantCameras=live::follow=false;
     if (dualband::mode[0]) dualband::setMode("");
+    if (dualband::assist[0]) dualband::setAssist("");
     fx::polar.drop();
 }
 // Bluetooth adverts for the open tool. In demo mode demo::feed() makes them.
@@ -187,6 +188,7 @@ const char *noC5() {
 #if defined(HEXDECK_NO_C5)
     return "This tool needs the HEXDECK C5 scanner add-on, and this board has no free port for it.";
 #else
+    if (dualband::helping()) return "The plugged-in radio module has no Wi-Fi, so this tool also needs the HEXDECK C5 scanner add-on. Connect it and this screen starts by itself.";
     return "This tool needs the HEXDECK C5 scanner add-on with up-to-date firmware. Connect it and this screen starts by itself.";
 #endif
 }
@@ -445,8 +447,11 @@ void message(const uint8_t *mac,int rssi,live::Link link,const uint8_t *m,uint32
 }
 void listen(uint32_t now) {
     bool c5=dualband::canListen();
-    // The C5 adds long-range Bluetooth for boards that cannot hear it themselves.
-    if (c5) dualband::setMode(!longrange::Native && dualband::canSpot()?"RIDL":"RID");
+    // An H2 module or the C5 adds long-range Bluetooth for boards that cannot hear
+    // it themselves. With the module the C5 can stay on Wi-Fi.
+    const bool aid=!longrange::Native && dualband::helpFar();
+    dualband::setAssist(aid?"RIDL":"");
+    if (c5) dualband::setMode(!longrange::Native && !aid && dualband::canSpot()?"RIDL":"RID");
     if (turns.bluetooth(now,c5,4000,3000,channels,1,1000) && now-enteredAt>200) {
         bool far=longrange::Native && !longrange::failed && !demo::enabled;
         if (far && !longrange::running) ble::release();
@@ -651,7 +656,9 @@ void open() {
     }
 }
 void listen(uint32_t now) {
-    if (dualband::canListen()) dualband::setMode("ZIGBEE");
+    const bool module=dualband::helpMesh();
+    dualband::setAssist(module?"ZIGBEE":"");
+    if (dualband::canListen()) dualband::setMode(module?"":"ZIGBEE");
     dualband::Zigbee z;
     while (dualband::meshes.take(z)) {
         int i=0;
@@ -668,7 +675,7 @@ void listen(uint32_t now) {
     }
 }
 void draw(uint32_t now,bool text) {
-    bool on=dualband::canListen();
+    bool on=dualband::canMesh();
     int here=live::channel-11;
     for (int i=0;i<16;++i) {
         auto &e=dualband::energy[i];
@@ -695,7 +702,15 @@ void draw(uint32_t now,bool text) {
         return d<30?blend(c,light,unsigned((30-d)/5)):c;
     });
     if (!text) return;
-    if (!on) { say("C5 scanner not connected",red); empty(noC5()); return; }
+    if (!on) {
+        say("No Zigbee radio connected",red);
+#if defined(HEXDECK_NO_C5)
+        empty(noC5());
+#else
+        empty("This tool needs a HEXDECK radio add-on: a C5 scanner or an ESP32-H2 module. Connect one and this screen starts by itself.");
+#endif
+        return;
+    }
     char s[60];
     if (!count) {
         snprintf(s,sizeof(s),"Listening on channel %d",std::clamp(here+11,11,26)); say(s);
