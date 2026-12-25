@@ -7,6 +7,7 @@
 #include "Monitor.h"
 #include "ColorBoard.h"
 #include "Radio.h"
+#include "LongRange.h"
 #include <esp_random.h>
 #include "FieldCard.h"
 #include "DualBand.h"
@@ -21,7 +22,7 @@ namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -754,6 +755,7 @@ void openTool(Tool tool) {
     case Tool::Gps: tools::gps::open(); break;
     case Tool::Guard: tools::guard::open(); break;
     case Tool::Fake: tools::fake::open(); break;
+    case Tool::Camera: tools::cams::open(); break;
     default: break;
     }
 }

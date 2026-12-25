@@ -1,10 +1,12 @@
-# HEXDECK 2.2.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
+# HEXDECK 2.3.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
 
 Experimental port to the low-cost Sunton **ESP32-8048S043C**, **ESP32-8048S050C** and **ESP32-8048S070C**: an ESP32-S3 with 16 MB flash and 8 MB octal PSRAM, a 4.3, 5 or 7-inch 800 × 480 RGB LCD, GT911 capacitive touch and a microSD slot. The S3 has its own Wi-Fi and Bluetooth LE radio, so unlike the P4 boards there is no co-processor firmware to match.
 
 ![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/s3-menu.png)
 
-**2.2.0** adds [Home Guard](../../README.md#home-guard) and [Fake AP](../../README.md#fake-ap), shows who made each access point and network device, and brings a Demo mode (**Settings → Demo**) that fills the screens with made-up data for filming. None of this has run on hardware yet.
+**2.3.0** adds [Camera Finder](../../README.md#camera-finder) and improves [Drone ID](../../README.md#drone-id): emergencies show in red, the pilot's message can be read, and Bluetooth 5 long range is heard on the board's own radio. None of this has run on hardware yet.
+
+2.2.0 added [Home Guard](../../README.md#home-guard) and [Fake AP](../../README.md#fake-ap), showed who made each access point and network device, and brought a Demo mode (**Settings → Demo**) that fills the screens with made-up data for filming. None of this has run on hardware yet.
 
 **2.1.1** makes the opening much smoother. The artwork is prepared once in the panel's own pixels, and each frame draws only the parts that light up. The glyph rain now starts with the home screen. On the serial port the board reports how many frames it managed.
 
@@ -33,7 +35,7 @@ The firmware compiles, the packaged image passes the same checks as the other bo
 Manual install with esptool:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.2.0.bin   # or -8048S050- / -8048S070-
+esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.3.0.bin   # or -8048S050- / -8048S070-
 ~~~
 
 This image includes the bootloader at 0x0 (not 0x2000 as on the P4). A full install replaces the firmware and resets internal settings. The microSD card is not touched.

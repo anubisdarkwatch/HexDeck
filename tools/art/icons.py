@@ -396,8 +396,37 @@ def fakeap():
     return ic
 
 
+def camera():
+    # The eye of Horus as a roadside lens: a ruby iris on a post.
+    ic = Icon()
+    ic.gold(ic.mask(lambda d: poly(d, [(88, 118), (110, 118), (114, 180), (84, 180)])), 4)
+    ic.enamel(ic.mask(lambda d: poly(d, [(94, 124), (104, 124), (107, 174), (91, 174)])))
+    chevrons(ic, 99, 134, 4.5, 4, 9, 2)
+    ic.gold(ic.mask(lambda d: poly(d, [(58, 190), (68, 177), (130, 177), (140, 190)])), 3.6)
+    # The falcon's cheek marks: a straight tear and a long curl.
+    ic.gold(ic.mask(lambda d: poly(d, [(66, 104), (80, 110), (70, 148), (58, 158)])), 4)
+    curl = curve((112, 110), (128, 148), (160, 146), 30) + curve((160, 146), (182, 142), (176, 124), 16) + curve((176, 124), (168, 112), (158, 124), 14)
+    ic.gold(ic.mask(lambda d: line(d, curl, 9)), 3.6)
+    brow = curve((8, 60), (92, -6), (190, 44)) + curve((190, 58), (92, 18), (14, 72))
+    ic.gold(ic.mask(lambda d: poly(d, brow)), 5)
+    lid = curve((6, 84), (84, 16), (190, 80)) + curve((190, 92), (104, 144), (6, 84))
+    ic.gold(ic.mask(lambda d: poly(d, lid)), 6)
+    ic.enamel(ic.mask(lambda d: poly(d, curve((26, 83), (88, 36), (166, 82)) + curve((166, 86), (104, 126), (26, 83)))))
+    # Lens rings with aperture notches.
+    ic.gold(ic.mask(lambda d: disc(d, 97, 80, 33)), 4, dome=True)
+    ic.enamel(ic.mask(lambda d: disc(d, 97, 80, 27)))
+    for k in range(12):
+        a = k * pi / 6
+        ic.gold(ic.mask(lambda d: line(d, [(97 + 23.5 * cos(a), 80 + 23.5 * sin(a)), (97 + 26 * cos(a), 80 + 26 * sin(a))], 2)), 1.2)
+    ic.ruby(97, 80, 16, 4.5)
+    ic.glow(ic.mask(lambda d: line(d, [(40, 83), (56, 83)], 2.4)), 4, .8)
+    ic.glow(ic.mask(lambda d: line(d, [(138, 83), (152, 83)], 2.4)), 4, .8)
+    return ic
+
+
 ICONS = [('channel', channel), ('finder', finder), ('drone', drone), ('zigbee', bee), ('security', shield),
-         ('tracker', scarab), ('deauth', alarm), ('lan', lan), ('gps', gps), ('guard', guard), ('fakeap', fakeap)]
+         ('tracker', scarab), ('deauth', alarm), ('lan', lan), ('gps', gps), ('guard', guard), ('fakeap', fakeap),
+         ('camera', camera)]
 if __name__ == '__main__':
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     only = sys.argv[2:]

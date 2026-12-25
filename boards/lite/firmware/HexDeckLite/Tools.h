@@ -1,7 +1,8 @@
 // Included in main.cpp after the network tools. The tools added in HEXDECK 2.0:
 // Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth
-// Alarm, LAN Scan and GPS, and in 2.2 Home Guard and Fake AP. All of them listen only; LAN Scan asks ARP questions
-// on a network the user joined.
+// Alarm, LAN Scan and GPS, in 2.2 Home Guard and Fake AP, and in 2.3 Camera
+// Finder. All of them listen only; LAN Scan asks ARP questions on a network the
+// user joined.
 //
 // Every screen has an instrument on the left and a column of text or cards on
 // the right, sized from the panel, so the four board families share this file.
@@ -146,8 +147,9 @@ void stop() {
     stopGuard();
     ble::unlisten();
     sniff::stop();
+    longrange::stop();
     arp::running=false;
-    live::wantNames=false;
+    live::wantNames=live::wantCameras=live::follow=false;
     if (dualband::mode[0]) dualband::setMode("");
     fx::polar.drop();
 }
@@ -162,6 +164,25 @@ bool openWifi() {
     if (WiFi.status()==WL_CONNECTED) { net::disconnect(); net::note="Left the network to listen."; }
     return true;
 }
+// One radio for two jobs: some seconds of Bluetooth, then some of Wi-Fi. A C5
+// scanner takes the Wi-Fi part when there is one.
+struct Turns {
+    bool onWifi=false;
+    uint32_t since=0;
+    void open(uint32_t now) { onWifi=false; since=now; }
+    // Call often. True while it is Bluetooth's turn.
+    bool bluetooth(uint32_t now,bool c5,unsigned bleTime,unsigned wifiTime,const uint8_t *channels,int n,unsigned dwell) {
+        if (!sniff::Native || demo::enabled) return true;
+        if (c5) { if (onWifi) { onWifi=false; sniff::stop(); } return true; }
+        if (now-since>(onWifi?wifiTime:bleTime)) {
+            since=now; onWifi=!onWifi;
+            if (onWifi) { ble::unlisten(); longrange::pause(); if (!openWifi() || !sniff::start(channels,n,dwell)) onWifi=false; }
+            else sniff::stop();
+        }
+        sniff::tick(now);
+        return !onWifi;
+    }
+};
 const char *noC5() {
 #if defined(HEXDECK_NO_C5)
     return "This tool needs the HEXDECK C5 scanner add-on, and this board has no free port for it.";
@@ -175,6 +196,7 @@ namespace finder {
 char name[33]="", address[18]="";
 uint8_t mac[6];
 bool isBle=false, random=false, scanning=false;
+bool client=false;         // not an access point: follow the frames it sends
 int channel=0;
 constexpr int History=96, ScopeY=Small?70:206, ScopeH=Small?100:300;
 int8_t past[History]; int points=0;
@@ -203,11 +225,11 @@ void open() {
     else snprintf(text,sizeof(text),"%s  ch %d",address,channel);
     line(ColX,Top+(Small?16:52),ColW,text,Fine,sand);
 }
-void target(const char *who,const char *where,bool bt,bool isRandom,int ch,int rssi) {
+void target(const char *who,const char *where,bool bt,bool isRandom,int ch,int rssi,bool noAp=false) {
     snprintf(name,sizeof(name),"%s",who);
     snprintf(address,sizeof(address),"%s",where);
     dualband::parseMac(address,mac);
-    isBle=bt; random=isRandom; channel=ch;
+    isBle=bt; random=isRandom; channel=ch; client=noAp && !bt;
     points=0; heardAt=0; best=-100; shown=0;
     sample(rssi,millis());
     open();
@@ -221,8 +243,18 @@ void listen(uint32_t now) {
         while (live::adverts.take(a)) sample(a.rssi,now);
         return;
     }
-    if (channel>14) {
-        // Only the C5 hears 5 GHz.
+    if (client && sniff::Native && channel<=14) {
+        if (!sniff::active() && now-enteredAt>200 && openWifi()) {
+            static uint8_t only; only=channel;
+            memcpy(live::followed,mac,6); live::followRssi=-128; live::follow=true;
+            sniff::start(&only,1,1000);
+        }
+        int heard=live::followRssi;
+        if (heard>-128) { live::followRssi=-128; sample(heard,now); }
+        return;
+    }
+    if (channel>14 || client) {
+        // Only the C5 hears 5 GHz, and only it sniffs for the boards that cannot.
         if (!dualband::canListen()) return;
         char mode[40]; snprintf(mode,sizeof(mode),"TRACK %s %d",address,channel);
         dualband::setMode(mode);
@@ -283,7 +315,7 @@ void draw(uint32_t now) {
     char text[40];
     snprintf(text,sizeof(text),"Best %d dBm",int(std::lround(best)));
     if (now-textAt>500) { textAt=now; line(ColX,ScopeY+ScopeH+(Small?6:18),ColW,text,Body,sand); }
-    if (channel>14 && !isBle && !dualband::canListen()) say("5 GHz: connect the C5 scanner",red);
+    if ((channel>14 || (client && !sniff::Native)) && !isBle && !dualband::canListen()) say(client?"Connect the C5 scanner":"5 GHz: connect the C5 scanner",red);
 }
 }
 void stopFinder() {
@@ -380,17 +412,18 @@ void pick(int i) {
 namespace drone {
 constexpr int Max=8;
 arsenal::Drone list[Max]; int count=0, view=0;
-bool onWifi=false;
-uint32_t turnAt=0;
+Turns turns;
+uint8_t order[Max];
 const uint8_t channels[]={6};
 bool wanted(const live::Advert &a) { return arsenal::bleRemoteId(a.payload,a.length)!=nullptr; }
 void open() {
     stop();
-    count=0; onWifi=false; turnAt=millis();
+    count=view=0; turns.open(millis());
+    live::rids.clear();
     frame(Page::Drone,"DRONE ID",Tool::Drone);
     button(0,400,"Show position"); button(400,400,"Home");
 }
-void message(const uint8_t *mac,int rssi,bool wifi,const uint8_t *m,uint32_t now) {
+void message(const uint8_t *mac,int rssi,live::Link link,const uint8_t *m,uint32_t now) {
     int i=0;
     while (i<count && memcmp(list[i].mac,mac,6)) ++i;
     if (i==count) {
@@ -400,27 +433,30 @@ void message(const uint8_t *mac,int rssi,bool wifi,const uint8_t *m,uint32_t now
     }
     auto &d=list[i];
     arsenal::remoteId(d,m);
-    d.rssi=(d.rssi*3+rssi)/4; d.wifi=wifi; d.seen=now;
-    // One drone may send over both Bluetooth and Wi-Fi: keep the newer entry.
+    d.rssi=(d.rssi*3+rssi)/4; d.link=link; d.seen=now;
+    // One drone may send in several ways at once: keep one entry with all it said.
     if (d.id[0]) for (int k=0;k<count;++k)
-        if (k!=i && !strcmp(list[k].id,d.id)) { list[k]=d; list[i]=list[--count]; break; }
+        if (k!=i && !strcmp(list[k].id,d.id)) {
+            auto &old=list[k];
+            memcpy(old.mac,d.mac,6); old.rssi=d.rssi; old.link=link; old.seen=now;
+            list[i]=list[--count];
+            break;
+        }
 }
 void listen(uint32_t now) {
     bool c5=dualband::canListen();
-    if (c5) dualband::setMode("RID");
-    // One radio: 4 s of Bluetooth, then 3 s of Wi-Fi channel 6, unless a C5 covers Wi-Fi.
-    if (sniff::Native && !c5 && now-turnAt>(onWifi?3000u:4000u)) {
-        turnAt=now; onWifi=!onWifi;
-        if (onWifi) { ble::unlisten(); if (!openWifi() || !sniff::start(channels,1,1000)) onWifi=false; }
-        else sniff::stop();
+    // The C5 adds long-range Bluetooth for boards that cannot hear it themselves.
+    if (c5) dualband::setMode(!longrange::Native && dualband::canSpot()?"RIDL":"RID");
+    if (turns.bluetooth(now,c5,4000,3000,channels,1,1000) && now-enteredAt>200) {
+        bool far=longrange::Native && !longrange::failed && !demo::enabled;
+        if (far && !longrange::running) ble::release();
+        if (!far || (!longrange::listening && !longrange::start(false))) hearBle(wanted);
     }
-    if (c5 && onWifi) { onWifi=false; sniff::stop(); }
-    if (!onWifi && now-enteredAt>200) hearBle(wanted);
     live::Advert a;
     while (live::adverts.take(a))
-        if (auto m=arsenal::bleRemoteId(a.payload,a.length)) message(a.mac,a.rssi,false,m,now);
+        if (auto m=arsenal::bleRemoteId(a.payload,a.length)) message(a.mac,a.rssi,live::Bluetooth,m,now);
     live::Rid r;
-    while (live::rids.take(r)) message(r.mac,r.rssi,true,r.message,now);
+    while (live::rids.take(r)) message(r.mac,r.rssi,r.link,r.message,now);
     for (int i=0;i<count;) if (now-list[i].seen>60000) list[i]=list[--count]; else ++i;
 }
 void distanceText(char *out,size_t n,double metres) {
@@ -432,11 +468,13 @@ void draw(uint32_t now,bool text) {
     double far=500;
     if (here) for (int i=0;i<count;++i) if (list[i].located) far=std::max(far,arsenal::distance(g.lat,g.lon,list[i].lat,list[i].lon));
     fx::Blip b[Max];
+    int trouble=0;
     for (int i=0;i<count;++i) {
         auto &d=list[i];
+        trouble+=d.emergency;
         b[i]=here && d.located
-            ? compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon),arsenal::distance(g.lat,g.lon,d.lat,d.lon)/far,red,true)
-            : blip(d.mac,6,arsenal::range(d.rssi),gold,d.airborne);
+            ? compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon),arsenal::distance(g.lat,g.lon,d.lat,d.lon)/far,d.emergency?red:gold,true)
+            : blip(d.mac,6,arsenal::range(d.rssi),d.emergency?red:gold,d.airborne || d.emergency);
     }
     fx::radar(BoxX,BoxY,Box,sweep(now,3000),{b,count},fresh);
     if (!text) return;
@@ -447,12 +485,16 @@ void draw(uint32_t now,bool text) {
     }
     char s[60],far1[12];
     distanceText(far1,sizeof(far1),far);
-    if (here) snprintf(s,sizeof(s),Small?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
+    if (trouble) snprintf(s,sizeof(s),Small?"%d in EMERGENCY":trouble==1?"%d drone reports an EMERGENCY":"%d drones report an EMERGENCY",trouble);
+    else if (here) snprintf(s,sizeof(s),Small?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
     else snprintf(s,sizeof(s),Small?"%d heard":"%d heard. Angle is not a direction",count);
-    say(s);
+    say(s,trouble?red:sand);
+    // Emergencies first, then in the order they were heard.
+    for (int i=0;i<count;++i) order[i]=i;
+    std::stable_sort(order,order+count,[](int a,int b) { return list[a].emergency && !list[b].emergency; });
     for (int i=0;i<Cards;++i) {
         if (i>=count) { card(i,nullptr); continue; }
-        auto &d=list[i]; Card c{};
+        auto &d=list[order[i]]; Card c{};
         if (d.id[0]) snprintf(c.title,sizeof(c.title),"%s",d.id); else { macText(d.mac,c.title); }
         snprintf(c.badge,sizeof(c.badge),"%d",d.rssi);
         if (view==1) {
@@ -461,24 +503,31 @@ void draw(uint32_t now,bool text) {
         } else if (view==2) {
             if (d.pilot) snprintf(c.note,sizeof(c.note),"Pilot %.5f, %.5f",d.pilotLat,d.pilotLon);
             else snprintf(c.note,sizeof(c.note),"Pilot position not sent");
+        } else if (view==3) {
+            static const char *how[]={"Bluetooth","Wi-Fi","Long-range Bluetooth"}, *brief[]={"BT","Wi-Fi","BT long range"};
+            if (d.text[0]) snprintf(c.note,sizeof(c.note),"\"%s\"",d.text);
+            else snprintf(c.note,sizeof(c.note),Small?"No message  %s":"No message. Heard over %s",(Small?brief:how)[d.link]);
+        } else if (d.emergency) {
+            snprintf(c.note,sizeof(c.note),Small?"SOS %s":"EMERGENCY  %s",d.text);
         } else {
             char where[24]="",part[12];
             if (here && d.located) {
                 distanceText(part,sizeof(part),arsenal::distance(g.lat,g.lon,d.lat,d.lon));
                 snprintf(where,sizeof(where),"%s %s  ",part,arsenal::compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon)));
             }
-            int n=snprintf(c.note,sizeof(c.note),"%s%s",where,!d.airborne?"On the ground":Small && where[0]?"":"Flying");
+            int n=snprintf(c.note,sizeof(c.note),"%s%s",where,d.faulty?"Remote ID fault":!d.airborne?"On the ground":Small && where[0]?"":"Flying");
             float up=std::isnan(d.height)?d.alt:d.height;
             if (!std::isnan(up)) n+=snprintf(c.note+n,sizeof(c.note)-n,"  %d m up",int(up));
             if (!std::isnan(d.speed) && !(Small && where[0])) snprintf(c.note+n,sizeof(c.note)-n,"  %d km/h",int(d.speed*3.6f));
         }
-        c.hot=d.airborne;
+        c.hot=d.emergency;
         card(i,&c);
     }
 }
 void turn() {
-    view=(view+1)%3; textAt=0;
-    button(0,400,view==0?"Show position":view==1?"Show pilot":"Show flight");
+    static const char *next[]={"Show position","Show pilot","Show message","Show flight"};
+    view=(view+1)%4; textAt=0;
+    button(0,400,next[view]);
 }
 }
 
@@ -1130,6 +1179,125 @@ void pick(int i) {
 }
 }
 
+// ---- Camera Finder ----
+namespace cams {
+constexpr int Max=12;
+struct Seen { live::Spotted s; float level; uint32_t first,last; } list[Max];
+int count=0;
+Turns turns;
+uint8_t order[Max];
+const uint8_t channels[]={11,6,1};        // the cameras search these; three passes fit a turn
+const arsenal::SignInfo &info(const Seen &c) { return arsenal::signs[int(c.s.sign)]; }
+bool wanted(const live::Advert &a) { return arsenal::cameraAdvert(a.payload,a.length)!=arsenal::Sign::None; }
+void open() {
+    stop();
+    count=0; turns.open(millis());
+    live::spots.clear();
+    frame(Page::Cams,"CAMERA FINDER",Tool::Camera);
+    button(0,400,"Clear list"); button(400,400,"Home");
+}
+void note(const live::Spotted &s,uint32_t now) {
+    int i=0;
+    while (i<count && memcmp(list[i].s.mac,s.mac,6)) ++i;
+    if (i==count) {
+        if (count==Max) {
+            // Make room: the oldest unsure one goes first, a likely one only for a likely one.
+            int out=-1;
+            for (int k=0;k<Max;++k) {
+                if (info(list[k]).likely && !arsenal::signs[int(s.sign)].likely) continue;
+                if (out<0 || info(list[k]).likely<info(list[out]).likely ||
+                    (info(list[k]).likely==info(list[out]).likely && int32_t(list[k].last-list[out].last)<0)) out=k;
+            }
+            if (out<0) return;
+            i=out;
+        } else ++count;
+        list[i]={s,float(s.rssi),now,now};
+        textAt=0;
+        return;
+    }
+    auto &c=list[i];
+    c.level+=(s.rssi-c.level)*.25f; c.last=now;
+    c.s.rssi=s.rssi; c.s.channel=s.channel;
+    // A sure sign is never taken back by a weaker one from the same radio.
+    if (arsenal::signs[int(s.sign)].likely && !info(c).likely) { c.s.sign=s.sign; textAt=0; }
+}
+void listen(uint32_t now) {
+    bool c5=dualband::canSpot();
+    if (c5) dualband::setMode("CAMS");
+    live::wantCameras=true;
+    if (turns.bluetooth(now,c5,3000,4600,channels,sizeof(channels),500) && now-enteredAt>200) hearBle(wanted);
+    live::Advert a;
+    while (live::adverts.take(a)) {
+        live::Spotted s{};
+        memcpy(s.mac,a.mac,6); s.rssi=a.rssi; s.random=a.random; s.sign=arsenal::cameraAdvert(a.payload,a.length);
+        if (s.sign!=arsenal::Sign::None) note(s,now);
+    }
+    live::Spotted s;
+    while (live::spots.take(s)) note(s,now);
+}
+void draw(uint32_t now,bool text) {
+    // A likely camera is a ruby inside a turning ring, like a lens being focused.
+    constexpr int Ring=6;
+    static fx::Blip b[Max*(Ring+1)]; int n=0, likely=0;
+    for (int i=0;i<count;++i) {
+        auto &c=list[i];
+        bool sure=info(c).likely, live=now-c.last<20000;
+        likely+=sure;
+        auto at=blip(c.s.mac,6,arsenal::range(c.level),sure?red:gold,sure && live);
+        if (sure) {
+            const float room=Box*.5f*.76f, far=std::sqrt(float(at.x*at.x+at.y*at.y));
+            if (far>room) { at.x=int(at.x*room/far); at.y=int(at.y*room/far); }
+            float breathe=1+.18f*std::sin(now/620.f+i);
+            for (int k=0;k<Ring;++k) {
+                float turn=k*6.2832f/Ring+now/1500.f, q=(Small?11:34)*breathe;
+                b[n++]={at.x+int(q*std::cos(turn)),at.y+int(q*std::sin(turn)),gold,false};
+            }
+        }
+        b[n++]=at;
+    }
+    fx::radar(BoxX,BoxY,Box,sweep(now,3000),{b,n},fresh);
+    if (!text) return;
+    char s[70];
+    if (likely) snprintf(s,sizeof(s),Small?"%d likely":"%d likely camera sign%s",likely,likely==1?"":"s");
+    else if (count) snprintf(s,sizeof(s),Small?"%d possible":"%d possible, none likely",count);
+    else snprintf(s,sizeof(s),!sniff::Native && !dualband::canSpot()?"Bluetooth only":Small?"Listening":"Listening for cameras");
+    say(s,likely?red:sand);
+    if (!count) {
+        empty(!sniff::Native && !dualband::canSpot()
+            ?
+#if defined(HEXDECK_NO_C5)
+            "Finds Flock plate cameras by their radio. This board hears only their Bluetooth parts, so an empty list does not mean there are none."
+#else
+            "Finds Flock plate cameras by their radio. Connect a C5 scanner with version 2.3 to hear their Wi-Fi too. An empty list does not mean there are none."
+#endif
+            : "Finds Flock plate cameras by their Wi-Fi and Bluetooth. Most are in the US. They sleep a lot, so an empty list does not mean there are none.");
+        return;
+    }
+    for (int i=0;i<count;++i) order[i]=i;
+    std::sort(order,order+count,[](int x,int y) {
+        auto &a=list[x],&b=list[y];
+        return info(a).likely!=info(b).likely?info(a).likely:a.level>b.level;
+    });
+    for (int i=0;i<Cards;++i) {
+        if (i>=count) { card(i,nullptr); continue; }
+        auto &c=list[order[i]]; Card k{};
+        k.hot=info(c).likely;
+        snprintf(k.title,sizeof(k.title),"%s",info(c).what);
+        snprintf(k.badge,sizeof(k.badge),"%d",int(std::lround(c.level)));
+        unsigned quiet=(now-c.last)/1000;
+        if (quiet>=20) snprintf(k.note,sizeof(k.note),quiet<120?"Last heard %u s ago":"Last heard %u min ago",quiet<120?quiet:quiet/60);
+        else snprintf(k.note,sizeof(k.note),"%s",info(c).why);
+        card(i,&k);
+    }
+}
+void pick(int i) {
+    if (i<0 || i>=count) return;
+    auto c=list[order[i]];
+    char mac[18]; macText(c.s.mac,mac);
+    finder::target(info(c).what,mac,c.s.channel==0,c.s.random,c.s.channel,c.s.rssi,true);
+}
+}
+
 // ---- LAN Scan ----
 namespace hosts {
 bool atHome=false, judged=false, taught=false;
@@ -1259,7 +1427,8 @@ void draw(uint32_t now,bool text) {
 // ---- dispatch ----
 bool open(Page p) {
     return p==Page::Finder || p==Page::Tracker || p==Page::Drone || p==Page::Deauth ||
-           p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake;
+           p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake ||
+           p==Page::Cams;
 }
 void tick(uint32_t now) {
     if (demo::enabled) demo::feed(now);
@@ -1271,6 +1440,7 @@ void tick(uint32_t now) {
     case Page::Zigbee: zigbee::listen(now); break;
     case Page::Guard: guard::listen(now); break;
     case Page::Fake: fake::listen(now); break;
+    case Page::Cams: cams::listen(now); break;
     case Page::Hosts: if (demo::enabled) demo::hostsTick(now); else if (arp::tick(now) && !arp::running) textAt=0; break;
     default: break;
     }
@@ -1296,6 +1466,7 @@ void tick(uint32_t now) {
     case Page::Gps: gps::draw(now,text); break;
     case Page::Guard: guard::draw(now,text); break;
     case Page::Fake: fake::draw(now,text); break;
+    case Page::Cams: cams::draw(now,text); break;
     default: break;
     }
     fresh=false;
@@ -1307,6 +1478,7 @@ void tap(int x,int y) {
         else if (page==Page::Security) audit::pick(i);
         else if (page==Page::Guard) guard::pick(i);
         else if (page==Page::Fake) fake::pick(i);
+        else if (page==Page::Cams) cams::pick(i);
         else if (page==Page::Hosts) hosts::pick(i);
         return;
     }
@@ -1319,6 +1491,7 @@ void tap(int x,int y) {
     case Page::Deauth: if (x<400) deauth::open(); else home(); return;
     case Page::Zigbee: if (x<400) zigbee::open(); else home(); return;
     case Page::Fake: if (x<400) fake::open(); else home(); return;
+    case Page::Cams: if (x<400) cams::open(); else home(); return;
     case Page::Guard:
         if (x<270) { bluetooth=false; scan(); } else if (x>=540 || !guard::sureTap()) home();
         return;
@@ -1338,7 +1511,7 @@ void setDemo(bool on) {
     stop();
     demo::enabled=dualband::pretend=darkwatch::demo=on;
     demo::last=Page::Home;
-    live::gps={}; live::adverts.clear(); live::rids.clear(); live::blows.clear(); live::calls.clear();
+    live::gps={}; live::adverts.clear(); live::rids.clear(); live::blows.clear(); live::calls.clear(); live::spots.clear();
     dualband::heardAt=0; dualband::release();
     finder::address[0]=0; tracker::count=0; arp::found=0;
     count=total=focus=first=0; failed=false; bluetooth=false;

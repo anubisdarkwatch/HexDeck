@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {images} from '../docs/images.js?v=12';
+import {images} from '../docs/images.js?v=13';
 import {ESPLoader,md5,Transport} from '../docs/serial.js';
-import {flashProtected,program,selectImage} from '../docs/installer.js?v=12';
+import {flashProtected,program,selectImage} from '../docs/installer.js?v=13';
 assert.equal(typeof ESPLoader,'function');assert.equal(typeof Transport,'function');
 assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','s3','s5','s7','cyd','cyd32','core2','cores3','c5xiao','c5devkit','c5dongle']));
 for(const i of images)assert.equal(i.flash,{cyd:4,cyd32:4,c5devkit:4,c5xiao:8}[i.board]||16,i.file);

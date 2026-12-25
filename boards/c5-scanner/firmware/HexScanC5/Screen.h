@@ -388,11 +388,11 @@ void listening(uint32_t now,uint32_t frame) {
         text(76,53,"frames read",assets::tiny,Light);
         return;
     }
-    bool rid=state.mode==Mode::Drones, alert=state.alertAt && now-state.alertAt<5000;
-    text(76,16,alert ? (rid ? "DRONE HEARD" : "DEAUTH HEARD") : "LISTENING",assets::tiny,alert ? Red : Light);
+    bool rid=state.mode==Mode::Drones || state.mode==Mode::DronesFar, cam=state.mode==Mode::Cameras, alert=state.alertAt && now-state.alertAt<5000;
+    text(76,16,alert ? (cam ? "CAMERA LIKELY" : rid ? "DRONE HEARD" : "DEAUTH HEARD") : "LISTENING",assets::tiny,alert ? Red : Light);
     snprintf(buf,sizeof(buf),"%lu",(unsigned long)state.alerts);
     text(76,27,buf,assets::big,alert ? Red : Gold);
-    text(76,53,rid ? "ID messages" : "deauths",assets::tiny,Light);
+    text(76,53,cam ? "camera signs" : rid ? "ID messages" : "deauths",assets::tiny,Light);
     snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
     text(76,66,buf,assets::tiny,Dim);
 }

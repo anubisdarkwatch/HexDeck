@@ -2,7 +2,7 @@
 and add icons that HEXDECK Lite does not have yet to its LiteAssets.h.
 
 Each icon keeps its own 256-colour RGB565 palette with black at entry 0, so
-seventeen icons take less flash than seven would as raw RGB565.
+eighteen icons take less flash than seven would as raw RGB565.
 """
 from pathlib import Path
 from PIL import Image
@@ -11,7 +11,7 @@ here = Path(__file__).resolve().parent
 boards = here.parents[1] / 'boards'
 # Same order as the Tool list in Pages.h.
 names = ['wifi', 'ble', 'network', 'watch', 'logger', 'settings', 'channel', 'finder', 'drone',
-         'zigbee', 'security', 'tracker', 'deauth', 'lan', 'gps', 'guard', 'fakeap']
+         'zigbee', 'security', 'tracker', 'deauth', 'lan', 'gps', 'guard', 'fakeap', 'camera']
 to565 = lambda c: ((c[0] >> 3) << 11) | ((c[1] >> 2) << 5) | (c[2] >> 3)
 def rows(v, per): return ',\n'.join('    ' + ','.join(map(str, v[i:i + per])) for i in range(0, len(v), per))
 pal, bits = [], []

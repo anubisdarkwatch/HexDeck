@@ -21,6 +21,7 @@ static void scenes(std::function<void(const char*)> shoot) {
     tools::zigbee::open(); run(2000); shoot("zigbee-noc5");
     tools::gps::open(); run(2000); shoot("gps-empty");
 
+    auto renewed=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.3.0 2.4+5 modes names cams"; dualband::handle(s,false); };
     auto hello=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes"; dualband::handle(s,false); };
     // Signal Finder closing in on a network
     tools::finder::target("HomeNet","A4:2B:B0:11:22:33",false,false,40,-78);
@@ -64,7 +65,7 @@ static void scenes(std::function<void(const char*)> shoot) {
     for (int t=0;t<8;++t) {
         hello(); sky();
         for (int k=0;k<3;++k) {
-            live::Rid r{}; for (int i=0;i<6;++i) r.mac[i]=k*40+i*13+2; r.rssi=-58-k*11; r.wifi=true;
+            live::Rid r{}; for (int i=0;i<6;++i) r.mac[i]=k*40+i*13+2; r.rssi=-58-k*11; r.link=k==1?live::LongRange:live::Wifi;
             r.message[0]=0x02; r.message[1]=0x12; snprintf(reinterpret_cast<char*>(r.message+2),21,"1581F5FH%dC00%d",k+3,k*37+201);
             live::rids.put(r);
             if (k<2) {
@@ -77,6 +78,36 @@ static void scenes(std::function<void(const char*)> shoot) {
     }
     assert(tools::drone::count==3 && !strcmp(dualband::mode,"RID")); shoot("drone");
     tools::drone::turn(); run(600); shoot("drone-position");
+    {   // One reports an emergency: it goes to the top, in ruby.
+        live::Rid r{}; for (int i=0;i<6;++i) r.mac[i]=40+i*13+2;
+        r.rssi=-69; r.message[0]=0x32; memcpy(r.message+2,"Motor out, landing",18); live::rids.put(r);
+        memset(r.message,0,25); r.message[0]=0x12; r.message[1]=0x30; r.message[3]=8; put32(r.message+5,515060000); put32(r.message+9,-1170000); live::rids.put(r);
+        run(900); assert(tools::drone::list[tools::drone::order[0]].emergency && tools::drone::order[1]==0); shoot("drone-sos");
+        tools::drone::turn(); tools::drone::turn(); run(600); shoot("drone-message");
+        tools::drone::turn(); assert(!tools::drone::view);
+        renewed(); run(200); assert(!strcmp(dualband::mode,"RIDL"));
+        // The same drone from another address is still one drone, with all it said.
+        for (auto &b:r.mac) b^=0x55;
+        memset(r.message,0,25); r.message[0]=0x02; r.message[1]=0x12; snprintf(reinterpret_cast<char*>(r.message+2),21,"1581F5FH4C00238"); live::rids.put(r);
+        run(200); assert(tools::drone::count==3 && tools::drone::list[tools::drone::order[0]].text[0]);
+    }
+
+    // Camera finder: nothing, then sure and unsure signs
+    dualband::heardAt=0; tools::cams::open(); run(2500); shoot("camera-empty");
+    auto spot=[&](arsenal::Sign s,int channel,int rssi,int k) {
+        live::Spotted e{}; for (int i=0;i<6;++i) e.mac[i]=k*41+i*7; e.sign=s; e.channel=channel; e.rssi=rssi; live::spots.put(e);
+    };
+    for (int t=0;t<12;++t) {
+        renewed();
+        spot(arsenal::Sign::Search,1,-50,1); spot(arsenal::Sign::Pattern,6,-61,2); spot(arsenal::Sign::Battery,0,-74,3); spot(arsenal::Sign::Search,11,-88,4);
+        run(300);
+    }
+    assert(!strcmp(dualband::mode,"CAMS") && tools::cams::count==4 && tools::cams::list[tools::cams::order[0]].s.sign==arsenal::Sign::Pattern); shoot("camera");
+    spot(arsenal::Sign::Search,6,-61,2); run(200); assert(tools::cams::info(tools::cams::list[1]).likely);
+    for (int k=5;k<30;++k) { spot(arsenal::Sign::Search,6,-70,k); run(40); }
+    assert(tools::cams::count==tools::cams::Max); int sure=0; for (auto &c:tools::cams::list) sure+=tools::cams::info(c).likely; assert(sure==2);
+    run(600); tools::tap(600,120); assert(page==Page::Finder && !tools::finder::isBle && tools::finder::client && tools::finder::channel==6);
+    renewed(); run(400); assert(!strncmp(dualband::mode,"TRACK ",6));
 
     // A burst of deauths heard by the C5
     snprintf(aps[0].name,33,"HomeNet"); snprintf(aps[0].address,18,"AA:BB:CC:00:11:22"); count=1;
@@ -175,10 +206,10 @@ static void scenes(std::function<void(const char*)> shoot) {
     struct { const char *name; void (*open)(); int ms; } tour[]={{"demo-finder",[]{ focus=2; tools::findSelected(); },14000},
         {"demo-tracker",tools::tracker::open,20000},{"demo-drone",tools::drone::open,14000},{"demo-zigbee",tools::zigbee::open,20000},
         {"demo-deauth",tools::deauth::open,16000},{"demo-fake",tools::fake::open,24000},{"demo-guard",tools::guard::open,28000},
-        {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000}};
+        {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000},{"demo-camera",tools::cams::open,46000}};
     for (auto &t:tour) { t.open(); run(t.ms); shoot(t.name); }
     assert(tools::tracker::count==4 && tools::drone::count==3 && tools::zigbee::count==3 && tools::guard::newcomers==1);
-    assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6);
+    assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6 && tools::cams::count==3);
     tools::setDemo(false);
     assert(kept==prefs.kept && !count && !arp::found && !live::gps.valid && !dualband::canListen());
 
@@ -186,7 +217,7 @@ static void scenes(std::function<void(const char*)> shoot) {
     darkwatch::rain::enabled=false; tools::audit::open(); run(600); tools::hosts::open(); run(600); shoot("lan-still");
     darkwatch::rain::enabled=true; tools::stop();
     // Update screens
-    ota::release={"2.3.0","","",2900000};
+    ota::release={"2.4.0","","",2900000};
     auto update=[&](const char *name,ota::State st,int done,int link) {
         page=Page::Settings; WiFi.link=link; ota::state=st; ota::percent=done; ota::problem="The download stopped. Nothing was changed.";
         updater::shown=st; updater::screen();

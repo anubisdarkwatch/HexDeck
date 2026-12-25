@@ -153,4 +153,12 @@ inline void unlisten() {
     listening=false;
     live::want=nullptr;
 }
+// Shuts the Bluetooth library down so LongRange.h can use the radio controller.
+// The next use of Bluetooth starts it again.
+inline void release() {
+    unlisten();
+    if (radio::bt.status!=radio::State::Ready) return;
+    BLEDevice::deinit(false);
+    radio::bt.status=radio::State::Cold;
+}
 }

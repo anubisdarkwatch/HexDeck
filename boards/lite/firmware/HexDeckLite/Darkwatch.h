@@ -168,7 +168,7 @@ inline void tile(int group,int i) {
     auto &e=pages::groups[group].tools[i];
     auto b=tileBox(group,i);
     paint(b.x,b.y,b.w,b.h,[&](int x,int y){ return framePixel(x,y,b.w,b.h); });
-    if (pages::groups[group].count==6) {
+    if (!pages::wide(group,i)) {
         icon(int(e.tool),b.x+(b.w-assets::bigIcon)/2,b.y+4,true);
         panel.fillRect(b.x+10,b.y+62,b.w-20,1,darkGold);
         for (int cx:{b.x+9,b.x+b.w-10})
@@ -193,7 +193,7 @@ inline void menu(int group,bool touchReady) {
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
     for (int i=0;i<4;++i)
         control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
-    rain::begin(millis(),pages::groups[group].count==6);
+    rain::begin(millis(),std::min(6,pages::groups[group].count/3*3));
 }
 inline void bevel(int left,int top,int w,int h,uint16_t fill,uint16_t corner,uint16_t rail,int cut=4) {
     paint(left,top,w,h,[&](int u,int v)->uint16_t {
@@ -253,9 +253,10 @@ inline void homeTick(int group,uint32_t now) {
     constexpr unsigned beat=1700;
     int turn=(now/beat)%count, pulse=fx::heartbeat(now,beat);
     auto b=tileBox(group,turn);
-    bool six=count==6;
-    icon(int(pages::groups[group].tools[turn].tool),b.x+(six?(b.w-assets::bigIcon)/2:6),b.y+(six?4:12),true,pulse);
-    if (!six) for (int i=fx::frame&1;i<count;i+=2) {
+    bool small=!pages::wide(group,turn);
+    icon(int(pages::groups[group].tools[turn].tool),b.x+(small?(b.w-assets::bigIcon)/2:6),b.y+(small?4:12),true,pulse);
+    // The wide tiles take turns, so each frame draws one strip.
+    if (int i=3+(fx::frame&1);i<count && pages::wide(group,i)) {
         auto t=tileBox(group,i);
         fx::strip(pages::groups[group].tools[i].tool,t.x+68,t.y+42,76,26,now);
     }

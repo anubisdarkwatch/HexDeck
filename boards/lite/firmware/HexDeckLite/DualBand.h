@@ -4,7 +4,8 @@
 // every second and answers "HXS1 SCAN <seq> <host>" with its next finished scan.
 // Scanner 2.0 adds modes: "HXS1 MODE <mode>" makes it listen for deauths, drones,
 // Zigbee or one access point until the mode stops being repeated. Scanner 2.2
-// also reports which radio uses which network name.
+// also reports which radio uses which network name, and 2.3 finds roadside
+// cameras and hears long-range Bluetooth Remote ID.
 // The same UART also takes a GPS receiver's NMEA sentences, straight from the
 // module or relayed by the scanner.
 //
@@ -46,6 +47,7 @@ inline uint32_t seq=0, startedAt=0;
 inline bool fromUsb=false;           // which transport answered last
 inline bool modes=false;             // the scanner takes MODE commands
 inline bool names=false;             // MODE NAMES among them
+inline bool cams=false;              // MODE CAMS and long-range Remote ID
 inline bool pretend=false;           // demo mode: a made-up scanner; real ones are ignored
 inline uint32_t uartHeardAt=0;       // last good line on the UART, scanner or GPS
 
@@ -249,11 +251,11 @@ inline bool parseLive(char *s) {
         if (!f[6] || !parseMac(f[3],b.kick.from) || !parseMac(f[4],b.kick.bssid) || !parseMac(f[5],b.kick.to)) return true;
         b.channel=atoi(f[0]); b.rssi=atoi(f[1]); b.kick.disassoc=*f[2]=='A'; b.kick.reason=atoi(f[6]);
         live::blows.put(b);
-    } else if (!strcmp(word,"RID")) {           // RID <mac> <rssi> <message hex>
+    } else if (!strcmp(word,"RID")) {           // RID <mac> <rssi> <message hex> [L]   L: long range
         live::Rid r{};
         if (!f[2] || strlen(f[2])!=2*sizeof(r.message) || !parseMac(f[0],r.mac)) return true;
         for (unsigned i=0;i<sizeof(r.message);++i) r.message[i]=hexValue(f[2][2*i])*16+hexValue(f[2][2*i+1]);
-        r.rssi=atoi(f[1]); r.wifi=true;
+        r.rssi=atoi(f[1]); r.link=f[3] && *f[3]=='L'?live::LongRange:live::Wifi;
         live::rids.put(r);
     } else if (!strcmp(word,"ZB")) {            // ZB <channel> <frames> <energy dBm>
         int ch=f[2]?atoi(f[0]):0;
@@ -271,6 +273,12 @@ inline bool parseLive(char *s) {
         c.channel=atoi(f[0]); c.rssi=atoi(f[1]);
         unhex(c.name,f[3]);
         if (c.name[0]) live::calls.put(c);
+    } else if (!strcmp(word,"CAM")) {           // CAM <sign> <channel> <rssi> <mac>
+        live::Spotted s{};
+        int sign=f[3]?atoi(f[0]):0;
+        if (sign<1 || sign>=int(arsenal::Sign::Count) || !parseMac(f[3],s.mac)) return true;
+        s.sign=arsenal::Sign(sign); s.channel=atoi(f[1]); s.rssi=atoi(f[2]);
+        if (s.channel) live::spots.put(s);
     } else if (!strcmp(word,"TRK")) {           // TRK <rssi>
         if (f[0]) { trackRssi=atoi(f[0]); trackAt=millis(); }
     } else return false;
@@ -292,6 +300,7 @@ inline void handle(char *s,bool usbPort) {
         heardAt=millis();
         modes=strstr(name," modes")!=nullptr;
         names=strstr(name," names")!=nullptr;
+        cams=strstr(name," cams")!=nullptr;
         if (state!=State::Waiting) fromUsb=usbPort;
         return;
     }
@@ -362,6 +371,7 @@ inline void service() {
 inline bool present() { return pretend || (heardAt && millis()-heardAt<4000); }
 inline bool canListen() { return pretend || (present() && modes); }
 inline bool canName() { return pretend || (present() && names); }
+inline bool canSpot() { return pretend || (present() && cams); }
 inline bool active() { return state!=State::Idle; }
 inline bool start(const char *host) {
     if (!present()) return false;

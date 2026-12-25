@@ -16,7 +16,7 @@ identical = {
                                      'FieldCard.h', 'FieldFormat.h', 'GlyphRain.h', 'HexDeck.ino',
                                      'Monitor.h', 'Results.h', 'ToolIcons.h', 'DualBand.h', 'Arsenal.h',
                                      'Live.h', 'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h', 'Pages.h', 'Tools.h',
-                                     'Makers.h', 'Ward.h', 'Demo.h']]
+                                     'Makers.h', 'Ward.h', 'Demo.h', 'LongRange.h']]
                     + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py', 'tests/dualband.cpp',
                        'tests/arsenal.cpp', 'tests/ward.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
     ('lilygo-p4', 'esp32-8048s043'): [fw + 'partitions.csv', 'tests/run.sh'],
@@ -45,10 +45,10 @@ for (a, b), files in similar.items():
 # word-wraps text for 320 x 240 panels.
 lite = root / 'lite/firmware/HexDeckLite/'
 for name in ['Advertisement.h', 'FieldCard.h', 'FieldFormat.h', 'Monitor.h', 'DualBand.h', 'Arsenal.h', 'Live.h', 'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h',
-             'Pages.h', 'Tools.h', 'Makers.h', 'Ward.h', 'Demo.h']:
+             'Pages.h', 'Tools.h', 'Makers.h', 'Ward.h', 'Demo.h', 'LongRange.h']:
     if (lite / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
         errors.append(f'lite/{name} differs from esp32-8048s043')
-for name in ['Arsenal.h', 'Live.h']:
+for name in ['Arsenal.h', 'Live.h', 'LongRange.h']:
     if (root / 'c5-scanner/firmware/HexScanC5' / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
         errors.append(f'c5-scanner/{name} differs from esp32-8048s043')
 def without_label(path):

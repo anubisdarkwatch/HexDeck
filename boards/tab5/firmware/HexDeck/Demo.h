@@ -108,16 +108,20 @@ void drones() {
         if (beat<4+k*18 || (beat+k)%4) continue;
         live::Rid r{};
         for (int i=0;i<6;++i) r.mac[i]=k*40+i*13+2;
-        r.wifi=true; r.rssi=-56-k*11+wobble(2);
+        r.link=k==2?live::LongRange:live::Wifi; r.rssi=-56-k*11+wobble(2);
         r.message[0]=0x02; r.message[1]=0x12;
         snprintf(reinterpret_cast<char*>(r.message+2),21,"DEMO5FH%dC00%d",k+3,k*37+201);
         live::rids.put(r);
         // Slow circles around the pyramids.
         float a=beat*.012f*(k==1?-1:1)+k*2.1f, far=.0012f+.0011f*k;
         memset(r.message,0,sizeof(r.message));
-        r.message[0]=0x12; r.message[1]=k==2?0x10:0x20; r.message[2]=90; r.message[3]=k==2?0:36+8*k;
+        r.message[0]=0x12; r.message[1]=k==2?0x10:k==1 && beat>50?0x30:0x20; r.message[2]=90; r.message[3]=k==2?0:36+8*k;
         put(r.message+5,int32_t((29.9792+far*std::sin(a))*1e7)); put(r.message+9,int32_t((31.1342+far*std::cos(a))*1e7));
         int up=2*(1000+(k==2?0:58+30*k)); r.message[17]=up; r.message[18]=up>>8;
+        live::rids.put(r);
+        memset(r.message,0,sizeof(r.message));
+        static const char *said[][2]={{"Roof survey","Roof survey"},{"Filming the pyramids","Low battery, landing"},{"Test flight","Test flight"}};
+        r.message[0]=0x32; snprintf(reinterpret_cast<char*>(r.message+2),23,"%s",said[k][beat>50]);
         live::rids.put(r);
         memset(r.message,0,sizeof(r.message));
         r.message[0]=0x42; put(r.message+2,int32_t(299770000+k*4000)); put(r.message+6,int32_t(311310000+k*7000));
@@ -150,6 +154,17 @@ void names() {
     if (strcmp(n.name,"[Hidden]")) call(n.mac,n.name,n.channel,n.rssi+wobble(2));
     if (beat>40 && !(beat%9)) call("02:C0:CA:7E:66:6D",asked[(beat/9)%6],6,-43+wobble(3));
 }
+void cameras() {
+    struct Eye { int from, every, rssi, channel; arsenal::Sign sign; const char *mac; };
+    static const Eye eyes[]={{8,3,-58,6,arsenal::Sign::Maker,"B4:1E:52:0A:7C:13"},{26,5,-71,0,arsenal::Sign::Battery,"C8:3F:26:91:0D:55"},
+        {40,7,-83,11,arsenal::Sign::Search,"14:5A:FC:62:18:E0"}};
+    for (auto &e:eyes) {
+        if (beat<e.from || beat%e.every) continue;
+        live::Spotted s{};
+        dualband::parseMac(e.mac,s.mac); s.rssi=e.rssi+wobble(3); s.channel=e.channel; s.random=!e.channel; s.sign=e.sign;
+        live::spots.put(s);
+    }
+}
 // The signal of whatever Signal Finder is after: a walk there and back.
 int approach(uint32_t now) { return int(-66+24*std::sin((now-openedAt)/6500.f-1.2f)+2*std::sin(now/410.f)); }
 
@@ -175,6 +190,7 @@ void feed(uint32_t now) {
     case Page::Deauth: kicks(); break;
     case Page::Zigbee: meshes(); break;
     case Page::Fake: names(); break;
+    case Page::Cams: cameras(); break;
     default: break;
     }
 }

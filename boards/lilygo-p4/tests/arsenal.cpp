@@ -50,6 +50,60 @@ int main() {
     loc[1]=0x20; loc[3]=255; put32(loc+5,0); put32(loc+9,0); remoteId(d,loc);
     assert(std::isnan(d.speed) && !d.located && d.heading==90);
 
+    // Emergency, a failed Remote ID, and the pilot's own words
+    auto status=[&](int v) { uint8_t m[25]{0x12,uint8_t(v<<4)}; remoteId(d,m); };
+    status(3); assert(d.emergency && !d.airborne && !d.faulty);
+    status(4); assert(d.faulty && !d.emergency);
+    status(2); assert(d.airborne && !d.emergency && !d.faulty);
+    uint8_t self[25]{0x32,1}; memcpy(self+2,"Low battery, landing now",23); remoteId(d,self);
+    assert(!strcmp(d.text,"Low battery, landing no"));
+
+    // Bluetooth 5: a pack too long for one report, as the controller hands it over
+    Bytes many={0x0D,7,0xF2,25,9};
+    for (int i=0;i<9;++i) many.insert(many.end(),i&1?self:id,(i&1?self:id)+25);
+    Bytes adv={uint8_t(many.size()+3),0x16,0xFA,0xFF}; adv.insert(adv.end(),many.begin(),many.end());
+    auto report=[](const Bytes &data,int type,int from) {
+        Bytes e={0x3E,0,0x0D,1,uint8_t(type),uint8_t(type>>8),1,uint8_t(from),5,4,3,2,0xC1,3,3,2,127,uint8_t(-70),0,0,0,0,0,0,0,0,0,uint8_t(data.size())};
+        e.insert(e.end(),data.begin(),data.end()); e[1]=e.size()-2; return e;
+    };
+    Joiner join; int packs=0; auto part=[&](const Bytes &e) {
+        extended(e.data(),e.size(),[&](const Extended &x) {
+            assert(x.random && x.rssi==-70 && x.mac[0]==0xC1 && x.sid==2);
+            join.add(x,[&](const uint8_t *p,int n) { packs+=bleRemoteIds(p,n,[](const uint8_t *m) { assert(m[0]==0x02 || m[0]==0x32); }); });
+        });
+    };
+    Bytes head(adv.begin(),adv.begin()+200),tail(adv.begin()+200,adv.end());
+    part(report(head,0x20,1)); assert(!packs); part(report(tail,0,1)); assert(packs==9);
+    part(report(head,0x20,1)); part(report(head,0x40,1)); part(report(tail,0,1)); assert(packs==9);   // cut short
+    part(report(advert(id),0x10,2)); assert(packs==10);                                              // a Bluetooth 4 drone
+    part(report(head,0x20,1)); part(report(advert(id),0x10,2)); part(report(tail,0,1)); assert(packs==20);  // in between
+    auto whole=report(head,0,1);
+    for (size_t n=0;n<whole.size();++n) { Bytes c(whole.begin(),whole.begin()+n); assert(!extended(c.data(),n,[](const Extended&) {})); }
+    assert(!extended(Bytes{0x0E,4,1,3,0x0C,0}.data(),6,[](const Extended&) {}));
+
+    // Roadside cameras
+    assert(std::is_sorted(std::begin(cameraRadios),std::end(cameraRadios)));
+    auto from=[](int type,uint32_t maker) { Bytes f(24); f[0]=type; f[10]=maker>>16; f[11]=maker>>8; f[12]=maker; return f; };
+    auto more=[](Bytes f,const Bytes &x) { f.insert(f.end(),x.begin(),x.end()); return f; };
+    auto sign=[](const Bytes &f) { for (size_t n=0;n<f.size();++n) cameraFrame(Bytes(f.begin(),f.begin()+n).data(),n); return cameraFrame(f.data(),f.size()); };
+    auto network=[&](uint32_t maker,const char *name) {
+        auto f=more(from(0x80,maker),Bytes(12)); f.push_back(0); f.push_back(strlen(name)); f.insert(f.end(),name,name+strlen(name)); return f;
+    };
+    Bytes search={0,0,1,4,2,4,11,22,50,4,12,18,24,36}, ends={221,7,0x50,0x6F,0x9A,0x16,3,1,3,45,2,1,2,191,1,9,221,7,0,0x50,0xF2,8,0,0,0};
+    assert(sign(more(from(0x40,0xB41E52),search))==Sign::Maker);
+    assert(sign(more(from(0x40,0x145AFC),search))==Sign::Search);
+    assert(sign(more(more(from(0x40,0x145AFC),search),ends))==Sign::Pattern);
+    assert(sign(more(more(from(0x40,0x112233),search),ends))==Sign::None);
+    assert(sign(more(from(0x40,0x145AFC),{0,2,'h','i',1,1,2}))==Sign::None);          // asks for one network
+    assert(sign(network(0x112233,"Flock-A1b2C3"))==Sign::Name && sign(network(0x112233,"Flock"))==Sign::Name);
+    assert(sign(network(0x112233,"Flock-party"))==Sign::None && sign(network(0x112233,"Flock-Guests"))==Sign::None && sign(network(0x145AFC,"HomeNet"))==Sign::None);
+    auto hint=[](const Bytes &a) { for (size_t n=0;n<a.size();++n) cameraAdvert(Bytes(a.begin(),a.begin()+n).data(),n); return cameraAdvert(a.data(),a.size()); };
+    auto named=[](const char *n) { Bytes a={2,1,6,uint8_t(strlen(n)+1),9}; a.insert(a.end(),n,n+strlen(n)); return a; };
+    assert(hint(named("Penguin-0123456789"))==Sign::Battery && hint(named("FS Ext Battery"))==Sign::Battery);
+    assert(hint(named("0123456789"))==Sign::Serial && hint(named("Penguin-1"))==Sign::None && hint(named("01234567890"))==Sign::None);
+    assert(hint({3,3,0,0x31})==Sign::Raven && hint({3,3,1,0x31})==Sign::None && hint({3,3,0x0F,0x18})==Sign::None);
+    assert(hint({5,0xFF,0xC8,0x09,1,2})==Sign::Serial && hint({5,0xFF,0x4C,0,1,2})==Sign::None);
+
     // The same messages as a pack in a beacon and in a NAN frame
     Bytes pack={0xF2,25,2}; pack.insert(pack.end(),id,id+25); pack.insert(pack.end(),sys,sys+25);
     Bytes beacon(36); beacon[0]=0x80;

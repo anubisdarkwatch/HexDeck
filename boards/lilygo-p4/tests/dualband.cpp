@@ -66,6 +66,13 @@ int main(){
     live::Rid r; assert(!live::rids.take(r));       // 26 bytes: rejected
     say("HXS1 RID 02:11:22:33:44:55 -60 02123135383146345445535430303030303030303031000000\n");
     assert(live::rids.take(r) && r.message[0]==2 && r.message[2]=='1' && r.rssi==-60);
+    assert(r.link==live::Wifi);
+    say("HXS1 RID 02:11:22:33:44:55 -60 02123135383146345445535430303030303030303031000000 L\n");
+    assert(live::rids.take(r) && r.link==live::LongRange);
+    say("HXS1 CAM 1 6 -58 b4:1e:52:0a:7c:13\nHXS1 CAM 9 6 -58 b4:1e:52:0a:7c:13\nHXS1 CAM 0 6 -58 b4:1e:52:0a:7c:13\nHXS1 CAM 1 6 -58\n");
+    live::Spotted eye; assert(live::spots.take(eye) && eye.sign==arsenal::Sign::Maker && eye.channel==6 && eye.rssi==-58 && eye.mac[5]==0x13 && !live::spots.take(eye));
+    assert(!canSpot()); say("HXS1 HELLO XIAO-ESP32C5 2.3.0 2.4+5 modes names cams\n"); assert(canSpot());
+    say("HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes\n"); assert(!canSpot());
     say("HXS1 ZB 15 42 -61\nHXS1 ZB 9 1 -1\nHXS1 ZN 1a62 15 0f3c -70 Z\n");
     Zigbee z; assert(energy[4].frames==42 && energy[4].dbm==-61 && meshes.take(z) && z.pan==0x1a62 && z.source==0x0f3c && !z.thread);
     say("HXS1 NAME 6 -47 02:C0:CA:7E:66:6D 436166c3\nHXS1 NAME 6 -47 02:C0:CA:7E:66:6D -\nHXS1 NAME 6 -47 02:C0:CA:7E:66 41\n");

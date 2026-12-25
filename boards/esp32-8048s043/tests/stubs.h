@@ -27,7 +27,7 @@ struct FakeWifi {
 struct AccessPoint { char name[33], address[18]; int rssi, channel; wifi_auth_mode_t security; bool wps; };
 AccessPoint aps[128];
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake } page;
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams } page;
 constexpr int Rows=5, Capacity=128;
 // What the next Home Guard scan finds.
 std::vector<AccessPoint> air;
@@ -50,6 +50,7 @@ Device devices[8];
 bool listening=false;
 bool listen(bool (*want)(const live::Advert &)) { live::want=want; return listening=true; }
 void unlisten() { listening=false; live::want=nullptr; }
+void release() { unlisten(); }
 }
 void home() {}
 void scan() {}
@@ -67,6 +68,7 @@ Release release{};
 void start(State) {}
 }
 #define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to GPIO17 and GPIO18. TX and RX can go either way round. Then take it where it can see the sky."
+#include "LongRange.h"
 #include "Makers.h"
 #include "Ward.h"
 #include "Demo.h"

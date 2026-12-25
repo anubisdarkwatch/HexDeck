@@ -1,6 +1,8 @@
-# HEXDECK 2.2.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.3.0 · LILYGO T-Display-P4 AMOLED
 
-**2.2.0** adds [Home Guard](../../README.md#home-guard) and [Fake AP](../../README.md#fake-ap), shows who made each access point and network device, and brings a Demo mode (**Settings → Demo**) that fills the screens with made-up data for filming. Fake AP needs raw Wi-Fi frames, which this board cannot get, so it only explains what is missing. None of this has run on hardware yet.
+**2.3.0** adds [Camera Finder](../../README.md#camera-finder) and improves [Drone ID](../../README.md#drone-id): emergencies show in red and the pilot's message can be read. On this board Camera Finder hears only the Bluetooth part of a camera, and long-range drones are not heard. None of this has run on hardware yet.
+
+2.2.0 added [Home Guard](../../README.md#home-guard) and [Fake AP](../../README.md#fake-ap), showed who made each access point and network device, and brought a Demo mode (**Settings → Demo**) that fills the screens with made-up data for filming. Fake AP needs raw Wi-Fi frames, which this board cannot get, so it only explains what is missing. None of this has run on hardware yet.
 
 **2.1.1** makes the opening much smoother. The artwork is prepared once in the panel's own pixels, and each frame draws only the parts that light up. The glyph rain now starts with the home screen. On the serial port the board reports how many frames it managed.
 
