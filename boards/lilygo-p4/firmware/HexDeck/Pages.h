@@ -3,7 +3,7 @@
 // are in the 800 x 480 logical space, so drawing and touch share one layout.
 #include <cstdint>
 enum class Tool : uint8_t { Wifi, Ble, Network, Watch, Logger, Settings, Channel, Finder, Drone,
-                            Zigbee, Security, Tracker, Deauth, Lan, Gps, None };   // order of ToolIcons.h
+                            Zigbee, Security, Tracker, Deauth, Lan, Gps, Guard, Fake, None };   // order of ToolIcons.h
 namespace pages {
 struct Entry { Tool tool; const char *title, *note1, *note2; };
 struct Group { const char *name; int count; Entry tools[6]; };
@@ -12,10 +12,9 @@ constexpr Group groups[Groups]={
     {"SURVEY",6,{{Tool::Wifi,"WI-FI SURVEY","",""},{Tool::Ble,"BLE EXPLORER","",""},
                  {Tool::Channel,"CHANNEL MAP","",""},{Tool::Finder,"SIGNAL FINDER","",""},
                  {Tool::Drone,"DRONE ID","",""},{Tool::Zigbee,"ZIGBEE SCAN","",""}}},
-    {"DEFENSE",4,{{Tool::Security,"SECURITY CHECK","Grades every network","it hears, A to F"},
-                  {Tool::Tracker,"TRACKER FINDER","AirTags, Tiles and","tags that stay near"},
-                  {Tool::Deauth,"DEAUTH ALARM","Warns when devices","are kicked offline"},
-                  {Tool::Watch,"WATCH MODE","Keeps an eye on one","network or device"}}},
+    {"DEFENSE",6,{{Tool::Security,"SECURITY CHECK","",""},{Tool::Guard,"HOME GUARD","",""},
+                  {Tool::Fake,"FAKE AP","",""},{Tool::Tracker,"TRACKER FINDER","",""},
+                  {Tool::Deauth,"DEAUTH ALARM","",""},{Tool::Watch,"WATCH MODE","",""}}},
     {"FIELD",4,{{Tool::Network,"NETWORK TOOLS","Join Wi-Fi, ping,","find services"},
                 {Tool::Lan,"LAN SCAN","Lists the devices on","a network you joined"},
                 {Tool::Logger,"FIELD LOGGER","Saves survey rounds","to microSD"},

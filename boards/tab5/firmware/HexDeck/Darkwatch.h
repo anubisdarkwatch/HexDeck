@@ -38,6 +38,8 @@ void paint(int left,int top,int width,int height,Pixel pixel) {
         panel.pushImage(left,top+y,width,1,row);
     }
 }
+inline bool demo=false;       // made-up data is showing: the home pages say so
+constexpr int iconEdge=assets::iconSize;
 inline uint16_t iconPixel(int index,int i) { return assets::iconPalette[index][assets::icons[index][i]]; }
 inline int glyph(char c) { return c>=32 && c<=126 ? c-32 : '?'-32; }
 inline int measure(const Face &face,const char *s,int spacing=0) {
@@ -177,8 +179,8 @@ inline void masthead(bool touchReady) {
         return blend(black,(x>=81 && x<176)?red:gold,alpha(logo.bits,y*logo.w+x));
     });
     signature(974,10,red);
-    center(366,0,548,94,touchReady?"TAB5  /  2.4 GHz + BLE":"TOUCH OFFLINE",
-           assets::small,touchReady?sand:red,black,1);
+    center(366,0,548,94,!touchReady?"TOUCH OFFLINE":demo?"DEMO MODE  /  MADE-UP DATA":"TAB5  /  2.4 GHz + BLE",
+           assets::small,touchReady && !demo?sand:red,black,1);
     panel.fillRect(24,106,1232,1,bronze);
     panel.fillRect(24,105,286,3,red);
     panel.fillRect(973,105,283,3,red);

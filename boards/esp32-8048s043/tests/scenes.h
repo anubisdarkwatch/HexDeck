@@ -8,7 +8,9 @@ static void sentence(const char *body) {
 }
 static void scenes(std::function<void(const char*)> shoot) {
     darkwatch::rain::enabled=true;
-    auto run=[&](uint32_t ms) { for (uint32_t end=clockMs+ms;clockMs<end;clockMs+=35) tools::tick(clockMs); };
+    auto run=[&](uint32_t ms) { for (uint32_t end=clockMs+ms;clockMs<end;clockMs+=35) tools::tick(clockMs);
+        // The top and bottom of a picture are drawn in turn: end on a whole one.
+        if (!(fx::frame&1)) { tools::tick(clockMs); clockMs+=35; } };
     clockMs=1000000;
 
     // Without data or a C5 every screen explains itself.
@@ -108,7 +110,48 @@ static void scenes(std::function<void(const char*)> shoot) {
     tools::audit::open(); run(2300); assert(tools::audit::copies==2); shoot("security");
     tools::tap(700,450); run(600); assert(tools::offset==4);
 
+    // Home Guard: nothing saved, all well, then a stranger, weaker security and WPS
+    tools::guard::load(); tools::guard::open(); run(2000); shoot("guard-empty");
+    auto ap=[](const char *name,const char *mac,int rssi,int channel,int auth,bool wps=false) {
+        AccessPoint a{}; snprintf(a.name,33,"%s",name); snprintf(a.address,18,"%s",mac);
+        a.rssi=rssi; a.channel=channel; a.security=wifi_auth_mode_t(auth); a.wps=wps; return a;
+    };
+    air={ap("HomeNet","F4:F5:0B:11:22:33",-41,6,7),ap("HomeNet","F4:F5:0B:11:22:34",-52,44,6),ap("HomeNet","02:C0:CA:00:00:01",-60,1,0),ap("Cafe","FC:34:97:01:02:03",-70,11,0)};
+    count=0; for (auto &a:air) aps[count++]=a;
+    assert(!strcmp(tools::guard::verb(aps[0]),"Set home"));
+    tools::guard::press(aps[0]);
+    assert(tools::guard::home.count==2 && !strcmp(tools::guard::verb(aps[1]),"Guarded") && !strcmp(tools::guard::verb(aps[2]),"Trust it"));
+    assert(tools::guard::notice() && prefs.kept["home"].size()==sizeof(ward::Home));
+    tools::guard::press(aps[3]); assert(!strcmp(tools::guard::verb(aps[3]),"Replace?") && !strcmp(tools::guard::home.name,"HomeNet"));
+    tools::guard::load(); assert(tools::guard::home.count==2);
+    dualband::heardAt=0;                       // on the board's own radio
+    air.erase(air.begin()+2); WiFi.finds=air.size();
+    tools::guard::open(); run(4000); assert(tools::guard::rounds==1 && !tools::guard::alarms()); shoot("guard");
+    air.push_back(ap("HomeNet","02:C0:CA:00:00:01",-60,1,0)); air[0].wps=true; air[1].security=wifi_auth_mode_t(3); WiFi.finds=air.size();
+    run(13000); assert(tools::guard::rounds==2 && !tools::guard::alarms());      // not on one sighting
+    run(4000); assert(tools::guard::rounds==3 && tools::guard::alarms()==3); shoot("guard-alarm");
+    tools::tap(300,440); assert(tools::guard::home.name[0]); tools::tap(300,440); assert(!tools::guard::home.name[0]);
+    // Fake AP
+    tools::fake::open(); run(2500); shoot("fake-noc5");
+    auto renew=[&] { char s[]="HXS1 HELLO XIAO-ESP32C5 2.2.0 2.4+5 modes names"; dualband::handle(s,false); };
+    hello(); tools::fake::open(); run(2500); shoot("fake-old");
+    tools::fake::open();
+    auto called=[&](int channel,int rssi,const char *mac,const char *name) {
+        char hex[67]="",s[120];
+        for (int i=0;name[i];++i) sprintf(hex+2*i,"%02x",uint8_t(name[i]));
+        snprintf(s,sizeof(s),"HXS1 NAME %d %d %s %s",channel,rssi,mac,hex); dualband::handle(s,false);
+    };
+    for (int t=0;t<60;++t) {
+        renew();
+        auto &d=demo::nets[t%demo::Nets];
+        called(d.channel,d.rssi,d.mac,d.name); run(200);
+    }
+    assert(!strncmp(dualband::mode,"NAMES",5)); shoot("fake-quiet");
+    for (auto n:{"Hotel","Airport","Cafe","Lobby","Guest"}) { renew(); called(6,-47,"02:C0:CA:7E:66:6D",n); run(300); }
+    run(1200); assert(tools::fake::roster.list[tools::fake::order[0]].most==5); shoot("fake");
+
     // LAN scan
+    snprintf(tools::guard::home.name,33,"HomeNet");
     tools::hosts::open(); arp::found=0; arp::running=true; arp::next=0;
     const int ends[]={1,12,23,42,57,64,101,140,143,188,220,251};
     for (int k=0;k<512;k+=8) {
@@ -116,13 +159,34 @@ static void scenes(std::function<void(const char*)> shoot) {
         arp::next=k+8; run(110);
         if (k==200) shoot("lan-running");
     }
-    arp::running=false; run(1500); shoot("lan");
+    arp::running=false; run(1500); assert(tools::guard::known.count==11 && !tools::guard::newcomers); shoot("lan");
+    // A device joins; a tap makes it known.
+    auto rescan=[&] { tools::hosts::open(); for (int e:ends) { uint8_t m[6]={uint8_t(e%3?0xA4:0x3E),0x2B,0xB0,uint8_t(e),0x22,0x33}; arp::add(0xC0A80100|e,m); }
+        uint8_t m[6]={0xFC,0xF5,0xC4,9,9,9}; arp::add(0xC0A801C8,m); };
+    rescan(); run(1500); assert(tools::guard::newcomers==1); shoot("lan-new");
+    tools::guard::home.count=1; dualband::heardAt=0; tools::guard::open(); run(4000); shoot("guard-new");
+    rescan(); run(1500);
+    tools::tap(600,170); run(600); assert(!tools::guard::newcomers && tools::guard::known.count==12);
+
+    // Demo mode runs every tool by itself, ignores the real scanner and saves nothing.
+    auto kept=prefs.kept;
+    tools::setDemo(true);
+    renew(); assert(!dualband::heardAt);
+    struct { const char *name; void (*open)(); int ms; } tour[]={{"demo-finder",[]{ focus=2; tools::findSelected(); },14000},
+        {"demo-tracker",tools::tracker::open,20000},{"demo-drone",tools::drone::open,14000},{"demo-zigbee",tools::zigbee::open,20000},
+        {"demo-deauth",tools::deauth::open,16000},{"demo-fake",tools::fake::open,24000},{"demo-guard",tools::guard::open,28000},
+        {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000}};
+    for (auto &t:tour) { t.open(); run(t.ms); shoot(t.name); }
+    assert(tools::tracker::count==4 && tools::drone::count==3 && tools::zigbee::count==3 && tools::guard::newcomers==1);
+    assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6);
+    tools::setDemo(false);
+    assert(kept==prefs.kept && !count && !arp::found && !live::gps.valid && !dualband::canListen());
 
     // Motion off still draws every screen once.
     darkwatch::rain::enabled=false; tools::audit::open(); run(600); tools::hosts::open(); run(600); shoot("lan-still");
     darkwatch::rain::enabled=true; tools::stop();
     // Update screens
-    ota::release={"2.2.0","","",2900000};
+    ota::release={"2.3.0","","",2900000};
     auto update=[&](const char *name,ota::State st,int done,int link) {
         page=Page::Settings; WiFi.link=link; ota::state=st; ota::percent=done; ota::problem="The download stopped. Nothing was changed.";
         updater::shown=st; updater::screen();

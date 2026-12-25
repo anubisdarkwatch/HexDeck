@@ -20,11 +20,12 @@ It talks on two ports at once: the USB serial port (USB-Serial-JTAG, so plugging
 
 ### Listening modes (2.0)
 
-A HEXDECK 2.0 can ask the scanner to stop surveying and listen instead. A mode ends 10 seconds after the last request, or at once when a scan is asked for. All modes only receive.
+A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead. A mode ends 10 seconds after the last request, or at once when a scan is asked for. All modes only receive.
 
 | Mode | Radio | Used by |
 | --- | --- | --- |
 | `SNIFF`, `SNIFF5` | Monitor mode, hopping both bands or 5 GHz only, 200 ms per channel | Deauth Alarm |
+| `NAMES`, `NAMES5` | As above, reporting which radio uses which network name (2.2) | Fake AP |
 | `RID` | Monitor mode, mostly channel 6, also 1, 11, 44 and 149 | Drone ID |
 | `TRACK` | Monitor mode on one channel, signal of one BSSID | Signal Finder at 5 GHz |
 | `ZIGBEE` | Wi-Fi off, 802.15.4 radio on channels 11–26, 220 ms each | Zigbee Scan |
@@ -39,7 +40,7 @@ The listening modes and the relay have not run on hardware yet.
 
 - **Boot:** hieroglyph rain, the HEXDECK wordmark wipes in with a gold shimmer, then *DUAL-BAND SCANNER*.
 - **Live view:** per-channel bars for 2.4 GHz (1–13) and 5 GHz (36–165). A gold sweep line follows the radio across the bands while it scans; bars ease to each new result. Below: the AP total, the split by band and a ticker of the strongest networks. A red **LINK** badge names the HEXDECK that last asked for a scan.
-- **Listening modes:** a radar with a red pulse and a counter for deauths and drones, an energy meter for Zigbee channels, and a large signal reading for Signal Finder.
+- **Listening modes:** a radar with a red pulse and a counter for deauths, drones or frames read, an energy meter for Zigbee channels, and a large signal reading for Signal Finder.
 - **BOOT button:** tap to switch to the five strongest networks with band tags and signal bars; hold for a second to replay the intro.
 
 `tools/preview/preview.cpp` renders the screen on a PC with made-up scan data, and `tools/make_assets.py` rebuilds `C5Assets.h` from the site's wordmark and glyph art.
@@ -49,16 +50,17 @@ The listening modes and the relay have not run on hardware yet.
 One message per line, `\n` terminated:
 
 ```
-scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes      every second
+scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names every second
                   HXS1 BEGIN <seq>
                   HXS1 AP <bssid> <channel> <rssi> <auth> <ssid> [w]   one per network; w: WPS on
                   HXS1 END <seq> <count>     or     HXS1 FAIL <seq>
                   HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
-                  HXS1 MODE SCAN|SNIFF|SNIFF5|RID|ZIGBEE|TRACK <bssid> <channel>
+                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
+                  HXS1 NAME <channel> <rssi> <bssid> <ssid>        each pair once per 4 s
                   HXS1 RID <mac> <rssi> <25-byte message as hex>
                   HXS1 ZB <channel> <frames> <energy dBm>
                   HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>    Thread or Zigbee

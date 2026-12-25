@@ -1,0 +1,181 @@
+// Demo mode: made-up networks, devices and alerts for filming or showing the
+// screens without giving away real names, addresses or places. Included in
+// main.cpp after the survey state. While it is on no radio is read, and nothing
+// is saved: not logger rounds, not the home network, not known devices.
+namespace demo {
+inline bool enabled=false;
+uint32_t stepAt=0, openedAt=0;
+Page last=Page::Home;
+int beat=0;                    // steps since the open screen was entered, five a second
+
+struct Net { const char *name, *mac; uint8_t channel, auth; bool wps; int8_t rssi; };
+constexpr Net nets[]={
+    {"Pharaoh Home","F4:F5:0B:5E:19:C2",6,7,false,-39},     {"Pharaoh Home","F4:F5:0B:5E:19:C3",44,6,false,-46},
+    {"Nile Cafe","F4:92:BF:31:7A:04",1,0,false,-51},        {"Nile Cafe","F4:92:BF:31:7A:15",36,3,false,-55},
+    {"Sphinx Studio","FC:34:97:80:2D:61",149,6,false,-58},  {"Lotus Guest","F8:BC:0E:4C:90:12",11,9,false,-60},
+    {"Oasis Router","F8:E9:03:17:C5:3A",11,3,true,-63},     {"Scarab Mesh","FC:3D:73:0B:66:21",1,3,false,-66},
+    {"Scarab Mesh","FC:3D:73:0B:66:25",157,3,false,-69},    {"Papyrus Office","F8:73:94:A2:08:4F",100,5,false,-71},
+    {"HP-Print-Cairo","F8:0D:AC:55:71:9E",3,4,false,-73},   {"Obelisk IoT","FC:F5:C4:29:E3:70",11,3,false,-76},
+    {"Old Kingdom","E8:FC:AF:93:14:B8",9,2,false,-80},      {"[Hidden]","F4:E2:C6:0D:4A:33",6,3,false,-83},
+    {"Karnak Lab","FC:C2:33:6E:52:D7",13,6,false,-86},      {"Delta Cam","FC:75:16:48:BB:09",4,3,false,-89}};
+constexpr int Nets=sizeof(nets)/sizeof(*nets);
+constexpr uint32_t LanBase=0xC0A83200, LanOwn=LanBase|42, LanRouter=LanBase|1;     // 192.168.50.x
+constexpr char LanName[]="Pharaoh Home";
+struct Host { uint8_t last; const char *mac; };
+constexpr Host lan[]={{1,"F4:F5:0B:5E:19:C1"},{12,"F8:5C:24:20:71:AA"},{23,"FC:FC:48:3B:90:0C"},{37,"DC:A6:32:77:1E:42"},
+    {42,"FC:E8:C0:12:34:56"},{57,"FC:E9:D8:66:03:1F"},{64,"D2:4F:81:0A:C7:35"},{101,"F8:0D:AC:55:71:9E"},{118,"F8:B2:2C:9D:40:E8"},
+    {140,"EC:C4:0D:28:6B:91"},{163,"90:09:D0:4E:12:7C"},{188,"F8:95:C7:B3:05:DA"},{204,"CC:3B:FB:71:C8:26"},{231,"FC:F5:C4:F0:9A:17"}};
+constexpr int NewHost=231;                              // not among the known devices
+
+int wobble(int size) { return int(darkwatch::fx::scramble(beat*31+stepAt)%(2*size+1))-size; }
+// Fills the survey list and returns how many networks it holds.
+int survey() {
+    int n=0;
+    for (auto &d:nets) {
+        auto &a=aps[n++];
+        a={};
+        snprintf(a.name,sizeof(a.name),"%s",d.name);
+        snprintf(a.address,sizeof(a.address),"%s",d.mac);
+        a.rssi=d.rssi+int(darkwatch::fx::scramble(millis()/1000+n*77)%5)-2;
+        a.channel=d.channel; a.security=wifi_auth_mode_t(d.auth); a.wps=d.wps;
+    }
+    return n;
+}
+int adverts() {
+    struct Item { const char *name, *mac; bool random; int8_t rssi; uint8_t size, data[24]; };
+    static const Item items[]={
+        {"Nefertiti Buds","4C:11:AE:20:5D:31",true,-47,12,{2,1,6,3,3,0x2C,0xFE,4,9,'B','u','d'}},
+        {"[Unnamed]","5B:7E:02:94:C3:1A",true,-56,13,{2,1,0x1A,9,0xFF,0x4C,0,0x10,5,1,0x18,0x3C,0x2A}},
+        {"Anubis Watch","E1:33:70:0F:6B:92",true,-61,11,{2,1,6,3,3,0x0D,0x18,3,0x19,0xC1,0}},
+        {"Tomb Sensor 3","FC:F5:C4:08:77:E0",false,-68,14,{2,1,6,10,0x16,0x1A,0x18,0x64,0x0A,0xD7,0x08,0x5C,0x01,0x40}},
+        {"Sphinx Speaker","F8:5C:24:9A:13:6D",false,-74,7,{2,1,6,3,3,0x0B,0x11}},
+        {"[Unnamed]","71:C0:5E:88:4D:02",true,-82,11,{2,1,6,7,0xFF,6,0,1,9,0x20,0x02}}};
+    int n=0;
+    for (auto &d:items) {
+        if (n==int(sizeof(ble::devices)/sizeof(*ble::devices))) break;
+        auto &b=ble::devices[n++];
+        b={};
+        snprintf(b.name,sizeof(b.name),"%s",d.name);
+        snprintf(b.address,sizeof(b.address),"%s",d.mac);
+        b.rssi=d.rssi+int(darkwatch::fx::scramble(millis()/1000+n*55)%5)-2;
+        b.randomAddress=d.random; b.connectable=d.size!=13;
+        b.length=d.size; memcpy(b.payload,d.data,d.size);
+    }
+    return n;
+}
+
+// ---- what the live tools hear ----
+void scannerSays(const char *format,...) __attribute__((format(printf,1,2)));
+void scannerSays(const char *format,...) {
+    char text[120];
+    va_list args; va_start(args,format); vsnprintf(text,sizeof(text),format,args); va_end(args);
+    dualband::parseLive(text);
+}
+void gpsSays(const char *body) {
+    uint8_t sum=0;
+    for (auto p=body;*p;++p) sum^=uint8_t(*p);
+    char text[96]; snprintf(text,sizeof(text),"$%s*%02X",body,sum);
+    arsenal::nmea(live::gps,text,millis());
+}
+void satellites() {                       // the pyramids of Giza
+    unsigned s=beat/5;
+    char text[90];
+    snprintf(text,sizeof(text),"GNRMC,09%02u%02u,A,2958.75%02u,N,03108.05%02u,E,001.6,042.0,010126,,,A",(s/60)%60,s%60,(s*3)%100,(s*2)%100); gpsSays(text);
+    gpsSays("GNGGA,090000,2958.7500,N,03108.0500,E,1,09,0.8,62.0,M,15.0,M,,");
+    gpsSays("GPGSV,3,1,11,01,40,083,46,02,17,308,41,12,07,344,18,14,62,228,45");
+    gpsSays("GPGSV,3,2,11,15,28,140,39,17,75,040,48,19,12,190,,22,33,265,33");
+    gpsSays("GAGSV,1,1,03,31,55,120,44,33,21,020,28,36,48,310,36");
+}
+void tags() {
+    struct Tag { int from, every, rssi; bool company; uint8_t id0, id1, data[3]; };
+    static const Tag all[]={{2,3,-49,true,0x4C,0,{0x12,0x19,0x10}},{14,4,-67,false,0xED,0xFE,{2,0,0}},
+        {30,5,-74,false,0x5A,0xFD,{0x12,0,0}},{52,6,-81,false,0xAA,0xFE,{0x41,0,0}}};
+    int k=0;
+    for (auto &t:all) {
+        ++k;
+        if (beat<t.from || beat%t.every) continue;
+        live::Advert a{};
+        for (int i=0;i<6;++i) a.mac[i]=0xC0+k*29+i*17;
+        a.random=true; a.rssi=t.rssi+wobble(3); a.length=31;
+        a.payload[0]=30; a.payload[1]=t.company?0xFF:0x16; a.payload[2]=t.id0; a.payload[3]=t.id1;
+        memcpy(a.payload+4,t.data,3);
+        live::offer(a);
+    }
+}
+void drones() {
+    auto put=[](uint8_t *p,int32_t v) { for (int i=0;i<4;++i) p[i]=uint32_t(v)>>(8*i); };
+    for (int k=0;k<3;++k) {
+        if (beat<4+k*18 || (beat+k)%4) continue;
+        live::Rid r{};
+        for (int i=0;i<6;++i) r.mac[i]=k*40+i*13+2;
+        r.wifi=true; r.rssi=-56-k*11+wobble(2);
+        r.message[0]=0x02; r.message[1]=0x12;
+        snprintf(reinterpret_cast<char*>(r.message+2),21,"DEMO5FH%dC00%d",k+3,k*37+201);
+        live::rids.put(r);
+        // Slow circles around the pyramids.
+        float a=beat*.012f*(k==1?-1:1)+k*2.1f, far=.0012f+.0011f*k;
+        memset(r.message,0,sizeof(r.message));
+        r.message[0]=0x12; r.message[1]=k==2?0x10:0x20; r.message[2]=90; r.message[3]=k==2?0:36+8*k;
+        put(r.message+5,int32_t((29.9792+far*std::sin(a))*1e7)); put(r.message+9,int32_t((31.1342+far*std::cos(a))*1e7));
+        int up=2*(1000+(k==2?0:58+30*k)); r.message[17]=up; r.message[18]=up>>8;
+        live::rids.put(r);
+        memset(r.message,0,sizeof(r.message));
+        r.message[0]=0x42; put(r.message+2,int32_t(299770000+k*4000)); put(r.message+6,int32_t(311310000+k*7000));
+        live::rids.put(r);
+    }
+}
+void kicks() {
+    if (beat%2) return;
+    int t=(beat/2)%80, n=t==9||t==47?1:t>=20&&t<34?6+t%4:0;
+    scannerSays("STAT %d %d %d",t%3?6:44,34+wobble(9),n);
+    if (n && t%2) scannerSays("DEAUTH 6 %d D F4:F5:0B:5E:19:C2 F4:F5:0B:5E:19:C2 %s 7",-44+wobble(4),t%3?"ff:ff:ff:ff:ff:ff":"FC:FC:48:3B:90:0C");
+}
+void meshes() {
+    int i=beat%16;
+    scannerSays("ZB %d %d -%d",11+i,(i==4||i==9)?7:i==14?2:0,i==4?48:i==9?57:i==14?70:84+wobble(8));
+    if (i==4) scannerSays("ZN 1a62 15 %x -58 Z",beat/16);
+    if (i==9) scannerSays("ZN f00d 20 %x -66 T",(beat/16)&3);
+    if (i==14 && beat>40) scannerSays("ZN 8c11 25 0 -81 Z");
+}
+void names() {
+    static const char *asked[]={"Airport Free WiFi","Hotel Lobby","Nile Cafe","Pharaoh Home","Coffee Corner","Office Guest"};
+    if (!(beat%5)) scannerSays("STAT %d %d 0",1+(beat/5)%13,60+wobble(20));
+    auto call=[](const char *mac,const char *name,int channel,int rssi) {
+        live::Called c{};
+        dualband::parseMac(mac,c.mac); snprintf(c.name,sizeof(c.name),"%s",name);
+        c.channel=channel; c.rssi=rssi;
+        live::calls.put(c);
+    };
+    auto &n=nets[beat%Nets];
+    if (strcmp(n.name,"[Hidden]")) call(n.mac,n.name,n.channel,n.rssi+wobble(2));
+    if (beat>40 && !(beat%9)) call("02:C0:CA:7E:66:6D",asked[(beat/9)%6],6,-43+wobble(3));
+}
+// The signal of whatever Signal Finder is after: a walk there and back.
+int approach(uint32_t now) { return int(-66+24*std::sin((now-openedAt)/6500.f-1.2f)+2*std::sin(now/410.f)); }
+
+void hostsTick(uint32_t now) {
+    if (!arp::running || (arp::sentAt && now-arp::sentAt<70)) return;
+    arp::sentAt=now?now:1;
+    for (auto &h:lan) if (h.last>=arp::next && h.last<arp::next+arp::Batch) {
+        uint8_t mac[6]; dualband::parseMac(h.mac,mac);
+        arp::add(LanBase|h.last,mac);
+    }
+    arp::next+=arp::Batch;
+    if (arp::next>=512) arp::running=false;
+}
+// Feeds the open tool. Everything goes through the same parsers as real data.
+void feed(uint32_t now) {
+    if (page!=last || int32_t(now-openedAt)<0) { last=page; openedAt=stepAt=now; beat=0; }
+    if (now-stepAt<200) return;
+    stepAt=now; ++beat;
+    if (!(beat%5) || beat==1) satellites();
+    switch (page) {
+    case Page::Tracker: tags(); break;
+    case Page::Drone: drones(); break;
+    case Page::Deauth: kicks(); break;
+    case Page::Zigbee: meshes(); break;
+    case Page::Fake: names(); break;
+    default: break;
+    }
+}
+}

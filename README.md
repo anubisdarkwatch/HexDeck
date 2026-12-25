@@ -4,6 +4,8 @@
 
 HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5 and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers and drones, grade Wi-Fi security, watch for deauth attacks, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
 
+**New in 2.2:** Home Guard watches your own network for impostors and weaker security, Fake AP spots a radio posing as many networks, addresses show who made the device, and Demo mode fills the screens with made-up data for filming. These pass host tests but have not run on hardware yet.
+
 **New in 2.1:** an animated opening, and updates over Wi-Fi on every board except the two CYDs. 2.1.1 makes the opening much smoother. Updates over Wi-Fi have not run on hardware yet.
 
 **New in 2.0:** eight more tools, three home pages with new artwork, and a moving display on every screen. The new tools pass host tests with made-up data but have not run on hardware yet.
@@ -16,16 +18,16 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 
 | Board | Version | Chip | Download |
 | --- | --- | --- | --- |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.1.1 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.1.1.bin) |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.1.1 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.1.1.bin) |
-| M5Stack Tab5 · pre-V3 | 2.1.1 · dual-band link untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.1.1.bin) |
-| ESP32-8048S043C · 4.3″ | 2.1.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.1.1.bin) |
-| ESP32-8048S050C · 5″ | 2.1.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.1.1.bin) |
-| ESP32-8048S070C · 7″ | 2.1.1 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.1.1.bin) |
-| ESP32-2432S028R · 2.8″ CYD | Lite 2.1.1 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.1.1.bin) |
-| ESP32-2432S032 · 3.2″ CYD | Lite 2.1.1 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.1.1.bin) |
-| M5Stack Core2 | Lite 2.1.1 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.1.1.bin) |
-| M5Stack CoreS3 | Lite 2.1.1 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.1.1.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.2.0 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.2.0.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.2.0 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.2.0.bin) |
+| M5Stack Tab5 · pre-V3 | 2.2.0 · dual-band link untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.2.0.bin) |
+| ESP32-8048S043C · 4.3″ | 2.2.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.2.0.bin) |
+| ESP32-8048S050C · 5″ | 2.2.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.2.0.bin) |
+| ESP32-8048S070C · 7″ | 2.2.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.2.0.bin) |
+| ESP32-2432S028R · 2.8″ CYD | Lite 2.2.0 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.2.0.bin) |
+| ESP32-2432S032 · 3.2″ CYD | Lite 2.2.0 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.2.0.bin) |
+| M5Stack Core2 | Lite 2.2.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.2.0.bin) |
+| M5Stack CoreS3 | Lite 2.2.0 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.2.0.bin) |
 
 Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, select **Connect device**, pick its serial port and review the confirmation. The installer checks the chip and silicon revision. The LILYGO and Tab5 both report an ESP32-P4, so you must choose the physical model. The 4.05″ LILYGO TFT and Tab5 V3 are unsupported.
 
@@ -33,13 +35,13 @@ Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, se
 
 ## Dual-band Wi-Fi: the C5 scanner add-on
 
-HEXDECK's own radios hear 2.4 GHz only. Add an ESP32-C5 board running the **HEXDECK C5 scanner** firmware and Wi-Fi Survey, the channel map, Watch Mode and Field Logger cover **2.4 and 5 GHz**. The scanner sweeps both bands without pause; HEXDECK asks it for each scan and shows “2.4 + 5 GHz” on the survey screen when it is connected. Unplug it and HEXDECK goes back to its own radio. Scanner firmware 2.0 also listens for deauths on both bands, drone Remote ID, Zigbee and Thread networks, and single 5 GHz access points for Signal Finder. 6 GHz (Wi-Fi 6E/7) is not possible: no ESP32 radio receives it.
+HEXDECK's own radios hear 2.4 GHz only. Add an ESP32-C5 board running the **HEXDECK C5 scanner** firmware and Wi-Fi Survey, the channel map, Watch Mode and Field Logger cover **2.4 and 5 GHz**. The scanner sweeps both bands without pause; HEXDECK asks it for each scan and shows “2.4 + 5 GHz” on the survey screen when it is connected. Unplug it and HEXDECK goes back to its own radio. Scanner firmware 2.0 also listens for deauths on both bands, drone Remote ID, Zigbee and Thread networks, and single 5 GHz access points for Signal Finder. Fake AP needs scanner firmware 2.2. 6 GHz (Wi-Fi 6E/7) is not possible: no ESP32 radio receives it.
 
 | Scanner board | Connects by | Download |
 | --- | --- | --- |
-| LilyGO T-Dongle-C5 | Plugs into the Tab5's USB-A port, or 3 wires to its TX/RX pads. Its screen shows a live 2.4/5 GHz channel display | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.0.0.bin) |
-| Seeed XIAO ESP32C5 | 3 wires: D6 (TX), D7 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-XIAO-ESP32C5-v2.0.0.bin) |
-| Espressif ESP32-C5-DevKitC-1 | 3 wires: GPIO4 (TX), GPIO5 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.0.0.bin) |
+| LilyGO T-Dongle-C5 | Plugs into the Tab5's USB-A port, or 3 wires to its TX/RX pads. Its screen shows a live 2.4/5 GHz channel display | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.2.0.bin) |
+| Seeed XIAO ESP32C5 | 3 wires: D6 (TX), D7 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-XIAO-ESP32C5-v2.2.0.bin) |
+| Espressif ESP32-C5-DevKitC-1 | 3 wires: GPIO4 (TX), GPIO5 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.2.0.bin) |
 
 Flash the scanner with the same [installer](https://anubisdarkwatch.github.io/HexDeck/) (it is listed under *C5 dual-band scanner*). Then wire it to the HEXDECK's link pins. TX and RX can go either way round: HEXDECK tries both until it hears the scanner, except on the 3.2″ CYD, where GPIO35 can only receive.
 
@@ -85,8 +87,9 @@ Every board runs the same tools, grouped on three home pages with a settings tab
 See every access point in range: 2.4 GHz, plus 5 GHz with a C5 scanner attached.
 - Listens passively on each channel for 300 ms, without sending probe requests. Hidden networks are included.
 - Lists access points strongest first, each with a signal meter, channel and signal in dBm. Page through long lists.
-- Tap a network to see its name (SSID), BSSID (MAC address), channel, signal and security type, such as WPA2 or open.
+- Tap a network to see its name (SSID), BSSID (MAC address), maker, channel, signal and security type, such as WPA2 or open.
 - From there, **WATCH** tracks it in Watch Mode and **Find signal** opens it in Signal Finder.
+- The maker comes from the public IEEE address list built into the firmware. Private, randomised addresses have none.
 
 #### BLE Explorer
 See nearby Bluetooth Low Energy devices and what they broadcast.
@@ -126,6 +129,20 @@ Grades every network it hears from A to F.
 - Lists the weakest first, with the reason in a few words. Tap one for its details.
 - Warns about a possible fake copy: two networks with the same name where one is open and the other wants a password.
 
+#### Home Guard
+Remember your own Wi-Fi and warn when something about it changes.
+- Open your network in Wi-Fi Survey and tap **Set home**. HEXDECK saves the router's radios with their security and WPS settings. Radios of the same name with the same kind of protection are added too, so mesh and dual-band routers work.
+- Warns when an unknown radio uses your network's name, when security gets weaker, or when WPS is switched on. A change has to show up in two scans in a row before it counts.
+- Checks every 15 seconds while the screen is open, and after every Wi-Fi Survey. Tap a warning for its details, then **Trust it** if it was you.
+- Points out devices that LAN Scan had not met on your network before.
+
+#### Fake AP
+Spot a radio that pretends to be many networks.
+- An honest access point uses one address per network name. Attack tools of the “Pineapple” kind answer to every name nearby phones ask for.
+- Any radio that uses three or more names within a minute turns red, with the number of names and the first two it used. Tap it to walk toward it with Signal Finder.
+- Covers 2.4 GHz on the board's own radio and adds 5 GHz with a C5 scanner. The Tab5 needs the scanner, version 2.2 or later, for both bands. The T-Display-P4 cannot run this tool.
+- It only listens, and never sends bait of its own. A fake that copies a single name does not show up here: Home Guard and Security Check look for those.
+
 #### Tracker Finder
 Find item trackers near you: AirTags and other Find My items, Tile, Galaxy SmartTag, Google Find Hub tags and Chipolo.
 - The closer a tag sits to the middle of the radar, the stronger its signal.
@@ -158,6 +175,7 @@ Join a Wi-Fi network you have access to and check it.
 List the devices on a network you joined.
 - Asks each of the 254 addresses in your part of the network who is there (ARP), in about 8 seconds, then shows IP and MAC addresses.
 - Marks the router, HEXDECK itself and devices using a private, randomised MAC.
+- Shows who made each device. On the network you set as home in Home Guard, the first scan becomes the list of known devices and later ones mark newcomers **NEW**. Tap one to trust it.
 - Opens no ports and sends nothing beyond those ARP questions.
 
 #### Field Logger
@@ -180,6 +198,7 @@ Tune HEXDECK.
 - **Logger**: wait between automatic logger rounds, 30 s, 1, 2 or 5 minutes.
 - **Watch**: wait between Watch Mode checks, 10 s, 30 s, 1 or 2 minutes.
 - **Motion**: turns the glyph rain and the moving screen effects on or off.
+- **Demo**: fills every screen with made-up networks, devices and alerts, for filming or showing HEXDECK without giving away real names, addresses or places. Radios are ignored and nothing is saved. The home pages say so in red, and a restart ends it.
 - **Update**: installs new versions over [Wi-Fi](#updates-over-wi-fi) and keeps your settings (not on the CYDs).
 - **Touch**: tap anywhere to see where the screen registers it and check alignment.
 
@@ -199,6 +218,6 @@ Use only where you have permission. Log files can contain device identifiers. Ke
 
 Each board has its own build instructions, tests and checksum file. HEXDECK Lite (`boards/lite`) shares the scan, watch and logging code and redraws the interface for 320 × 240. Board folders stay self-contained for the Arduino IDE, so shared sources are copied; `python3 tools/check_shared.py` fails if the copies drift. [CI](.github/workflows/ci.yml) runs the host tests, checksum and installer checks, and compiles every firmware target.
 
-The tool screens' list rows, signal meters, inspector panel, channel charts and WATCH action now use the same bevelled gold-and-ruby styling as the home menu. HEXDECK 1.4.0 (Sunton S3), Tab5 1.3.0 and Lite 1.1.0 added the C5 dual-band link (`DualBand.h`, shared by every board) and the 5 GHz channel map. The C5 scanner (`boards/c5-scanner`) is one sketch with three board builds. These compile and pass host tests, including a protocol parser test, but the link has not yet been run on hardware. 1.4.1, Tab5 1.3.1, Lite 1.1.1, LILYGO 1.3.2 and C5 scanner 1.0.1 retone the interface gold from bright yellow to the darker metallic gold of the menu icons; nothing else changes. 2.0.0 adds the eight new tools, the paged home screens and the animated instruments on every board, and the scanner's listening modes. 2.1.0 adds the animated opening (`Boot.h`) and Wi-Fi updates (`Ota.h`, `Updater.h`); `Version.h` holds the version, and `web/manifest.py` writes the list the boards read. The [web installer](web/) runs entirely in the browser. The [published site files](docs/) include local fonts, previews, the Espressif loader and SHA-256 firmware manifest. The separate `gh-pages` branch serves these files at the root.
+The tool screens' list rows, signal meters, inspector panel, channel charts and WATCH action now use the same bevelled gold-and-ruby styling as the home menu. HEXDECK 1.4.0 (Sunton S3), Tab5 1.3.0 and Lite 1.1.0 added the C5 dual-band link (`DualBand.h`, shared by every board) and the 5 GHz channel map. The C5 scanner (`boards/c5-scanner`) is one sketch with three board builds. These compile and pass host tests, including a protocol parser test, but the link has not yet been run on hardware. 1.4.1, Tab5 1.3.1, Lite 1.1.1, LILYGO 1.3.2 and C5 scanner 1.0.1 retone the interface gold from bright yellow to the darker metallic gold of the menu icons; nothing else changes. 2.0.0 adds the eight new tools, the paged home screens and the animated instruments on every board, and the scanner's listening modes. 2.1.0 adds the animated opening (`Boot.h`) and Wi-Fi updates (`Ota.h`, `Updater.h`); `Version.h` holds the version, and `web/manifest.py` writes the list the boards read. 2.2.0 adds Home Guard, Fake AP, maker names and Demo mode: `Ward.h` holds the rules, `Demo.h` the made-up data, and `tools/makers.py` packs the IEEE list into `Makers.h`. The [web installer](web/) runs entirely in the browser. The [published site files](docs/) include local fonts, previews, the Espressif loader and SHA-256 firmware manifest. The separate `gh-pages` branch serves these files at the root.
 
 ![Tab5 startup and menu](docs/preview.gif)

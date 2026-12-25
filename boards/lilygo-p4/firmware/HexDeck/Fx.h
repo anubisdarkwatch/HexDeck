@@ -225,54 +225,6 @@ struct Even {
 inline void strip(Tool tool,int left,int top,int w,int h,uint32_t now) {
     const float t=now/1000.f;
     switch (tool) {
-    case Tool::Deauth:
-        // Heartbeat: flat, then a sharp spike.
-        trace(left,top,w,h,[&](int x) {
-            float u=fraction(x*3.f/w);
-            float v=.42f+.05f*std::sin(u*25);
-            if (u>.40f && u<.46f) v+=(u-.40f)*8.f;
-            else if (u>=.46f && u<.54f) v+=.48f-(u-.46f)*11.f;
-            else if (u>=.54f && u<.60f) v+=-.40f+(u-.54f)*6.6f;
-            return v;
-        },Pulse{int(fraction(t*.38f)*w),w});
-        break;
-    case Tool::Watch:
-        trace(left,top,w,h,[&](int x) {
-            float u=x/float(w);
-            return .5f+.42f*std::sin(u*13-t*2.4f)*std::sin(u*3.1416f)*std::cos(u*4+t*.7f);
-        },Pulse{int(fraction(t*.30f)*w),w});
-        break;
-    case Tool::Security: {
-        // Shields light up as a check runs across them.
-        int pitch=h/2;
-        float columns=w/float(pitch), head=fraction(t*.32f)*(columns+7);
-        paint(left,top,w,h,[&](int x,int y)->uint16_t {
-            int c=x/pitch,r=y/pitch,u=x%pitch,v=y%pitch,m=pitch-3;
-            if ((c+1)*pitch>w || u>=m || v>=m) return black;
-            int cut=std::max(0,v-m/2);
-            if (u<cut || u>=m-cut) return black;
-            bool edge=u==cut || u==m-1-cut || !v;
-            float d=head-c-r*.6f;
-            uint16_t ink=scramble(c*7+r+101)%7==0?red:gold;
-            float glow=d>0 && d<7?1-d/7:0;
-            return edge?blend(outline,ink,level(glow+.15f)):blend(black,ink,level(glow*.62f));
-        });
-        break; }
-    case Tool::Tracker: {
-        // Pings spread from a tag and light the marks they reach.
-        float cx=h*.5f,cy=h*.5f;
-        paint(left,top,w,h,[&](int x,int y)->uint16_t {
-            float dx=x-cx,dy=y-cy,r=std::sqrt(dx*dx+dy*dy);
-            if (r<h*.13f) return light;
-            if (r<h*.22f) return red;
-            float p=fraction(r/(h*1.15f)-t*.55f);
-            float fade=1-r/(w*1.02f);
-            float v=p>.80f?(p-.80f)*5*fade:0;
-            // Only a cone of the ring, like a radio symbol.
-            if (std::fabs(dy)>dx*.62f+h*.12f) v=0;
-            return blend(black,r<w*.4f?red:gold,level(v));
-        });
-        break; }
     case Tool::Network: {
         // Packets hop between nodes.
         constexpr int nodes=5;

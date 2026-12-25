@@ -50,6 +50,7 @@ uint32_t kickWindow=0; int kickLines=0;
 volatile int trackBest=-128;
 uint8_t channel154=11;
 uint32_t hopAt=0;
+uint32_t forgotAt=0;
 
 void IRAM_ATTR onTrack(void *data,wifi_promiscuous_pkt_type_t) {
     auto *p=static_cast<wifi_promiscuous_pkt_t*>(data);
@@ -64,6 +65,8 @@ void request(char *words,Print &port,uint32_t now) {
     Mode m=Mode::Scan;
     if (!strcmp(name,"SNIFF")) m=Mode::Sniff;
     else if (!strcmp(name,"SNIFF5")) m=Mode::Sniff5;
+    else if (!strcmp(name,"NAMES")) m=Mode::Names;
+    else if (!strcmp(name,"NAMES5")) m=Mode::Names5;
     else if (!strcmp(name,"RID")) m=Mode::Drones;
     else if (!strcmp(name,"ZIGBEE")) m=Mode::Zigbee;
     else if (!strcmp(name,"TRACK")) {
@@ -84,14 +87,16 @@ void enter(Mode m,uint32_t now) {
     state.heard=state.alerts=0; state.trackRssi=-128;
     state.meshCount=0;
     for (auto &l:state.level) l=-100;
-    live::frames=live::kicks=0; live::rids.clear(); live::blows.clear();
+    live::frames=live::kicks=0; live::rids.clear(); live::blows.clear(); live::calls.clear();
+    live::forgetNames(); forgotAt=now;
+    live::wantNames=m==Mode::Names || m==Mode::Names5;
     seenFrames=seenKicks=0; statAt=now; trackBest=-128;
     switch (m) {
-    case Mode::Sniff:
+    case Mode::Sniff: case Mode::Names:
         memcpy(both,two,sizeof(two)); memcpy(both+sizeof(two),five,sizeof(five));
         sniff::start(both,sizeof(both),200);
         break;
-    case Mode::Sniff5: sniff::start(five,sizeof(five),200); break;
+    case Mode::Sniff5: case Mode::Names5: sniff::start(five,sizeof(five),200); break;
     case Mode::Drones: sniff::start(drones,sizeof(drones),500); break;
     case Mode::Track: {
         wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT|WIFI_PROMIS_FILTER_MASK_DATA};
@@ -115,6 +120,7 @@ void leave() {
     if (state.mode==Mode::Zigbee) { esp_ieee802154_sleep(); esp_ieee802154_disable(); esp_wifi_start(); delay(50); }
     else if (state.mode==Mode::Track) esp_wifi_set_promiscuous(false);
     else sniff::stop();
+    live::wantNames=false;
     state.mode=Mode::Scan;
 }
 
@@ -145,6 +151,14 @@ void wifiTick(uint32_t now) {
         put("HXS1 DEAUTH %u %d %c %02x:%02x:%02x:%02x:%02x:%02x %02x:%02x:%02x:%02x:%02x:%02x %02x:%02x:%02x:%02x:%02x:%02x %u\n",
             b.channel,b.rssi,b.kick.disassoc?'A':'D',f[0],f[1],f[2],f[3],f[4],f[5],s[0],s[1],s[2],s[3],s[4],s[5],
             t[0],t[1],t[2],t[3],t[4],t[5],b.kick.reason);
+    }
+    if (now-forgotAt>=4000) { forgotAt=now; live::forgetNames(); }   // names are repeated this often
+    live::Called c;
+    while (live::calls.take(c)) {
+        if (++kickLines>40) continue;
+        char hex[67];
+        for (int i=0;i<int(strlen(c.name));++i) sprintf(hex+2*i,"%02x",uint8_t(c.name[i]));
+        put("HXS1 NAME %u %d %02x:%02x:%02x:%02x:%02x:%02x %s\n",c.channel,c.rssi,c.mac[0],c.mac[1],c.mac[2],c.mac[3],c.mac[4],c.mac[5],hex);
     }
     live::Rid r;
     while (live::rids.take(r)) {

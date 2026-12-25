@@ -68,6 +68,9 @@ int main(){
     assert(live::rids.take(r) && r.message[0]==2 && r.message[2]=='1' && r.rssi==-60);
     say("HXS1 ZB 15 42 -61\nHXS1 ZB 9 1 -1\nHXS1 ZN 1a62 15 0f3c -70 Z\n");
     Zigbee z; assert(energy[4].frames==42 && energy[4].dbm==-61 && meshes.take(z) && z.pan==0x1a62 && z.source==0x0f3c && !z.thread);
+    say("HXS1 NAME 6 -47 02:C0:CA:7E:66:6D 436166c3\nHXS1 NAME 6 -47 02:C0:CA:7E:66:6D -\nHXS1 NAME 6 -47 02:C0:CA:7E:66 41\n");
+    live::Called c; assert(live::calls.take(c) && c.channel==6 && c.rssi==-47 && c.mac[5]==0x6D && !strcmp(c.name,"Caf\xc3") && !live::calls.take(c));
+    pretend=true; say("HXS1 TRK -99\n"); assert(trackRssi!=-99 && canName()); pretend=false; assert(!canName());
     say("HXS1 TRK -44\n"); assert(trackRssi==-44 && trackAt==now);
     say("HXS1 GPS $GNGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*59\n");
     say("$GNRMC,,V,,,,,,,,,,N*4D\n");

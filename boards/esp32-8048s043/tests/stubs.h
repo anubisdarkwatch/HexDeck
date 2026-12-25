@@ -3,26 +3,46 @@
 // preview. main.cpp's label(), header() and button() come from the includer.
 #pragma once
 #include <atomic>
+#include <cstdarg>
+#include <map>
+#include <string>
+#include <vector>
 enum wifi_auth_mode_t { WIFI_AUTH_OPEN,WIFI_AUTH_WPA2_PSK=3,WIFI_AUTH_WPA3_PSK=6,WIFI_AUTH_OWE=9,WIFI_AUTH_WPA_ENTERPRISE=16 };
 constexpr int WIFI_SCAN_RUNNING=-1, WL_CONNECTED=3;
 inline uint32_t ntohl(uint32_t v) { return __builtin_bswap32(v); }
 struct FakeWifi {
-    int scanComplete() { return 0; }
+    int finds=0;
+    int scanComplete() { return finds; }
     void scanDelete() {}
     int RSSI(int=0) { return -50; }
+    const uint8_t *BSSID(int=0) { static const uint8_t none[6]{}; return none; }
+    struct Name { const char *s; const char *c_str() const { return s; } };
+    Name SSID() { return {"HomeNet"}; }
     int link=WL_CONNECTED;
     int status() { return link; }
-    int scanNetworks(bool,bool,bool,int,int,const char*,const uint8_t*) { return 0; }
+    int scanNetworks(bool,bool,bool,int,int=0,const char* =nullptr,const uint8_t* =nullptr) { return -1; }
     uint32_t gatewayIP() { return ntohl(0xC0A80101); }
     uint32_t localIP() { return ntohl(0xC0A8012A); }
 } WiFi;
 struct AccessPoint { char name[33], address[18]; int rssi, channel; wifi_auth_mode_t security; bool wps; };
 AccessPoint aps[128];
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps } page;
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake } page;
 constexpr int Rows=5, Capacity=128;
+// What the next Home Guard scan finds.
+std::vector<AccessPoint> air;
+void readAp(int i,bool,AccessPoint &ap) { ap=air[i]; }
+// Saved settings.
+struct {
+    std::map<std::string,std::string> kept;
+    size_t putBytes(const char *k,const void *p,size_t n) { kept[k].assign(static_cast<const char*>(p),n); return n; }
+    size_t getBytes(const char *k,void *p,size_t n) { auto &v=kept[k]; if (v.size()>n) return 0; memcpy(p,v.data(),v.size()); return v.size(); }
+} prefs;
+bool prefsReady=true;
 bool bluetooth=false, failed=false;
-int first=0, count=0, focus=0, fieldPage=0;
+int first=0, count=0, total=0, focus=0, fieldPage=0;
+inline void esp_wifi_scan_stop() {}
+constexpr char BoardName[]="test";
 namespace radio { inline bool station() { return true; } }
 namespace ble {
 struct Device { char address[18],name[32]; int rssi; bool randomAddress,connectable; uint8_t payload[31],length; };
@@ -47,3 +67,12 @@ Release release{};
 void start(State) {}
 }
 #define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to GPIO17 and GPIO18. TX and RX can go either way round. Then take it where it can see the sky."
+#include "Makers.h"
+#include "Ward.h"
+#include "Demo.h"
+const char *maker(const char *address,bool ap=true) {
+    uint8_t mac[6];
+    if (!dualband::parseMac(address,mac)) return nullptr;
+    return ap?makers::ofRadio(mac):makers::find(mac);
+}
+const char *security(wifi_auth_mode_t s) { return s==0?"Open":s==6?"WPA3":s==7?"WPA2/WPA3":"WPA2"; }

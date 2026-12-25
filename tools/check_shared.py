@@ -15,9 +15,10 @@ identical = {
     tuple(boards): [fw + n for n in ['Advertisement.h', 'ChannelMap.h', 'DarkwatchAssets.h',
                                      'FieldCard.h', 'FieldFormat.h', 'GlyphRain.h', 'HexDeck.ino',
                                      'Monitor.h', 'Results.h', 'ToolIcons.h', 'DualBand.h', 'Arsenal.h',
-                                     'Live.h', 'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h', 'Pages.h', 'Tools.h']]
+                                     'Live.h', 'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h', 'Pages.h', 'Tools.h',
+                                     'Makers.h', 'Ward.h', 'Demo.h']]
                     + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py', 'tests/dualband.cpp',
-                       'tests/arsenal.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
+                       'tests/arsenal.cpp', 'tests/ward.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
     ('lilygo-p4', 'esp32-8048s043'): [fw + 'partitions.csv', 'tests/run.sh'],
 }
 # Lines allowed to differ between the LILYGO and ESP32-S3 ports.
@@ -44,7 +45,7 @@ for (a, b), files in similar.items():
 # word-wraps text for 320 x 240 panels.
 lite = root / 'lite/firmware/HexDeckLite/'
 for name in ['Advertisement.h', 'FieldCard.h', 'FieldFormat.h', 'Monitor.h', 'DualBand.h', 'Arsenal.h', 'Live.h', 'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h',
-             'Pages.h', 'Tools.h']:
+             'Pages.h', 'Tools.h', 'Makers.h', 'Ward.h', 'Demo.h']:
     if (lite / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
         errors.append(f'lite/{name} differs from esp32-8048s043')
 for name in ['Arsenal.h', 'Live.h']:

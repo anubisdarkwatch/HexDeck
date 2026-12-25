@@ -94,6 +94,9 @@ inline uint16_t splashPixel(int x,int y) {
     return y>=0 && y<assets::splash.h ? assets::splash.pixels[y*assets::splash.w+x] : black;
 }
 #include "Fx.h"
+inline bool demo=false;       // made-up data is showing: the home pages say so
+constexpr int iconEdge=assets::bigIcon;
+inline uint16_t iconPixel(int index,int i) { return assets::icons56[index*iconEdge*iconEdge+i]; }
 inline void icon(int index,int left,int top,bool big,int pulse=0) {
     int n=big?assets::bigIcon:assets::smallIcon;
     auto pixels=(big?assets::icons56:assets::icons22)+index*n*n;
@@ -134,7 +137,7 @@ inline void rule(int y,int span) {
 inline void masthead(bool touchReady) {
     image(6,6,assets::wordmark);
     image(222,4,assets::signature);
-    if (!touchReady) text(140,13,"TOUCH OFFLINE",assets::brand,red);
+    if (!touchReady || demo) text(140,13,touchReady?"DEMO MODE":"TOUCH OFFLINE",assets::brand,red);
     rule(39,26);
     fx::rule={39,78,126,194,242,2};
 }

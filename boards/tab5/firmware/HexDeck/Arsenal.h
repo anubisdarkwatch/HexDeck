@@ -135,6 +135,27 @@ inline bool kick(const uint8_t *f,int n,Kick &k) {
     k.disassoc=f[0]==0xA0;
     return true;
 }
+// The network name in a beacon or an answer to a phone's question, and who sent
+// it. False for other frames and for hidden names. name holds 33 bytes.
+inline bool announce(const uint8_t *f,int n,uint8_t *mac,char *name) {
+    if (n<38 || (f[0]!=0x80 && f[0]!=0x50)) return false;
+    for (int at=36;at+2<=n;at+=2+f[at+1]) {
+        int length=f[at+1];
+        if (at+2+length>n) return false;
+        if (f[at]) continue;
+        if (!length || length>32) return false;
+        bool blank=true;
+        for (int i=0;i<length;++i) {
+            uint8_t c=f[at+2+i];
+            blank&=!c;
+            name[i]=c>=32 && c<127?char(c):'?';
+        }
+        name[length]=0;
+        memcpy(mac,f+16,6);
+        return !blank;
+    }
+    return false;
+}
 // Remote ID over Wi-Fi: a vendor element in beacons, or a NAN service frame.
 template<class Each> int wifiRemoteId(const uint8_t *f,int n,Each each) {
     if (n<38) return 0;

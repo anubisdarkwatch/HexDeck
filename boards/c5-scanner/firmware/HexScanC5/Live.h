@@ -33,6 +33,21 @@ struct Advert { uint8_t mac[6]; bool random; int8_t rssi; uint8_t length, payloa
 // One 25-byte drone Remote ID message and how it arrived.
 struct Rid { uint8_t mac[6]; int8_t rssi; bool wifi; uint8_t message[arsenal::RidSize]; };
 struct Blow { arsenal::Kick kick; int8_t rssi; uint8_t channel; };
+// A radio using a network name, for Fake AP.
+struct Called { uint8_t mac[6]; int8_t rssi; uint8_t channel; char name[33]; };
+inline Queue<Called,16> calls;
+inline volatile bool wantNames=false;
+// Beacons repeat ten times a second. Passes each radio and name once until the
+// next forgetNames(), which the listening loop calls every few seconds.
+inline uint32_t heardNames[64];
+inline void forgetNames() { memset(heardNames,0,sizeof(heardNames)); }
+inline bool news(const Called &c) {
+    uint32_t key=(arsenal::hash(c.mac,6)*31)^arsenal::hash(reinterpret_cast<const uint8_t*>(c.name),strlen(c.name));
+    auto &slot=heardNames[key%64];
+    if (slot==key) return false;
+    slot=key;
+    return true;
+}
 inline Queue<Advert,24> adverts;
 inline Queue<Rid,12> rids;
 inline Queue<Blow,12> blows;
@@ -64,6 +79,12 @@ inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
         live::kicks=live::kicks+1;
         b.rssi=packet->rx_ctrl.rssi; b.channel=packet->rx_ctrl.channel;
         live::blows.put(b);
+        return;
+    }
+    if (live::wantNames) {
+        live::Called c{};
+        c.rssi=packet->rx_ctrl.rssi; c.channel=packet->rx_ctrl.channel;
+        if (arsenal::announce(f,n,c.mac,c.name) && live::news(c)) live::calls.put(c);
         return;
     }
     live::Rid r{};

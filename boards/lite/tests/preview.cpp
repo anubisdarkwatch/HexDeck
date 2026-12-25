@@ -30,7 +30,6 @@ struct Panel {
 #include "Version.h"
 using namespace darkwatch;
 #include "../../esp32-8048s043/tests/stubs.h"
-const char *security(wifi_auth_mode_t s){return s?"WPA2":"Open";}
 // label(), header() and button() as in main.cpp.
 int px(int v){return v*W/800;} int py(int v){return v*H/480;}
 struct ColorDisplay{static int px(int v){return v*W/800;} static int py(int v){return v*H/480;}};
@@ -69,14 +68,15 @@ int main(){
     header("BLE EXPLORER"); label(15,72,"2 advertisers  |  1-2  |  strongest first"); surveyRows();
     button(0,160,"Home"); button(160,240,"Rescan"); button(400,200,"Prev page"); button(600,200,"Next page"); dump("ble.ppm");
     bluetooth=false; count=5;
-    page=Page::Detail; header("ACCESS POINT"); toolMark(0); label(18,95,"HomeNet",3); label(18,174,"BSSID     a4:2b:b0:11:22:33");
-    label(18,228,"Channel   6   /   2.4 GHz"); label(18,282,"Signal    -41 dBm"); label(18,336,"Security  WPA2");
-    button(0,270,"Back to results"); button(270,270,"Find signal"); button(540,260,"Home"); dump("detail.ppm");
+    page=Page::Detail; header("ACCESS POINT"); toolMark(0); label(18,95,"HomeNet",3); label(18,154,"BSSID     a4:2b:b0:11:22:33");
+    label(18,204,"Maker     TP-Link"); label(18,254,"Channel   6   /   2.4 GHz"); label(18,304,"Signal    -41 dBm"); label(18,354,"Security  WPA2");
+    button(0,200,"Results"); button(200,200,"Find signal"); button(400,200,"Set home"); button(600,200,"Home"); dump("detail.ppm");
     page=Page::Home; header("SETTINGS"); toolMark(5);
-    label(18,95,"Logger interval    60 seconds after each save"); label(18,156,"Watch interval     30 seconds between checks");
-    label(18,217,"Motion             On: glyph rain and screen effects"); label(18,284,"Tap a control below to change the setting.");
+    label(18,90,"Logger interval    60 seconds after each save"); label(18,140,"Watch interval     30 seconds between checks");
+    label(18,190,"Motion             On: glyph rain and screen effects"); label(18,240,"Demo               On: all data is made up");
+    label(18,298,"Real radio data is ignored and nothing is saved.");
     label(18,348,"HEXDECK Lite " HEXDECK_VERSION "  /  M5Stack CoreS3");
-    button(0,133,"Logger"); button(133,133,"Watch"); button(266,134,"Motion",true); button(400,133,"Touch"); button(533,133,"Update"); button(666,134,"Home"); dump("settings.ppm");
+    button(0,114,"Logger"); button(114,114,"Watch"); button(228,114,"Motion",true); button(342,116,"Demo",true); button(458,114,"Touch"); button(572,114,"Update"); button(686,114,"Home"); dump("settings.ppm");
     header("WATCH MODE"); toolMark(3); label(18,83,"HomeNet",3); label(18,136,"Wi-Fi   a4:2b:b0:11:22:33");
     label(18,190,"ALERT: missed in 3 or more checks",3); label(18,246,"Last signal -41 dBm   |   125 s since last seen");
     label(18,293,"Channel 6   |   Changes 1   |   Previous 11"); label(18,352,"Auto on   |   14 checks   |   3 consecutive misses");

@@ -3,7 +3,8 @@
 // The scanner is an ESP32-C5 board that hears 2.4 and 5 GHz. It says HELLO
 // every second and answers "HXS1 SCAN <seq> <host>" with its next finished scan.
 // Scanner 2.0 adds modes: "HXS1 MODE <mode>" makes it listen for deauths, drones,
-// Zigbee or one access point until the mode stops being repeated.
+// Zigbee or one access point until the mode stops being repeated. Scanner 2.2
+// also reports which radio uses which network name.
 // The same UART also takes a GPS receiver's NMEA sentences, straight from the
 // module or relayed by the scanner.
 //
@@ -44,6 +45,8 @@ inline State state=State::Idle;
 inline uint32_t seq=0, startedAt=0;
 inline bool fromUsb=false;           // which transport answered last
 inline bool modes=false;             // the scanner takes MODE commands
+inline bool names=false;             // MODE NAMES among them
+inline bool pretend=false;           // demo mode: a made-up scanner; real ones are ignored
 inline uint32_t uartHeardAt=0;       // last good line on the UART, scanner or GPS
 
 // What the scanner reports in its listening modes.
@@ -200,6 +203,17 @@ inline int hexValue(char c) {
     if (c>='A'&&c<='F') return c-'A'+10;
     return -1;
 }
+// Network names travel as hex. out holds 33 bytes.
+inline void unhex(char *out,const char *hex) {
+    int n=0;
+    if (strcmp(hex,"-"))
+        for (int i=0;hex[i]&&hex[i+1]&&n<32;i+=2) {
+            int hi=hexValue(hex[i]), lo=hexValue(hex[i+1]);
+            if (hi<0||lo<0) break;
+            out[n++]=char(hi*16+lo);
+        }
+    out[n]=0;
+}
 // "HXS1 AP <bssid> <channel> <rssi> <auth> <ssid hex or -> [w]"   w: WPS is on
 inline void parseAp(char *s) {
     if (resultCount>=Max) return;
@@ -210,14 +224,7 @@ inline void parseAp(char *s) {
     snprintf(r.address,sizeof(r.address),"%s",bssid);
     for (char *p=r.address;*p;++p) if (*p>='a'&&*p<='f') *p-=32;   // match WiFi.BSSIDstr()
     r.channel=atoi(ch); r.rssi=atoi(rssi); r.auth=atoi(auth); r.wps=flags && strchr(flags,'w');
-    int n=0;
-    if (strcmp(ssid,"-"))
-        for (int i=0;ssid[i]&&ssid[i+1]&&n<32;i+=2) {
-            int hi=hexValue(ssid[i]), lo=hexValue(ssid[i+1]);
-            if (hi<0||lo<0) break;
-            r.name[n++]=char(hi*16+lo);
-        }
-    r.name[n]=0;
+    unhex(r.name,ssid);
     if (r.channel>0) ++resultCount;
 }
 inline bool parseMac(const char *s,uint8_t *mac) {
@@ -258,12 +265,19 @@ inline bool parseLive(char *s) {
         if (!f[4]) return true;
         meshes.put({uint16_t(strtoul(f[0],nullptr,16)),uint16_t(strtoul(f[2],nullptr,16)),
                     uint8_t(atoi(f[1])),int8_t(atoi(f[3])),*f[4]=='T'});
+    } else if (!strcmp(word,"NAME")) {          // NAME <channel> <rssi> <bssid> <ssid hex>
+        live::Called c{};
+        if (!f[3] || !parseMac(f[2],c.mac)) return true;
+        c.channel=atoi(f[0]); c.rssi=atoi(f[1]);
+        unhex(c.name,f[3]);
+        if (c.name[0]) live::calls.put(c);
     } else if (!strcmp(word,"TRK")) {           // TRK <rssi>
         if (f[0]) { trackRssi=atoi(f[0]); trackAt=millis(); }
     } else return false;
     return true;
 }
 inline void handle(char *s,bool usbPort) {
+    if (pretend) return;
     if (*s=='$') {
         if (arsenal::nmea(live::gps,s,millis()) && !usbPort) uartHeardAt=millis();
         return;
@@ -277,6 +291,7 @@ inline void handle(char *s,bool usbPort) {
         snprintf(scanner,sizeof(scanner),"%.*s",n,name);
         heardAt=millis();
         modes=strstr(name," modes")!=nullptr;
+        names=strstr(name," names")!=nullptr;
         if (state!=State::Waiting) fromUsb=usbPort;
         return;
     }
@@ -307,6 +322,7 @@ inline void begin() {
 #endif
 }
 inline void transmit(const char *line) {
+    if (pretend) return;
 #if defined(HEXDECK_LINK_USB)
     if (fromUsb) usb::write(line);
 #endif
@@ -343,8 +359,9 @@ inline void service() {
     // The scanner goes back to scanning by itself when these stop.
     if (mode[0] && millis()-modeAt>3000) repeatMode();
 }
-inline bool present() { return heardAt && millis()-heardAt<4000; }
-inline bool canListen() { return present() && modes; }
+inline bool present() { return pretend || (heardAt && millis()-heardAt<4000); }
+inline bool canListen() { return pretend || (present() && modes); }
+inline bool canName() { return pretend || (present() && names); }
 inline bool active() { return state!=State::Idle; }
 inline bool start(const char *host) {
     if (!present()) return false;
