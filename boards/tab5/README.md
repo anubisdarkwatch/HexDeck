@@ -1,10 +1,12 @@
-# HEXDECK 2.3.0 · Darkwatch Edition
+# HEXDECK 2.4.0 · Darkwatch Edition
 
 Anubis Darkwatch • M5Stack Tab5 • ESP32-P4 before revision 3.00
 
 **COMMAND THE SPECTRUM.**
 
-**2.3.0** adds [Camera Finder](../../README.md#camera-finder) and improves [Drone ID](../../README.md#drone-id): emergencies show in red, the pilot's message can be read, and Bluetooth 5 long range is heard with a C5 scanner. None of this has run on hardware yet.
+**2.4.0** lets an [ESP32-H2 module](../h2-module/) on the link pins supply Zigbee Scan and long-range Bluetooth. Nothing else changes, and it has not run on hardware yet.
+
+2.3.0 added [Camera Finder](../../README.md#camera-finder) and improved [Drone ID](../../README.md#drone-id): emergencies show in red, the pilot's message can be read, and Bluetooth 5 long range is heard with a C5 scanner. None of this has run on hardware yet.
 
 2.2.0 added [Home Guard](../../README.md#home-guard) and [Fake AP](../../README.md#fake-ap), showed who made each access point and network device, and brought a Demo mode (**Settings → Demo**) that fills the screens with made-up data for filming. On the Tab5, Fake AP needs a C5 scanner with firmware 2.2. None of this has run on hardware yet.
 
@@ -34,7 +36,7 @@ Keep your existing microSD card. HEXDECK checks `/HEXDECK/WIFI.TXT` first. If it
 
 ## Standard installation
 
-[Download the merged Tab5 v2.3.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.3.0.bin)
+[Download the merged Tab5 v2.4.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.4.0.bin)
 
 Use the pre-V3 Tab5 you used for the previous build. Check the P4 silicon revision if you have several Tab5s. This image targets revisions below 3.00. Back up any internal settings you want to keep. Writing a merged image replaces the previous app and the settings area.
 
@@ -43,7 +45,7 @@ Connect with a USB data cable. In ESP Tool, select the Tab5 port, add the single
 With esptool 5 on Windows, substitute the correct COM port.
 
 ~~~powershell
-py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.3.0.bin
+py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.4.0.bin
 ~~~
 
 ## Optional update with settings retained

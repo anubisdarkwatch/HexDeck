@@ -1,6 +1,8 @@
-# HEXDECK 2.3.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.4.0 · LILYGO T-Display-P4 AMOLED
 
-**2.3.0** adds [Camera Finder](../../README.md#camera-finder) and improves [Drone ID](../../README.md#drone-id): emergencies show in red and the pilot's message can be read. On this board Camera Finder hears only the Bluetooth part of a camera, and long-range drones are not heard. None of this has run on hardware yet.
+**2.4.0** changes nothing on this board. It keeps the version in step with the others.
+
+2.3.0 added [Camera Finder](../../README.md#camera-finder) and improved [Drone ID](../../README.md#drone-id): emergencies show in red and the pilot's message can be read. On this board Camera Finder hears only the Bluetooth part of a camera, and long-range drones are not heard. None of this has run on hardware yet.
 
 2.2.0 added [Home Guard](../../README.md#home-guard) and [Fake AP](../../README.md#fake-ap), showed who made each access point and network device, and brought a Demo mode (**Settings → Demo**) that fills the screens with made-up data for filming. Fake AP needs raw Wi-Fi frames, which this board cannot get, so it only explains what is missing. None of this has run on hardware yet.
 

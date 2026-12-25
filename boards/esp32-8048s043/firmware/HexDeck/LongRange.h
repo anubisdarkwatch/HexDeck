@@ -2,18 +2,18 @@
 // Drone Remote ID over Bluetooth 5, long range (coded PHY) included. Listens only.
 //
 // The Bluetooth libraries that come with the Arduino core leave extended
-// scanning out, but the radio controller in the ESP32-S3 and ESP32-C5 has it.
+// scanning out, but the radio controller in the ESP32-S3, C5 and H2 has it.
 // So while a drone tool listens, this file runs the controller itself with
 // standard HCI commands. The usual library must be shut down first and is
 // started again afterwards. If any step fails, start() returns false and stays
 // that way, and the caller goes back to ordinary Bluetooth 4 listening.
 #include "Live.h"
-#if defined(ARDUINO) && (CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C5)
+#if defined(ARDUINO) && (CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C5 || CONFIG_IDF_TARGET_ESP32H2)
 #include <Arduino.h>
 #include <esp32-hal-bt.h>
 #include <esp32-hal-alloc-ble-mem.h>
 #include <esp_bt.h>
-#if CONFIG_IDF_TARGET_ESP32C5
+#if !CONFIG_IDF_TARGET_ESP32S3
 #include <esp_hci_transport.h>
 #include <esp_hci_internal.h>
 #endif
@@ -38,7 +38,7 @@ inline void event(const uint8_t *e,int n) {
         });
     });
 }
-#if CONFIG_IDF_TARGET_ESP32C5
+#if !CONFIG_IDF_TARGET_ESP32S3
 inline int receive(hci_trans_pkt_ind_t type,uint8_t *data,uint16_t) {
     if (type!=HCI_EVT_IND) return -1;        // there are no connections, so nothing else comes
     event(data,2+data[1]);

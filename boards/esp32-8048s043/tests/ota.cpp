@@ -50,7 +50,7 @@ int main() {
     std::ifstream in("../../../docs/ota.txt");
     std::string published((std::istreambuf_iterator<char>(in)),{});
     assert(published.size()<2047);         // the boards read it into 2 KB
-    for (const char *key:{"s3","s5","s7","tab","lily-prev3","lily-v3","core2","cores3"}) {
+    for (const char *key:{"s3","s5","s7","tab","lily-prev3","lily-v3","crow-prev3","crow-v3","core2","cores3"}) {
         assert(find(published.c_str(),key,r) && !strcmp(r.version,HEXDECK_VERSION));
         std::ifstream f("../../../docs/firmware/"+std::string(r.file),std::ios::binary|std::ios::ate);
         assert(f && size_t(f.tellg())==AppOffset+r.size);

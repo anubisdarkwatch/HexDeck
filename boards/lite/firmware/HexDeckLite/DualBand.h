@@ -6,6 +6,8 @@
 // Zigbee or one access point until the mode stops being repeated. Scanner 2.2
 // also reports which radio uses which network name, and 2.3 finds roadside
 // cameras and hears long-range Bluetooth Remote ID.
+// An ESP32-H2 module (boards/h2-module) is a helper with no Wi-Fi. It says RADIO
+// instead of HELLO, takes ASSIST instead of MODE, and works next to a scanner.
 // The same UART also takes a GPS receiver's NMEA sentences, straight from the
 // module or relayed by the scanner.
 //
@@ -14,6 +16,9 @@
 //                                     both orientations until it hears HELLO,
 //                                     or GPS, so TX and RX may be wired either way.
 //   HEXDECK_LINK_FIXED                B can only be an input: A is TX, B is RX.
+//   HEXDECK_SLOT_A, HEXDECK_SLOT_B    UART pins of a slot for a plug-in radio
+//                                     module. Listens on each in turn, and only
+//                                     sends after it has heard one.
 //   HEXDECK_LINK_USB                  USB host port (ESP32-S3 / P4): talks to
 //                                     the C5's USB serial, e.g. a T-Dongle-C5.
 //   HEXDECK_LINK_POWER                Statement that turns on the ports' 5 V.
@@ -44,10 +49,15 @@ inline uint32_t heardAt=0;
 enum class State { Idle, Waiting, Done, Failed };
 inline State state=State::Idle;
 inline uint32_t seq=0, startedAt=0;
-inline bool fromUsb=false;           // which transport answered last
+enum class Port : uint8_t { Uart, Usb, Slot };
+inline Port scannerPort=Port::Uart;  // where the last HELLO came in
 inline bool modes=false;             // the scanner takes MODE commands
 inline bool names=false;             // MODE NAMES among them
 inline bool cams=false;              // MODE CAMS and long-range Remote ID
+inline char helper[24]="";           // a radio module's name from its last RADIO line
+inline uint32_t helperAt=0;
+inline Port helperPort=Port::Slot;
+inline bool helperMesh=false, helperFar=false;   // it does ZIGBEE, and RIDL
 inline bool pretend=false;           // demo mode: a made-up scanner; real ones are ignored
 inline uint32_t uartHeardAt=0;       // last good line on the UART, scanner or GPS
 
@@ -195,9 +205,31 @@ inline void next() {
 }
 #endif
 
+// ---- module slot ----
+#if defined(HEXDECK_SLOT_A)
+namespace slot {
+inline bool swapped=false, heard=false;
+inline uint32_t tried=0, heardAt=0;
+// Other modules fit the slot too and may drive these pins, so the sending pin
+// stays unconnected until a HEXDECK module has been heard.
+inline void start() {
+    Serial2.end();
+    int rx=swapped?HEXDECK_SLOT_A:HEXDECK_SLOT_B, tx=swapped?HEXDECK_SLOT_B:HEXDECK_SLOT_A;
+    if (!heard) { pinMode(tx,INPUT); tx=-1; }
+    Serial2.setRxBufferSize(4096);
+    Serial2.begin(115200,SERIAL_8N1,rx,tx);
+    tried=millis();
+}
+inline void answered() {
+    heardAt=millis();
+    if (!heard) { heard=true; start(); }
+}
+}
+#endif
+
 // ---- protocol ----
 struct Line { char text[120]; int length=0; };
-inline Line uartLine, usbLine;
+inline Line uartLine, usbLine, slotLine;
 
 inline int hexValue(char c) {
     if (c>='0'&&c<='9') return c-'0';
@@ -284,15 +316,29 @@ inline bool parseLive(char *s) {
     } else return false;
     return true;
 }
-inline void handle(char *s,bool usbPort) {
+inline bool helping() { return !pretend && helperAt && millis()-helperAt<4000; }
+inline void handle(char *s,Port port) {
     if (pretend) return;
     if (*s=='$') {
-        if (arsenal::nmea(live::gps,s,millis()) && !usbPort) uartHeardAt=millis();
+        if (arsenal::nmea(live::gps,s,millis()) && port==Port::Uart) uartHeardAt=millis();
         return;
     }
     if (strncmp(s,"HXS1 ",5)) return;
     s+=5;
-    if (!usbPort) uartHeardAt=millis();
+    if (port==Port::Uart) uartHeardAt=millis();
+#if defined(HEXDECK_SLOT_A)
+    if (port==Port::Slot) slot::answered();
+#endif
+    if (!strncmp(s,"RADIO ",6)) {               // RADIO <board> <version> [zigbee] [far]
+        const char *name=s+6, *space=strchr(name,' ');
+        int n=space?space-name:strlen(name);
+        snprintf(helper,sizeof(helper),"%.*s",n,name);
+        helperMesh=strstr(name," zigbee")!=nullptr;
+        helperFar=strstr(name," far")!=nullptr;
+        helperAt=millis(); helperPort=port;
+        return;
+    }
+    if (helping() && port==helperPort) { parseLive(s); return; }
     if (!strncmp(s,"HELLO ",6)) {
         char *name=s+6, *space=strchr(name,' ');
         int n=space?space-name:strlen(name);
@@ -301,20 +347,20 @@ inline void handle(char *s,bool usbPort) {
         modes=strstr(name," modes")!=nullptr;
         names=strstr(name," names")!=nullptr;
         cams=strstr(name," cams")!=nullptr;
-        if (state!=State::Waiting) fromUsb=usbPort;
+        if (state!=State::Waiting) scannerPort=port;
         return;
     }
     if (!strncmp(s,"GPS ",4)) { arsenal::nmea(live::gps,s+4,millis()); return; }
-    if (state!=State::Waiting && usbPort==fromUsb) { parseLive(s); return; }
-    if (state!=State::Waiting || usbPort!=fromUsb) return;
+    if (state!=State::Waiting && port==scannerPort) { parseLive(s); return; }
+    if (state!=State::Waiting || port!=scannerPort) return;
     if (!strncmp(s,"BEGIN ",6)) { if (strtoul(s+6,nullptr,10)==seq) resultCount=0; }
     else if (!strncmp(s,"AP ",3)) parseAp(s+3);
     else if (!strncmp(s,"END ",4)) { if (strtoul(s+4,nullptr,10)==seq) state=State::Done; }
     else if (!strncmp(s,"FAIL ",5)) { if (strtoul(s+5,nullptr,10)==seq) state=State::Failed; }
 }
-inline void feed(Line &line,int c,bool usbPort) {
+inline void feed(Line &line,int c,Port port) {
     if (c=='\r') return;
-    if (c=='\n') { line.text[line.length]=0; handle(line.text,usbPort); line.length=0; }
+    if (c=='\n') { line.text[line.length]=0; handle(line.text,port); line.length=0; }
     else if (line.length<(int)sizeof(line.text)-1) line.text[line.length++]=c;
     else line.length=0;
 }
@@ -326,19 +372,25 @@ inline void begin() {
 #if defined(HEXDECK_LINK_A)
     uart::start();
 #endif
+#if defined(HEXDECK_SLOT_A)
+    slot::start();
+#endif
 #if defined(HEXDECK_LINK_USB)
     usb::begin();
 #endif
 }
-inline void transmit(const char *line) {
+inline void transmit(const char *line,Port port) {
     if (pretend) return;
 #if defined(HEXDECK_LINK_USB)
-    if (fromUsb) usb::write(line);
+    if (port==Port::Usb) usb::write(line);
+#endif
+#if defined(HEXDECK_SLOT_A)
+    if (port==Port::Slot) Serial2.print(line);
 #endif
 #if defined(HEXDECK_LINK_A)
-    if (!fromUsb) Serial1.print(line);
+    if (port==Port::Uart) Serial1.print(line);
 #endif
-    (void)line;
+    (void)line; (void)port;
 }
 // ---- listening modes ----
 inline char mode[48]="";             // empty: plain scanning
@@ -346,8 +398,22 @@ inline uint32_t modeAt=0;
 inline void repeatMode() {
     char line[64];
     snprintf(line,sizeof(line),"HXS1 MODE %s\n",mode[0]?mode:"SCAN");
-    transmit(line);
+    transmit(line,scannerPort);
     modeAt=millis();
+}
+// The same for a radio module. What it can do: ZIGBEE and RIDL.
+inline char assist[16]="";
+inline uint32_t assistAt=0;
+inline void repeatAssist() {
+    char line[40];
+    snprintf(line,sizeof(line),"HXS1 ASSIST %s\n",assist[0]?assist:"OFF");
+    transmit(line,helperPort);
+    assistAt=millis();
+}
+inline void setAssist(const char *name) {
+    if (!strcmp(assist,name)) return;
+    snprintf(assist,sizeof(assist),"%s",name);
+    repeatAssist();
 }
 inline void setMode(const char *name) {
     if (!strcmp(mode,name)) return;
@@ -359,19 +425,28 @@ inline void setMode(const char *name) {
 // Call often: reads the transports and, until a scanner is heard, swaps UART pins.
 inline void service() {
 #if defined(HEXDECK_LINK_A)
-    for (int n=0;n<512 && Serial1.available();++n) feed(uartLine,Serial1.read(),false);
+    for (int n=0;n<512 && Serial1.available();++n) feed(uartLine,Serial1.read(),Port::Uart);
     if (millis()-uartHeardAt>6000 && millis()-uart::tried>2600) uart::next();
 #endif
+#if defined(HEXDECK_SLOT_A)
+    for (int n=0;n<512 && Serial2.available();++n) feed(slotLine,Serial2.read(),Port::Slot);
+    if (slot::heard && millis()-slot::heardAt>6000) { slot::heard=false; slot::start(); }
+    else if (!slot::heard && millis()-slot::tried>2600) { slot::swapped=!slot::swapped; slot::start(); }
+#endif
 #if defined(HEXDECK_LINK_USB)
-    for (int n=0,c;n<2048 && (c=usb::read())>=0;++n) feed(usbLine,c,true);
+    for (int n=0,c;n<2048 && (c=usb::read())>=0;++n) feed(usbLine,c,Port::Usb);
 #endif
     // The scanner goes back to scanning by itself when these stop.
     if (mode[0] && millis()-modeAt>3000) repeatMode();
+    if (assist[0] && millis()-assistAt>3000) repeatAssist();
 }
 inline bool present() { return pretend || (heardAt && millis()-heardAt<4000); }
 inline bool canListen() { return pretend || (present() && modes); }
 inline bool canName() { return pretend || (present() && names); }
 inline bool canSpot() { return pretend || (present() && cams); }
+inline bool helpMesh() { return helping() && helperMesh; }
+inline bool helpFar() { return helping() && helperFar; }
+inline bool canMesh() { return helpMesh() || canListen(); }
 inline bool active() { return state!=State::Idle; }
 inline bool start(const char *host) {
     if (!present()) return false;
@@ -379,7 +454,7 @@ inline bool start(const char *host) {
     snprintf(line,sizeof(line),"HXS1 SCAN %lu %s\n",(unsigned long)++seq,host);
     resultCount=0;
     mode[0]=0;                       // a scan request also ends any mode
-    transmit(line);
+    transmit(line,scannerPort);
     state=State::Waiting;
     startedAt=millis();
     return true;

@@ -7,7 +7,7 @@ targets={'xiao':('8MB','HexDeck-C5-Scanner-XIAO-ESP32C5'),
          'devkit':('4MB','HexDeck-C5-Scanner-ESP32-C5-DevKitC-1'),
          'tdongle':('16MB','HexDeck-C5-Scanner-LilyGO-T-Dongle-C5')}
 flash,name=targets[target]
-version='2.3.0'
+version='2.4.0'
 base=Path(__file__).resolve().parent
 esp=Path(os.environ.get('ARDUINO_DIRECTORIES_DATA',Path.home()/'.arduino15'))/'packages/esp32/tools/esptool_py/5.3.1/esptool'
 out=base.parents[1]/'docs/firmware'

@@ -30,7 +30,7 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1.67fr) minmax(406px,1fr);
 .device:after{width:5%;left:26%;background:linear-gradient(#f25a56,#8c1714)}
 .device img{display:block;width:100%;border-radius:1.6%/4%;aspect-ratio:1232/568;background:black}
 .device.tab img{aspect-ratio:16/9}
-.device.s3 img{aspect-ratio:5/3}
+.device.s3 img,.device.crow img{aspect-ratio:5/3}
 .device.lite{max-width:520px;margin:0 auto}
 .device.lite img{aspect-ratio:4/3}
 .device.c5{max-width:560px;margin:0 auto}

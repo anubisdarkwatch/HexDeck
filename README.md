@@ -2,7 +2,9 @@
 
 **COMMAND THE SPECTRUM.** · Anubis Darkwatch
 
-HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5 and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers, drones and plate cameras, grade Wi-Fi security, watch for deauth attacks, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
+HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5, Elecrow CrowPanel Advanced 5″ and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers, drones and plate cameras, grade Wi-Fi security, watch for deauth attacks, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
+
+**New in 2.4:** HEXDECK runs on the Elecrow CrowPanel Advanced 5″ (ESP32-P4), and Elecrow's plug-in ESP32-H2 module gives it Zigbee Scan and long-range drone listening. Both compile and pass host tests but have not run on hardware yet. The other boards gain support for the same module on their link pins; nothing else changes for them.
 
 **New in 2.3:** Camera Finder looks for Flock-style licence plate cameras by their Wi-Fi and Bluetooth. Drone ID shows emergencies in red, reads the pilot's own message and hears Bluetooth 5 long range. Both pass host tests but have not run on hardware yet.
 
@@ -12,7 +14,7 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 
 **New in 2.0:** eight more tools, three home pages with new artwork, and a moving display on every screen. The new tools pass host tests with made-up data but have not run on hardware yet.
 
-[Open the USB firmware installer](https://anubisdarkwatch.github.io/HexDeck/) · [LILYGO guide](boards/lilygo-p4/) · [Tab5 guide](boards/tab5/) · [Sunton ESP32-S3 guide](boards/esp32-8048s043/) · [HEXDECK Lite guide](boards/lite/) · [C5 scanner guide](boards/c5-scanner/)
+[Open the USB firmware installer](https://anubisdarkwatch.github.io/HexDeck/) · [LILYGO guide](boards/lilygo-p4/) · [Tab5 guide](boards/tab5/) · [CrowPanel guide](boards/crowpanel-p4/) · [Sunton ESP32-S3 guide](boards/esp32-8048s043/) · [HEXDECK Lite guide](boards/lite/) · [C5 scanner guide](boards/c5-scanner/) · [H2 module guide](boards/h2-module/)
 
 [![HEXDECK 2.1: the Survey home page with Tracker Finder, Deauth Alarm, Drone ID and Zigbee Scan, drawn by the firmware with sample data](docs/assets/hero.jpg)](https://anubisdarkwatch.github.io/HexDeck/)
 
@@ -20,18 +22,20 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 
 | Board | Version | Chip | Download |
 | --- | --- | --- | --- |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.3.0 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.3.0.bin) |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.3.0 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.3.0.bin) |
-| M5Stack Tab5 · pre-V3 | 2.3.0 · dual-band link untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.3.0.bin) |
-| ESP32-8048S043C · 4.3″ | 2.3.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.3.0.bin) |
-| ESP32-8048S050C · 5″ | 2.3.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.3.0.bin) |
-| ESP32-8048S070C · 7″ | 2.3.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.3.0.bin) |
-| ESP32-2432S028R · 2.8″ CYD | Lite 2.3.0 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.3.0.bin) |
-| ESP32-2432S032 · 3.2″ CYD | Lite 2.3.0 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.3.0.bin) |
-| M5Stack Core2 | Lite 2.3.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.3.0.bin) |
-| M5Stack CoreS3 | Lite 2.3.0 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.3.0.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.4.0 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.4.0.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.4.0 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.4.0.bin) |
+| M5Stack Tab5 · pre-V3 | 2.4.0 · dual-band link untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.4.0.bin) |
+| Elecrow CrowPanel Advanced 5″ · V1.0, V1.2 | 2.4.0 · experimental, untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.4.0.bin) |
+| Elecrow CrowPanel Advanced 5″ · V2.0 | 2.4.0 · experimental, untested on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V2.0-v2.4.0.bin) |
+| ESP32-8048S043C · 4.3″ | 2.4.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.4.0.bin) |
+| ESP32-8048S050C · 5″ | 2.4.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.4.0.bin) |
+| ESP32-8048S070C · 7″ | 2.4.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.4.0.bin) |
+| ESP32-2432S028R · 2.8″ CYD | Lite 2.4.0 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.4.0.bin) |
+| ESP32-2432S032 · 3.2″ CYD | Lite 2.4.0 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.4.0.bin) |
+| M5Stack Core2 | Lite 2.4.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.4.0.bin) |
+| M5Stack CoreS3 | Lite 2.4.0 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.4.0.bin) |
 
-Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, select **Connect device**, pick its serial port and review the confirmation. The installer checks the chip and silicon revision. The LILYGO and Tab5 both report an ESP32-P4, so you must choose the physical model. The 4.05″ LILYGO TFT and Tab5 V3 are unsupported.
+Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, select **Connect device**, pick its serial port and review the confirmation. The installer checks the chip and silicon revision. The LILYGO, Tab5 and CrowPanel all report an ESP32-P4, so you must choose the physical model. The 4.05″ LILYGO TFT and Tab5 V3 are unsupported.
 
 **A full install replaces your firmware and resets internal settings.** Back up first. The installer writes one merged image at `0x0`, leaves microSD and any C6 firmware alone, and verifies the write. For compatible Tab5 upgrades, [an app-only option](boards/tab5/#optional-update-with-settings-retained) is available separately.
 
@@ -41,15 +45,16 @@ HEXDECK's own radios hear 2.4 GHz only. Add an ESP32-C5 board running the **HEXD
 
 | Scanner board | Connects by | Download |
 | --- | --- | --- |
-| LilyGO T-Dongle-C5 | Plugs into the Tab5's USB-A port, or 3 wires to its TX/RX pads. Its screen shows a live 2.4/5 GHz channel display | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.3.0.bin) |
-| Seeed XIAO ESP32C5 | 3 wires: D6 (TX), D7 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-XIAO-ESP32C5-v2.3.0.bin) |
-| Espressif ESP32-C5-DevKitC-1 | 3 wires: GPIO4 (TX), GPIO5 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.3.0.bin) |
+| LilyGO T-Dongle-C5 | Plugs into the Tab5's USB-A port, or 3 wires to its TX/RX pads. Its screen shows a live 2.4/5 GHz channel display | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.4.0.bin) |
+| Seeed XIAO ESP32C5 | 3 wires: D6 (TX), D7 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-XIAO-ESP32C5-v2.4.0.bin) |
+| Espressif ESP32-C5-DevKitC-1 | 3 wires: GPIO4 (TX), GPIO5 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.4.0.bin) |
 
-Flash the scanner with the same [installer](https://anubisdarkwatch.github.io/HexDeck/) (it is listed under *C5 dual-band scanner*). Then wire it to the HEXDECK's link pins. TX and RX can go either way round: HEXDECK tries both until it hears the scanner, except on the 3.2″ CYD, where GPIO35 can only receive.
+Flash the scanner with the same [installer](https://anubisdarkwatch.github.io/HexDeck/) (it is listed under *Radio add-ons*). Then wire it to the HEXDECK's link pins. TX and RX can go either way round: HEXDECK tries both until it hears the scanner, except on the 3.2″ CYD, where GPIO35 can only receive.
 
 | HEXDECK | Link pins | Scanner power |
 | --- | --- | --- |
 | M5Stack Tab5 | USB-A port (T-Dongle-C5 plugs straight in), or Port A: G53 / G54 | 5 V on both, switched on by HEXDECK |
+| CrowPanel Advanced 5″ | UART1-OUT connector: GPIO47 / GPIO48, with the UART / SPI switch on UART | 3.3 V on the connector, or the scanner's own USB |
 | ESP32-8048S043C / S050C / S070C | P3 header: GPIO17 / GPIO18 | the board's 3.3 V or 5 V pin, or the scanner's own USB |
 | ESP32-2432S028R · 2.8″ CYD | CN1 header: GPIO22 / GPIO27 | 3.3 V on CN1, or the scanner's own USB |
 | ESP32-2432S032 · 3.2″ CYD | P3 header: GPIO22 = HEXDECK TX → scanner RX, GPIO35 = HEXDECK RX ← scanner TX | the scanner's own USB |
@@ -58,6 +63,12 @@ Flash the scanner with the same [installer](https://anubisdarkwatch.github.io/He
 | LILYGO T-Display-P4 | no free port, so no Zigbee Scan, Deauth Alarm or 5 GHz | — |
 
 Always connect GND. The scanner also prints its scans on its own USB serial port at 115200 baud, so it doubles as a dual-band sniffer for a laptop. Protocol, LEDs and the T-Dongle's screen are described in the [scanner guide](boards/c5-scanner/).
+
+### ESP32-H2 radio module
+
+The [H2 module firmware](boards/h2-module/) turns Elecrow's ESP32-H2 wireless module into a second radio for a HEXDECK. It adds **Zigbee Scan** and **Bluetooth 5 long range** for Drone ID. The H2 has no Wi-Fi, so Deauth Alarm, Fake AP and 5 GHz still need a C5 scanner. The CrowPanel takes both at once: the module in its slot, the scanner on UART1-OUT. On other boards the module can use the link pins in place of a scanner.
+
+[Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-H2-Module-ESP32-H2-v2.4.0.bin), or pick **ESP32-H2 module** in the installer and connect the module's own USB-C port.
 
 ### Updates over Wi-Fi
 
@@ -71,6 +82,7 @@ From 2.1, join Wi-Fi in **Network Tools**, then tap **Settings → Update → Ch
 | Board | Over Wi-Fi |
 | --- | --- |
 | Sunton S3 4.3″ / 5″ / 7″, Tab5, T-Display-P4 | Yes, after one USB install of 2.1 |
+| CrowPanel Advanced 5″ | Yes, after the first USB install |
 | M5Stack Core2, CoreS3 | Yes, after one USB install of 2.1, which also changes the flash layout |
 | CYD 2.8″ / 3.2″ | No. 4 MB of flash has no room for a second copy of the app |
 | C5 scanners | No, they join no network |
@@ -117,11 +129,11 @@ Show drones that broadcast Remote ID, the licence plate many countries now requi
 - A drone that reports an emergency turns red and moves to the top of the list.
 - Tap the button to switch to the drone's position, the pilot's position, then the message the pilot set for the flight.
 - With a GPS, the radar turns into a map: north up, each drone at its real direction and distance.
-- Bluetooth 5 long range works on the Sunton S3 boards and CoreS3 by themselves. The CYDs, Core2 and Tab5 need a C5 scanner with version 2.3 for it, and the T-Display-P4 cannot hear it.
+- Bluetooth 5 long range works on the Sunton S3 boards and CoreS3 by themselves. The CYDs, Core2 and Tab5 need a C5 scanner with version 2.3 or an ESP32-H2 module for it, the CrowPanel too, and the T-Display-P4 cannot hear it.
 - Drones that do not broadcast Remote ID are not heard.
 
 #### Zigbee Scan
-Look at the smart-home radio band. Needs the C5 scanner.
+Look at the smart-home radio band. Needs the C5 scanner or an ESP32-H2 module.
 - Shows the energy on 802.15.4 channels 11–26, so you can spot a clear one for a Zigbee or Thread hub.
 - Lists the Zigbee and Thread (Matter) networks it hears, with their channel, signal and how many devices spoke. It never joins or decrypts them.
 

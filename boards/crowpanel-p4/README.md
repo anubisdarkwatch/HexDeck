@@ -1,0 +1,74 @@
+# HEXDECK 2.4.0 · Elecrow CrowPanel Advanced 5″ (ESP32-P4)
+
+Experimental port to the **CrowPanel Advanced 5″ ESP32-P4**: 800 × 480 RGB LCD, GT911 touch, 16 MB flash, 32 MB PSRAM, microSD, and an ESP32-C6 for Wi-Fi and Bluetooth. Written from Elecrow's schematics and examples. **It has not run on hardware yet.**
+
+![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/crow-menu.png)
+
+## Which file
+
+| Board version (printed on the back) | Chip | Image |
+| --- | --- | --- |
+| V1.0, V1.2 | ESP32-P4 rev 0.01–1.99 | `HexDeck-CrowPanel-5-P4-V1.x-v2.4.0.bin` |
+| V2.0 | ESP32-P4 rev 3.01–3.99 | `HexDeck-CrowPanel-5-P4-V2.0-v2.4.0.bin` |
+
+The web installer reads the chip revision and picks the file by itself. The 7″, 9″ and 10.1″ CrowPanels have other screens and are not supported.
+
+## Install
+
+1. In desktop Chrome or Edge, [open the flasher](https://anubisdarkwatch.github.io/HexDeck/) and select **CrowPanel Advanced 5″ P4**.
+2. Connect the **USB1** port (CH340 serial), choose **Connect device** and confirm.
+3. If it cannot connect, hold BOOT, tap RESET, release BOOT and retry. Press RESET after verification.
+
+Manual install:
+
+~~~sh
+esptool --chip esp32p4 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.4.0.bin
+~~~
+
+A full install replaces the firmware and resets internal settings. Later versions install [over Wi-Fi](../../README.md#updates-over-wi-fi). Back up first if you want to return to Elecrow's demo.
+
+## What works with what
+
+The C6 passes Wi-Fi scans, networking and Bluetooth, but no raw Wi-Fi frames. Two add-ons fill the gap, and both can be connected at once.
+
+| Tool | Board alone | + ESP32-H2 module | + C5 scanner |
+| --- | --- | --- | --- |
+| Survey, Security Check, Home Guard, BLE and Tracker Finder, network tools, logger | yes | yes | yes, plus 5 GHz |
+| Zigbee Scan | no | yes | yes |
+| Drone ID | Bluetooth 4 | plus Bluetooth 5 long range | plus Wi-Fi and long range |
+| Camera Finder | Bluetooth | Bluetooth | plus Wi-Fi |
+| Deauth Alarm, Fake AP | no | no | yes |
+
+- **ESP32-H2 module**: flash it with [its own firmware](../h2-module/), then plug it into the wireless slot with the power off.
+- **C5 scanner or a 3.3 V serial GPS**: UART1-OUT connector (GND, 3V3, TX GPIO47, RX GPIO48, either way round). The small **UART / SPI switch must be on UART**, or the connector is dead. The GPS screen says so if it is not. The H2 module does not depend on the switch.
+
+## First boot checklist
+
+- The opening plays, then the home page appears. **Settings → Touch test** checks the corners and the middle.
+- Run Wi-Fi Survey and BLE Explorer. If both fail with “C6 radio error”, the C6 may have old ESP-Hosted firmware. Elecrow publishes an [upgrade guide](https://github.com/Elecrow-RD/-crowpanel-advanced-5inch-esp32-p4-hmi-ai-display-800x480-ips-touch-screen/tree/HEAD/example).
+- Insert a FAT32 card and use **Field Logger → Scan + save**.
+- With the H2 module in its slot, open **Zigbee Scan**. The bars should start to move within a few seconds.
+
+If something misbehaves, note the board version and the serial log from USB1 at 115200 baud.
+
+## Board notes
+
+- RGB panel: DE 2, PCLK 3 at 18 MHz, HSYNC 40 (4/8/8), VSYNC 41 (4/16/16); data B 8/7/6/5/4, G 14/13/12/11/10/9, R 19/18/17/16/15. The P4 feeds it from PSRAM without bounce buffers.
+- I2C SDA 45, SCL 46: GT911 (INT 42, RST 36) and an STC8 helper chip at 0x2F for the backlight, the amplifier and the UART / SPI switch.
+- microSD on SDMMC slot 0 with one data line: CLK 43, CMD 44, D0 39, 10 MHz. The Arduino core's `SD_MMC` is not used, because its P4 defaults pulse GPIO45 as a card power switch, and that is the I2C line here.
+- C6 on SDIO: CLK 53, CMD 54, D0–D3 52/51/50/49, reset 20.
+- Wireless slot: serial on GPIO31 and GPIO32. HEXDECK only listens there until it hears its own module, so other modules are left alone.
+- There is no RTC. The CSV `rtc_local` column stays blank; `elapsed_s` is always filled.
+- Audio, microphone, camera and USB2 are not used.
+
+## Rebuild
+
+Arduino CLI with Arduino-ESP32 **3.3.13**. No extra libraries are required.
+
+~~~sh
+bash tests/run.sh
+./build.sh          # both versions, or: ./build.sh prev3 | postv3
+sha256sum -c SHA256SUMS.txt
+~~~
+
+Run `python3 web/manifest.py` from the repository root afterwards. Most sources are shared with the other boards; `python3 tools/check_shared.py` confirms the copies match. Board-specific code is in `CrowBoard.h`.

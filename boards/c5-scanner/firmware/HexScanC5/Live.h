@@ -6,11 +6,14 @@
 #include "Arsenal.h"
 #ifdef ARDUINO
 #include <Arduino.h>
+#if !CONFIG_IDF_TARGET_ESP32H2        // no Wi-Fi in that one
+#define LIVE_WIFI
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include <esp_netif.h>
 #include <esp_netif_net_stack.h>
 #include <lwip/etharp.h>
+#endif
 #endif
 
 namespace live {
@@ -69,7 +72,7 @@ inline arsenal::Fix gps;
 
 // ---- Wi-Fi sniffer on this chip's own radio ----
 namespace sniff {
-#if defined(ARDUINO) && !CONFIG_IDF_TARGET_ESP32P4
+#if defined(LIVE_WIFI) && !CONFIG_IDF_TARGET_ESP32P4
 constexpr bool Native=true;
 inline const uint8_t *list=nullptr;
 inline int count=0, at=0;
@@ -167,7 +170,7 @@ inline void add(uint32_t ip,const uint8_t *mac) {
     hosts[i].ip=ip; memcpy(hosts[i].mac,mac,6);
     for (;i && hosts[i-1].ip>hosts[i].ip;--i) std::swap(hosts[i-1],hosts[i]);
 }
-#ifdef ARDUINO
+#ifdef LIVE_WIFI
 // lwIP's table may only be touched on its own task.
 struct Round { uint32_t base; int first; bool ask; int got; Host hit[Batch]; };
 inline esp_err_t onStack(void *context) {

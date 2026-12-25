@@ -4,36 +4,10 @@
 // uses the C5's 802.15.4 radio on channels 11-26.
 #include <WiFi.h>
 #include <esp_wifi.h>
-#include <esp_ieee802154.h>
 #include "Scan.h"
 #include "Live.h"
 #include "LongRange.h"
-
-// ---- 802.15.4 interrupt side ----
-// Callbacks run in interrupt context, so they only copy the start of each frame.
-namespace mesh154 {
-struct Heard { uint8_t size, bytes[24]; int8_t rssi; };
-constexpr unsigned Slots=16;
-DRAM_ATTR volatile Heard ring[Slots];
-DRAM_ATTR volatile unsigned head=0, tail=0;
-DRAM_ATTR volatile uint32_t frames=0;
-DRAM_ATTR volatile int8_t level=-100;
-DRAM_ATTR volatile bool measured=false;
-}
-extern "C" void IRAM_ATTR esp_ieee802154_receive_done(uint8_t *frame,esp_ieee802154_frame_info_t *info) {
-    using namespace mesh154;
-    frames=frames+1;
-    if (head-tail<Slots) {
-        volatile Heard &h=ring[head%Slots];
-        int n=frame[0]>2?frame[0]-2:0;           // frame[0] counts the two checksum bytes
-        if (n>24) n=24;
-        for (int i=0;i<n;++i) h.bytes[i]=frame[1+i];
-        h.size=n; h.rssi=info->rssi;
-        head=head+1;
-    }
-    esp_ieee802154_receive_handle_done(frame);
-}
-extern "C" void IRAM_ATTR esp_ieee802154_energy_detect_done(int8_t power) { mesh154::level=power; mesh154::measured=true; }
+#include "Mesh154.h"
 
 namespace modes {
 constexpr uint32_t Patience=10000;     // back to scanning when the host stops asking
@@ -50,8 +24,6 @@ Print *host=nullptr;                   // the port that asked
 uint32_t statAt=0, seenFrames=0, seenKicks=0;
 uint32_t kickWindow=0; int kickLines=0;
 volatile int trackBest=-128;
-uint8_t channel154=11;
-uint32_t hopAt=0;
 uint32_t forgotAt=0;
 uint32_t turnAt=0;                    // DronesFar: when the radio last changed jobs
 
@@ -114,17 +86,13 @@ void enter(Mode m,uint32_t now) {
         break; }
     case Mode::Zigbee:
         esp_wifi_stop();
-        esp_ieee802154_enable();
-        esp_ieee802154_set_promiscuous(true);
-        esp_ieee802154_set_rx_when_idle(true);
-        mesh154::head=mesh154::tail=0; mesh154::frames=0; mesh154::measured=false;
-        channel154=26; hopAt=0;
+        mesh154::begin();
         break;
     default: break;
     }
 }
 void leave() {
-    if (state.mode==Mode::Zigbee) { esp_ieee802154_sleep(); esp_ieee802154_disable(); esp_wifi_start(); delay(50); }
+    if (state.mode==Mode::Zigbee) { mesh154::end(); esp_wifi_start(); delay(50); }
     else if (state.mode==Mode::Track) esp_wifi_set_promiscuous(false);
     else { sniff::stop(); longrange::stop(); }
     live::wantNames=live::wantCameras=false;
@@ -204,34 +172,16 @@ void trackTick(uint32_t now) {
     put("HXS1 TRK %d\n",best);
 }
 void zigbeeTick(uint32_t now) {
-    using namespace mesh154;
-    static bool listening=false;
-    if (measured && !listening) { listening=true; esp_ieee802154_receive(); }
-    while (tail!=head) {
-        uint8_t bytes[24];
-        volatile Heard &h=ring[tail%Slots];
-        int n=h.size, rssi=h.rssi;
-        for (int i=0;i<n;++i) bytes[i]=h.bytes[i];
-        tail=tail+1;
-        arsenal::Mesh m;
-        if (!arsenal::mesh(bytes,n,m)) continue;
-        put("HXS1 ZN %04x %u %04x %d %c\n",m.pan,channel154,m.source,rssi,m.thread?'T':'Z');
+    mesh154::tick(now,[&](const arsenal::Mesh &m,int channel,int rssi) {
+        put("HXS1 ZN %04x %d %04x %d %c\n",m.pan,channel,m.source,rssi,m.thread?'T':'Z');
         int k=0;
         while (k<state.meshCount && state.mesh[k]!=m.pan) ++k;
         if (k==state.meshCount && k<int(sizeof(state.mesh)/sizeof(*state.mesh))) { state.mesh[state.meshCount++]=m.pan; state.alertAt=now; }
-    }
-    if (hopAt && now-hopAt<220) return;
-    if (hopAt) {
-        uint32_t f=frames; frames=0;
-        state.level[channel154-11]=level; state.heard+=f;
-        put("HXS1 ZB %u %lu %d\n",channel154,(unsigned long)f,int(level));
-    }
-    hopAt=now;
-    channel154=channel154>=26?11:channel154+1;
-    state.channel=channel154;
-    esp_ieee802154_set_channel(channel154);
-    measured=listening=false;
-    esp_ieee802154_energy_detect(500);           // 8 ms, then listen for frames
+    },[&](int channel,uint32_t frames,int level) {
+        state.level[channel-11]=level; state.heard+=frames;
+        put("HXS1 ZB %d %lu %d\n",channel,(unsigned long)frames,level);
+    });
+    state.channel=mesh154::channel;
 }
 void tick(uint32_t now) {
     if (state.mode==Mode::Zigbee) zigbeeTick(now);
