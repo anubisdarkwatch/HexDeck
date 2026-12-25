@@ -38,6 +38,8 @@ void paint(int left,int top,int width,int height,Pixel pixel) {
         panel.pushImage(left,top+y,width,1,row);
     }
 }
+inline bool demo=false;       // made-up data is showing: the home pages say so
+constexpr int iconEdge=assets::iconSize;
 inline uint16_t iconPixel(int index,int i) { return assets::iconPalette[index][assets::icons[index][i]]; }
 inline int glyph(char c) { return c>=32 && c<=126 ? c-32 : '?'-32; }
 inline int measure(const Face &face,const char *s,int spacing=0) {
@@ -177,8 +179,8 @@ inline void masthead(bool touchReady) {
         return blend(black,(x>=81 && x<176)?red:gold,alpha(logo.bits,y*logo.w+x));
     });
     signature(974,10,red);
-    center(366,0,548,94,touchReady?"T-DISPLAY P4  /  2.4 GHz + BLE":"TOUCH OFFLINE",
-           assets::small,touchReady?sand:red,black,1);
+    center(366,0,548,94,!touchReady?"TOUCH OFFLINE":demo?"DEMO MODE  /  MADE-UP DATA":"T-DISPLAY P4  /  2.4 GHz + BLE",
+           assets::small,touchReady && !demo?sand:red,black,1);
     panel.fillRect(24,106,1232,1,bronze);
     panel.fillRect(24,105,286,3,red);
     panel.fillRect(973,105,283,3,red);
@@ -225,7 +227,7 @@ inline void tile(int group,int i) {
     auto &e=pages::groups[group].tools[i];
     auto b=tileBox(group,i);
     paint(b.x,b.y,b.w,b.h,[&](int x,int y) { return framePixel(x,y,b.w,b.h); });
-    if (pages::groups[group].count==6) {
+    if (!pages::wide(group,i)) {
         icon(int(e.tool),b.x+(b.w-assets::iconSize)/2,b.y+7);
         center(b.x+9,b.y+197,b.w-18,42,e.title,assets::title,light);
         // The caption's box covers the lower rails, so draw those again, then
@@ -251,7 +253,7 @@ inline void menu(int group,bool touchReady) {
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
     for (int i=0;i<4;++i)
         control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
-    rain::begin(millis(),pages::groups[group].count==6);
+    rain::begin(millis(),std::min(6,pages::groups[group].count/3*3));
 }
 // Panel with cut corners: a bright corner edge, a fine rail and a flat
 // interior, so text drawn on the fill colour blends cleanly.
@@ -321,9 +323,10 @@ inline void homeTick(int group,uint32_t now) {
     constexpr unsigned beat=1700;
     int turn=(now/beat)%count, pulse=fx::heartbeat(now,beat);
     auto b=tileBox(group,turn);
-    bool six=count==6;
-    icon(int(pages::groups[group].tools[turn].tool),b.x+(six?(b.w-assets::iconSize)/2:20),b.y+(six?7:21),pulse);
-    if (!six) for (int i=fx::frame&1;i<count;i+=2) {
+    bool small=!pages::wide(group,turn);
+    icon(int(pages::groups[group].tools[turn].tool),b.x+(small?(b.w-assets::iconSize)/2:20),b.y+(small?7:21),pulse);
+    // The wide tiles take turns, so each frame draws one strip.
+    if (int i=3+(fx::frame&1);i<count && pages::wide(group,i)) {
         auto t=tileBox(group,i);
         fx::strip(pages::groups[group].tools[i].tool,t.x+248,t.y+146,336,60,now);
     }

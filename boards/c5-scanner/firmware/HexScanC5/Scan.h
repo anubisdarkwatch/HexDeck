@@ -2,7 +2,7 @@
 // Shared state between the scanner loop and the T-Dongle screen.
 #include <cstdint>
 
-constexpr const char *Version="2.0.0";
+constexpr const char *Version="2.3.0";
 constexpr int MaxNets=128;
 
 struct Net {
@@ -15,7 +15,7 @@ struct Net {
 };
 
 // What the radio is doing. Everything but Scan is asked for by a HEXDECK 2.0.
-enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track };
+enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track, Names, Names5, DronesFar, Cameras };
 
 struct ScanState {
     Net nets[MaxNets];
@@ -33,7 +33,7 @@ struct ScanState {
     uint32_t modeAt=0;      // millis() when the mode began
     uint8_t channel=0;      // being listened to
     uint32_t heard=0;       // frames since the mode began
-    uint32_t alerts=0;      // deauths, or Remote ID messages
+    uint32_t alerts=0;      // deauths, Remote ID messages or camera signs
     uint32_t alertAt=0;     // millis() of the last one
     int trackRssi=-128;
     int8_t level[16]{};     // energy per 802.15.4 channel, dBm

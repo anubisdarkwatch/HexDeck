@@ -7,6 +7,7 @@
 #include <esp_ieee802154.h>
 #include "Scan.h"
 #include "Live.h"
+#include "LongRange.h"
 
 // ---- 802.15.4 interrupt side ----
 // Callbacks run in interrupt context, so they only copy the start of each frame.
@@ -39,6 +40,7 @@ constexpr uint32_t Patience=10000;     // back to scanning when the host stops a
 constexpr uint8_t two[]={1,6,11,2,7,12,3,8,13,4,9,5,10};
 constexpr uint8_t five[]={36,40,44,48,149,153,157,161,165,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144};
 constexpr uint8_t drones[]={6,149,6,1,6,44,6,11};   // Remote ID beacons favour 6; NAN uses 6, 44 and 149
+constexpr uint8_t cameras[]={11,6,1,149,11,6,1,36};     // they search mostly on 2.4 GHz
 uint8_t both[sizeof(two)+sizeof(five)];
 
 Mode wanted=Mode::Scan;
@@ -50,6 +52,8 @@ uint32_t kickWindow=0; int kickLines=0;
 volatile int trackBest=-128;
 uint8_t channel154=11;
 uint32_t hopAt=0;
+uint32_t forgotAt=0;
+uint32_t turnAt=0;                    // DronesFar: when the radio last changed jobs
 
 void IRAM_ATTR onTrack(void *data,wifi_promiscuous_pkt_type_t) {
     auto *p=static_cast<wifi_promiscuous_pkt_t*>(data);
@@ -64,7 +68,11 @@ void request(char *words,Print &port,uint32_t now) {
     Mode m=Mode::Scan;
     if (!strcmp(name,"SNIFF")) m=Mode::Sniff;
     else if (!strcmp(name,"SNIFF5")) m=Mode::Sniff5;
+    else if (!strcmp(name,"NAMES")) m=Mode::Names;
+    else if (!strcmp(name,"NAMES5")) m=Mode::Names5;
     else if (!strcmp(name,"RID")) m=Mode::Drones;
+    else if (!strcmp(name,"RIDL")) m=Mode::DronesFar;
+    else if (!strcmp(name,"CAMS")) m=Mode::Cameras;
     else if (!strcmp(name,"ZIGBEE")) m=Mode::Zigbee;
     else if (!strcmp(name,"TRACK")) {
         unsigned b[6];
@@ -84,15 +92,19 @@ void enter(Mode m,uint32_t now) {
     state.heard=state.alerts=0; state.trackRssi=-128;
     state.meshCount=0;
     for (auto &l:state.level) l=-100;
-    live::frames=live::kicks=0; live::rids.clear(); live::blows.clear();
+    live::frames=live::kicks=0; live::rids.clear(); live::blows.clear(); live::calls.clear(); live::spots.clear();
+    live::forgetNames(); forgotAt=now;
+    live::wantNames=m==Mode::Names || m==Mode::Names5;
+    live::wantCameras=m==Mode::Cameras;
     seenFrames=seenKicks=0; statAt=now; trackBest=-128;
     switch (m) {
-    case Mode::Sniff:
+    case Mode::Sniff: case Mode::Names:
         memcpy(both,two,sizeof(two)); memcpy(both+sizeof(two),five,sizeof(five));
         sniff::start(both,sizeof(both),200);
         break;
-    case Mode::Sniff5: sniff::start(five,sizeof(five),200); break;
-    case Mode::Drones: sniff::start(drones,sizeof(drones),500); break;
+    case Mode::Sniff5: case Mode::Names5: sniff::start(five,sizeof(five),200); break;
+    case Mode::Drones: case Mode::DronesFar: turnAt=now; sniff::start(drones,sizeof(drones),500); break;
+    case Mode::Cameras: sniff::start(cameras,sizeof(cameras),300); break;
     case Mode::Track: {
         wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT|WIFI_PROMIS_FILTER_MASK_DATA};
         esp_wifi_set_promiscuous_filter(&filter);
@@ -114,7 +126,8 @@ void enter(Mode m,uint32_t now) {
 void leave() {
     if (state.mode==Mode::Zigbee) { esp_ieee802154_sleep(); esp_ieee802154_disable(); esp_wifi_start(); delay(50); }
     else if (state.mode==Mode::Track) esp_wifi_set_promiscuous(false);
-    else sniff::stop();
+    else { sniff::stop(); longrange::stop(); }
+    live::wantNames=live::wantCameras=false;
     state.mode=Mode::Scan;
 }
 
@@ -133,25 +146,52 @@ void stat(uint32_t now) {
     if (k!=seenKicks) state.alertAt=now;
     seenFrames=f; seenKicks=k; statAt=now;
 }
+bool forDrones() { return state.mode==Mode::Drones || state.mode==Mode::DronesFar; }
+// Four seconds of Wi-Fi, one pass of the drone channels, then three of
+// long-range Bluetooth. Without that radio mode it stays on Wi-Fi.
+void takeTurns(uint32_t now) {
+    if (state.mode!=Mode::DronesFar || longrange::failed) return;
+    if (now-turnAt<(longrange::listening?3000u:4000u)) return;
+    turnAt=now;
+    if (longrange::listening) longrange::pause();
+    else { sniff::stop(); if (longrange::start(true)) return; }
+    sniff::start(drones,sizeof(drones),500);
+}
 void wifiTick(uint32_t now) {
     if (now-statAt>=200) stat(now);              // before the hop, so it names the channel it counted on
     sniff::tick(now);
+    takeTurns(now);
     state.channel=live::channel;
     if (now-kickWindow>=1000) { kickWindow=now; kickLines=0; }
     live::Blow b;
     while (live::blows.take(b)) {
-        if (state.mode==Mode::Drones || ++kickLines>20) continue;
+        if (forDrones() || ++kickLines>20) continue;
         const uint8_t *f=b.kick.from,*s=b.kick.bssid,*t=b.kick.to;
         put("HXS1 DEAUTH %u %d %c %02x:%02x:%02x:%02x:%02x:%02x %02x:%02x:%02x:%02x:%02x:%02x %02x:%02x:%02x:%02x:%02x:%02x %u\n",
             b.channel,b.rssi,b.kick.disassoc?'A':'D',f[0],f[1],f[2],f[3],f[4],f[5],s[0],s[1],s[2],s[3],s[4],s[5],
             t[0],t[1],t[2],t[3],t[4],t[5],b.kick.reason);
     }
+    if (now-forgotAt>=4000) { forgotAt=now; live::forgetNames(); }   // names are repeated this often
+    live::Called c;
+    while (live::calls.take(c)) {
+        if (++kickLines>40) continue;
+        char hex[67];
+        for (int i=0;i<int(strlen(c.name));++i) sprintf(hex+2*i,"%02x",uint8_t(c.name[i]));
+        put("HXS1 NAME %u %d %02x:%02x:%02x:%02x:%02x:%02x %s\n",c.channel,c.rssi,c.mac[0],c.mac[1],c.mac[2],c.mac[3],c.mac[4],c.mac[5],hex);
+    }
+    live::Spotted s;
+    while (live::spots.take(s)) {
+        if (++kickLines>40) continue;
+        put("HXS1 CAM %d %u %d %02x:%02x:%02x:%02x:%02x:%02x\n",int(s.sign),s.channel,s.rssi,s.mac[0],s.mac[1],s.mac[2],s.mac[3],s.mac[4],s.mac[5]);
+        ++state.alerts;
+        if (arsenal::signs[int(s.sign)].likely) state.alertAt=now;
+    }
     live::Rid r;
     while (live::rids.take(r)) {
         char hex[2*sizeof(r.message)+1];
         for (unsigned i=0;i<sizeof(r.message);++i) sprintf(hex+2*i,"%02x",r.message[i]);
-        put("HXS1 RID %02x:%02x:%02x:%02x:%02x:%02x %d %s\n",r.mac[0],r.mac[1],r.mac[2],r.mac[3],r.mac[4],r.mac[5],r.rssi,hex);
-        if (state.mode==Mode::Drones) { ++state.alerts; state.alertAt=now; }
+        put("HXS1 RID %02x:%02x:%02x:%02x:%02x:%02x %d %s%s\n",r.mac[0],r.mac[1],r.mac[2],r.mac[3],r.mac[4],r.mac[5],r.rssi,hex,r.link==live::LongRange?" L":"");
+        if (forDrones()) { ++state.alerts; state.alertAt=now; }
     }
 }
 void trackTick(uint32_t now) {

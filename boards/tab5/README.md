@@ -1,8 +1,12 @@
-# HEXDECK 2.1.1 · Darkwatch Edition
+# HEXDECK 2.3.0 · Darkwatch Edition
 
 Anubis Darkwatch • M5Stack Tab5 • ESP32-P4 before revision 3.00
 
 **COMMAND THE SPECTRUM.**
+
+**2.3.0** adds [Camera Finder](../../README.md#camera-finder) and improves [Drone ID](../../README.md#drone-id): emergencies show in red, the pilot's message can be read, and Bluetooth 5 long range is heard with a C5 scanner. None of this has run on hardware yet.
+
+2.2.0 added [Home Guard](../../README.md#home-guard) and [Fake AP](../../README.md#fake-ap), showed who made each access point and network device, and brought a Demo mode (**Settings → Demo**) that fills the screens with made-up data for filming. On the Tab5, Fake AP needs a C5 scanner with firmware 2.2. None of this has run on hardware yet.
 
 **2.1.1** makes the opening much smoother. The artwork is prepared once in the panel's own pixels, and each frame draws only the parts that light up. The glyph rain now starts with the home screen. On the serial port the board reports how many frames it managed.
 
@@ -30,7 +34,7 @@ Keep your existing microSD card. HEXDECK checks `/HEXDECK/WIFI.TXT` first. If it
 
 ## Standard installation
 
-[Download the merged Tab5 v2.1.1 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.1.1.bin)
+[Download the merged Tab5 v2.3.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.3.0.bin)
 
 Use the pre-V3 Tab5 you used for the previous build. Check the P4 silicon revision if you have several Tab5s. This image targets revisions below 3.00. Back up any internal settings you want to keep. Writing a merged image replaces the previous app and the settings area.
 
@@ -39,12 +43,12 @@ Connect with a USB data cable. In ESP Tool, select the Tab5 port, add the single
 With esptool 5 on Windows, substitute the correct COM port.
 
 ~~~powershell
-py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.1.1.bin
+py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.3.0.bin
 ~~~
 
 ## Optional update with settings retained
 
-Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 2.1.0, 2.0.0, 1.3.1, 1.3.0, 1.2.2, 1.2.1, 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. After an update over Wi-Fi the Tab5 may be running from app1, where this method has no effect: use **Settings → Update** or the merged file instead. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v2.1.1-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 2.1.1.
+Only use this method on a pre-V3 Tab5 still booting the original app0 slot from the merged HEXDECK 2.2.0, 2.1.1, 2.1.0, 2.0.0, 1.3.1, 1.3.0, 1.2.2, 1.2.1, 1.2.0 or HexInk 1.1.1 release. Its partition table and bootloader match this release. After an update over Wi-Fi the Tab5 may be running from app1, where this method has no effect: use **Settings → Update** or the merged file instead. Leave full-chip erase disabled. Write only `upgrade/HexDeck-Tab5-preV3-v2.1.1-app-only.bin` at **0x10000**. Never flash that file at 0x0. This keeps the existing settings area and its internal preference keys. Reset after verification and check Settings for HEXDECK 2.1.1.
 
 ## Controls
 
@@ -53,7 +57,7 @@ Only use this method on a pre-V3 Tab5 still booting the original app0 slot from 
 - **Network Tools** provides the touch keyboard and optional SD profile. On your own LAN, check DHCP details, ping the gateway and view advertised mDNS services. The optional plaintext file /HEXDECK/WIFI.TXT has the SSID on line one and password on line two.
 - **Watch Mode** starts with Watch in the upper right of a Wi-Fi or BLE detail screen. Three missed checks trigger an alert. A new sighting clears it. BLE address rotation can affect matching.
 - **Field Logger** saves and verifies combined Wi-Fi and BLE rounds on a FAT32 microSD. Each session uses a new folder under /HEXDECK. Wait for the saved and verified message before removing the card.
-- **Settings** adjusts both intervals, switches motion and opens the touch test.
+- **Settings** adjusts both intervals, switches motion and Demo mode, and opens the touch test.
 
 ## Build and verification
 
@@ -63,7 +67,7 @@ Open firmware/HexDeck/HexDeck.ino with Arduino-ESP32 3.3.7. Install [M5Unified](
 arduino-cli compile -b esp32:esp32:m5stack_tab5:ChipVariant=prev3,PSRAM=enabled --build-path build-tab firmware/HexDeck
 ~~~
 
-The source includes the fifteen icons in ToolIcons.h (drawn by `tools/art/icons.py`, packed by `tools/art/pack.py`) and packed artwork and font masks in DarkwatchAssets.h. Darkwatch.h draws the screens. GlyphRain.h animates 48 signs from Noto Sans Egyptian Hieroglyphs. The software targets an 80 ms frame interval and updates only changed cells. Each column has its own timing. Actual frame rate depends on hardware.
+The source includes the eighteen icons in ToolIcons.h (drawn by `tools/art/icons.py`, packed by `tools/art/pack.py`) and packed artwork and font masks in DarkwatchAssets.h. Darkwatch.h draws the screens. GlyphRain.h animates 48 signs from Noto Sans Egyptian Hieroglyphs. The software targets an 80 ms frame interval and updates only changed cells. Each column has its own timing. Actual frame rate depends on hardware.
 
 `bash build.sh` compiles the sketch and runs `package.py`, which checks the bootloader, partition table and app against the merged image and writes both release files and SHA256SUMS.txt. `bash tests/run.sh` runs the host tests.
 

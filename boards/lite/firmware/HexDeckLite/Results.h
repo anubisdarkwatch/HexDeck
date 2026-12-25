@@ -60,8 +60,9 @@ void surveyRows() {
             char s[4]; snprintf(s,sizeof(s),"%d",ch);
             text(left+6+(ch-1)*6,top+82,s,assets::tiny,sand,panelBlack);
         }
-        text(left+7,top+100,aps[focus].address,assets::tiny,light,panelBlack);
-        fitted(left+7,top+116,security(aps[focus].security),assets::small,gold,panelBlack,w-14);
+        text(left+7,top+97,aps[focus].address,assets::tiny,light,panelBlack);
+        if (auto by=maker(aps[focus].address)) fitted(left+7,top+110,by,assets::tiny,sand,panelBlack,w-14);
+        fitted(left+7,top+123,security(aps[focus].security),assets::small,gold,panelBlack,w-14);
         text(left+7,top+138,"Tap for detail",assets::small,sand,panelBlack);
     }
 }

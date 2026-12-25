@@ -340,8 +340,93 @@ def gps():
     return ic
 
 
+def guard():
+    # A temple gate watched by a ruby sun, with a lamp burning in the doorway.
+    ic = Icon()
+    ic.gold(ic.mask(lambda d: poly(d, [(12, 186), (20, 172), (178, 172), (186, 186)])), 4)
+    for flip in (0, 1):
+        f = mirror if flip else (lambda p: p)
+        ic.gold(ic.mask(lambda d: poly(d, f([(20, 172), (30, 62), (74, 62), (78, 172)]))), 6)
+        ic.enamel(ic.mask(lambda d: poly(d, f([(29, 164), (37, 72), (67, 72), (70, 164)]))))
+        ic.gold(ic.mask(lambda d: poly(d, f([(24, 64), (30, 50), (75, 50), (79, 64)]))), 3.4)
+        chevrons(ic, *(f([(52, 88)])[0]), 9, 3, 8, 2.4)
+        ic.ruby(*f([(51, 131)])[0], 7.5, 3)
+        ic.glow(ic.mask(lambda d: line(d, f([(50, 150), (50, 158)]), 2.4)), 4, .7)
+    ic.gold(ic.mask(lambda d: poly(d, [(70, 80), (128, 80), (131, 98), (67, 98)])), 3.6)
+    ic.enamel(ic.mask(lambda d: poly(d, [(80, 98), (118, 98), (118, 172), (80, 172)])))
+    ic.gold(ic.mask(lambda d: poly(d, [(91, 172), (94, 146), (86, 138), (112, 138), (104, 146), (107, 172)])), 3)
+    ic.glow(ic.mask(lambda d: poly(d, curve((99, 108), (112, 126), (99, 137)) + curve((99, 137), (86, 126), (99, 108)))), 7, 1)
+    for flip in (0, 1):
+        f = mirror if flip else (lambda p: p)
+        for k in range(3):
+            ic.gold(ic.mask(lambda d: poly(d, f([(82, 24 + 8 * k), (26 + 13 * k, 13 + 9 * k), (31 + 13 * k, 20 + 9 * k), (82, 31 + 8 * k)]))), 2)
+    ic.ruby(99, 34, 16, 5)
+    return ic
+
+
+def fakeap():
+    # A royal mask over a radio mast: one face, several names.
+    ic = Icon()
+    for k, r in enumerate((62, 79)):
+        arc = ic.mask(lambda d: line(d, [(99 - r * cos(t) * 1.08, 74 - r * sin(t)) for t in np.linspace(-.30, .62, 16)], 7 - k))
+        ic.gold(arc, 3)
+        ic.gold(arc[:, ::-1], 3)
+    cloth = curve((99, 12), (152, 14), (150, 74)) + [(162, 150), (128, 164), (70, 164), (36, 150)] + curve((48, 74), (46, 14), (99, 12))
+    ic.gold(ic.mask(lambda d: poly(d, cloth)), 7)
+    for flip in (0, 1):
+        f = mirror if flip else (lambda p: p)
+        for k in range(6):
+            y = 62 + 15 * k
+            ic.enamel(ic.mask(lambda d: poly(d, f([(56 - 1.9 * k, y), (69, y + 3), (69, y + 9.5), (54.6 - 1.9 * k, y + 7)]))))
+    face = curve((99, 40), (136, 38), (132, 86)) + curve((132, 86), (126, 128), (99, 140)) + curve((99, 140), (72, 128), (66, 86)) + curve((66, 86), (62, 38), (99, 40))
+    ic.gold(ic.mask(lambda d: poly(d, face)), 13, .04, dome=True)
+    for flip in (0, 1):
+        f = mirror if flip else (lambda p: p)
+        eye = curve((74, 82), (84, 71), (95, 83)) + curve((95, 83), (84, 91), (74, 82))
+        ic.enamel(ic.mask(lambda d: poly(d, f(eye))))
+        ic.glow(ic.mask(lambda d: disc(d, *f([(85, 81.5)])[0], 3)), 5, 1)
+        ic.enamel(ic.mask(lambda d: line(d, f(curve((72, 72), (82, 63), (95, 70))), 3.2)))
+        ic.enamel(ic.mask(lambda d: line(d, f([(74, 84), (68, 89)]), 2.6)))
+    ic.gold(ic.mask(lambda d: poly(d, [(97, 78), (101, 78), (106, 102), (92, 102)])), 3, .06)
+    ic.enamel(ic.mask(lambda d: line(d, curve((88, 114), (99, 119), (110, 114)), 3)))
+    ic.gold(ic.mask(lambda d: poly(d, [(93, 134), (105, 134), (103, 180), (99, 188), (95, 180)])), 3.6)
+    chevrons(ic, 99, 146, 4, 4, 8, 1.8)
+    for x in (62, 80, 118, 136): ic.ruby(x, 154 - abs(x - 99) * .06, 4.2, 2.2, 6)
+    ic.ruby(99, 26, 9.5, 4)
+    return ic
+
+
+def camera():
+    # The eye of Horus as a roadside lens: a ruby iris on a post.
+    ic = Icon()
+    ic.gold(ic.mask(lambda d: poly(d, [(88, 118), (110, 118), (114, 180), (84, 180)])), 4)
+    ic.enamel(ic.mask(lambda d: poly(d, [(94, 124), (104, 124), (107, 174), (91, 174)])))
+    chevrons(ic, 99, 134, 4.5, 4, 9, 2)
+    ic.gold(ic.mask(lambda d: poly(d, [(58, 190), (68, 177), (130, 177), (140, 190)])), 3.6)
+    # The falcon's cheek marks: a straight tear and a long curl.
+    ic.gold(ic.mask(lambda d: poly(d, [(66, 104), (80, 110), (70, 148), (58, 158)])), 4)
+    curl = curve((112, 110), (128, 148), (160, 146), 30) + curve((160, 146), (182, 142), (176, 124), 16) + curve((176, 124), (168, 112), (158, 124), 14)
+    ic.gold(ic.mask(lambda d: line(d, curl, 9)), 3.6)
+    brow = curve((8, 60), (92, -6), (190, 44)) + curve((190, 58), (92, 18), (14, 72))
+    ic.gold(ic.mask(lambda d: poly(d, brow)), 5)
+    lid = curve((6, 84), (84, 16), (190, 80)) + curve((190, 92), (104, 144), (6, 84))
+    ic.gold(ic.mask(lambda d: poly(d, lid)), 6)
+    ic.enamel(ic.mask(lambda d: poly(d, curve((26, 83), (88, 36), (166, 82)) + curve((166, 86), (104, 126), (26, 83)))))
+    # Lens rings with aperture notches.
+    ic.gold(ic.mask(lambda d: disc(d, 97, 80, 33)), 4, dome=True)
+    ic.enamel(ic.mask(lambda d: disc(d, 97, 80, 27)))
+    for k in range(12):
+        a = k * pi / 6
+        ic.gold(ic.mask(lambda d: line(d, [(97 + 23.5 * cos(a), 80 + 23.5 * sin(a)), (97 + 26 * cos(a), 80 + 26 * sin(a))], 2)), 1.2)
+    ic.ruby(97, 80, 16, 4.5)
+    ic.glow(ic.mask(lambda d: line(d, [(40, 83), (56, 83)], 2.4)), 4, .8)
+    ic.glow(ic.mask(lambda d: line(d, [(138, 83), (152, 83)], 2.4)), 4, .8)
+    return ic
+
+
 ICONS = [('channel', channel), ('finder', finder), ('drone', drone), ('zigbee', bee), ('security', shield),
-         ('tracker', scarab), ('deauth', alarm), ('lan', lan), ('gps', gps)]
+         ('tracker', scarab), ('deauth', alarm), ('lan', lan), ('gps', gps), ('guard', guard), ('fakeap', fakeap),
+         ('camera', camera)]
 if __name__ == '__main__':
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     only = sys.argv[2:]

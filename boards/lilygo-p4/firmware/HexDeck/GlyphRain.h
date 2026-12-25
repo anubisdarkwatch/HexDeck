@@ -7,7 +7,8 @@ constexpr uint16_t rainColor=0x6801;
 constexpr int cell=24;
 constexpr unsigned columns=36, rows=6;
 constexpr unsigned empty=0;
-inline bool enabled=true, homeRain=true;
+inline bool enabled=true;
+inline int homeTiles=6;         // small tiles on the open home page
 inline unsigned lastFrame=0;
 inline uint32_t startTime=0;
 inline uint16_t cache[columns][rows]{};
@@ -49,9 +50,8 @@ inline void column(unsigned col,int x,int top,unsigned count,unsigned frame) {
     }
 }
 inline void draw(unsigned frame) {
-    if (!homeRain) return;
-    // Three columns on either side of each icon on the six-tile page.
-    for (int tile=0;tile<6;++tile) {
+    // Three columns on either side of each icon of a small tile.
+    for (int tile=0;tile<homeTiles;++tile) {
         int left=24+416*(tile%3),top=123+252*(tile/3);
         for (int k=0;k<6;++k) {
             int x=left+(k<3?18+27*k:304+27*(k-3));
@@ -59,8 +59,8 @@ inline void draw(unsigned frame) {
         }
     }
 }
-inline void begin(uint32_t now,bool tiles=true) {
-    homeRain=tiles;
+inline void begin(uint32_t now,int tiles=6) {
+    homeTiles=tiles;
     startTime=now;
     lastFrame=0;
     memset(cache,0,sizeof(cache));

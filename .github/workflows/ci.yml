@@ -59,25 +59,25 @@ jobs:
           - name: LILYGO T-Display-P4 (pre-V3)
             core: 3.3.13
             sketch: boards/lilygo-p4/firmware/HexDeck
-            fqbn: esp32:esp32:esp32p4:ChipVariant=prev3,PSRAM=enabled,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,FlashMode=dio
+            fqbn: esp32:esp32:esp32p4:ChipVariant=prev3,PSRAM=enabled,FlashSize=16M,PartitionScheme=custom,USBMode=hwcdc,CDCOnBoot=cdc,FlashMode=dio
           - name: LILYGO T-Display-P4 (v3.01+)
             core: 3.3.13
             sketch: boards/lilygo-p4/firmware/HexDeck
-            fqbn: esp32:esp32:esp32p4:ChipVariant=postv3,PSRAM=enabled,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,FlashMode=dio
+            fqbn: esp32:esp32:esp32p4:ChipVariant=postv3,PSRAM=enabled,FlashSize=16M,PartitionScheme=custom,USBMode=hwcdc,CDCOnBoot=cdc,FlashMode=dio
           - name: ESP32-8048S043
             core: 3.3.13
             sketch: boards/esp32-8048s043/firmware/HexDeck
-            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=custom,FlashMode=qio
             flags: -DHEXDECK_PANEL=43
           - name: ESP32-8048S050
             core: 3.3.13
             sketch: boards/esp32-8048s043/firmware/HexDeck
-            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=custom,FlashMode=qio
             flags: -DHEXDECK_PANEL=50
           - name: ESP32-8048S070
             core: 3.3.13
             sketch: boards/esp32-8048s043/firmware/HexDeck
-            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,FlashMode=qio
+            fqbn: esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=custom,FlashMode=qio
             flags: -DHEXDECK_PANEL=70
           - name: HEXDECK Lite CYD (ESP32-2432S028R)
             core: 3.3.13

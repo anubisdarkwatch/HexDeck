@@ -58,7 +58,9 @@ void surveyRows() {
                 printAt(x,432,ch,2,sand,panelBlack);
             }
         }
-        printAt(910,490,aps[focus].address,3,light,panelBlack);
-        printAt(910,551,security(aps[focus].security),3,gold,panelBlack);
+        printAt(910,474,aps[focus].address,3,light,panelBlack);
+        auto by=maker(aps[focus].address);
+        printAt(910,520,by?by:"Maker not listed",2,sand,panelBlack);
+        printAt(910,560,security(aps[focus].security),3,gold,panelBlack);
     }
 }

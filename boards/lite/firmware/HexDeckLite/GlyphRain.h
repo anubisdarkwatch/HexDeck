@@ -6,7 +6,8 @@ constexpr unsigned frameMs=80;
 constexpr uint16_t rainColor=0x6801;
 constexpr int cell=assets::glyphSize;
 constexpr unsigned columns=12, rows=4;
-inline bool enabled=true, homeRain=true;
+inline bool enabled=true;
+inline int homeTiles=6;         // small tiles on the open home page
 inline unsigned lastFrame=0;
 inline uint32_t startTime=0;
 inline uint16_t cache[columns][rows]{};
@@ -45,16 +46,15 @@ inline void column(unsigned col,int x,int top,unsigned count,unsigned frame) {
     }
 }
 inline void draw(unsigned frame) {
-    if (!homeRain) return;
-    // One column on either side of each icon on the six-tile page.
-    for (int tile=0;tile<6;++tile) {
+    // One column on either side of each icon of a small tile.
+    for (int tile=0;tile<homeTiles;++tile) {
         int left=6+104*(tile%3),top=41+84*(tile/3);
         column(tile*2,left+7,top+7,rows,frame);
         column(tile*2+1,left+81,top+7,rows,frame);
     }
 }
-inline void begin(uint32_t now,bool tiles=true) {
-    homeRain=tiles;
+inline void begin(uint32_t now,int tiles=6) {
+    homeTiles=tiles;
     startTime=now;
     lastFrame=0;
     memset(cache,0,sizeof(cache));

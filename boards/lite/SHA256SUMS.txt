@@ -1,4 +1,4 @@
-75c900dd1e858c25fbaf28c628669512edfd0596a34b34ffa55a32eef7554109  ../../docs/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.1.1.bin
-f9b8f54da87cdeac671889616a590cd3edcb77c933e86b9f371781db218b7c9e  ../../docs/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.1.1.bin
-7c0aa49406114abea52fb8e1fee27c2ad119f3f648a3a4fdbdf000df1e6bd273  ../../docs/firmware/HexDeck-Lite-M5Stack-Core2-v2.1.1.bin
-da25883127c1b560d2aa7520e9cbe3359e6da6ffea1fcdf9d59aadd54a5ca07f  ../../docs/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.1.1.bin
+8fc5f03f3499a759106a8b5c6a7032806a2d5b4c528c48aaee79a4fe879f47b9  ../../docs/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.3.0.bin
+8a941ab68f1e004065c27831160316cfda1158ed25d6f3e8b152e8f4ef904927  ../../docs/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.3.0.bin
+a9bf637cb5902f07252069d9c08b7c6176544805c65b893311d532fdf18b3aa9  ../../docs/firmware/HexDeck-Lite-M5Stack-Core2-v2.3.0.bin
+745a2769abbebe51327f10a6546a0aea7ce693d59a1c08d7869d966feaa0f090  ../../docs/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.3.0.bin

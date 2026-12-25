@@ -1,7 +1,8 @@
 // Included in main.cpp after the network tools. The tools added in HEXDECK 2.0:
 // Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth
-// Alarm, LAN Scan and GPS. All of them listen only; LAN Scan asks ARP questions
-// on a network the user joined.
+// Alarm, LAN Scan and GPS, in 2.2 Home Guard and Fake AP, and in 2.3 Camera
+// Finder. All of them listen only; LAN Scan asks ARP questions on a network the
+// user joined.
 //
 // Every screen has an instrument on the left and a column of text or cards on
 // the right, sized from the panel, so the four board families share this file.
@@ -55,6 +56,12 @@ int wrap(int x,int y,int w,const char *s,const Face &face,uint16_t ink) {
 }
 void macText(const uint8_t *m,char *out) {
     sprintf(out,"%02X:%02X:%02X:%02X:%02X:%02X",m[0],m[1],m[2],m[3],m[4],m[5]);
+}
+// The maker and the last three bytes, or the whole address if the maker is unknown.
+void whoText(const uint8_t *m,char *out,size_t n,const char *maker) {
+    char mac[18]; macText(m,mac);
+    if (maker) snprintf(out,n,Small?"%.11s %s":"%s  %s",maker,mac+9);
+    else snprintf(out,n,"%s",mac);
 }
 
 // ---- the card column ----
@@ -133,14 +140,23 @@ void scope(int x,int y,int w,int h) {
     darkwatch::paint(x,y,w,h,[&](int u,int v) { return darkwatch::framePixel(u,v,w,h); });
 }
 void stopFinder();
+void stopGuard();
 // Ends whatever the open tool was listening to.
 void stop() {
     stopFinder();
+    stopGuard();
     ble::unlisten();
     sniff::stop();
+    longrange::stop();
     arp::running=false;
+    live::wantNames=live::wantCameras=live::follow=false;
     if (dualband::mode[0]) dualband::setMode("");
     fx::polar.drop();
+}
+// Bluetooth adverts for the open tool. In demo mode demo::feed() makes them.
+bool hearBle(bool (*want)(const live::Advert &)) {
+    if (demo::enabled) { live::want=want; return true; }
+    return ble::listening || ble::listen(want);
 }
 // The sniffer needs Wi-Fi started but not joined to a network.
 bool openWifi() {
@@ -148,11 +164,30 @@ bool openWifi() {
     if (WiFi.status()==WL_CONNECTED) { net::disconnect(); net::note="Left the network to listen."; }
     return true;
 }
+// One radio for two jobs: some seconds of Bluetooth, then some of Wi-Fi. A C5
+// scanner takes the Wi-Fi part when there is one.
+struct Turns {
+    bool onWifi=false;
+    uint32_t since=0;
+    void open(uint32_t now) { onWifi=false; since=now; }
+    // Call often. True while it is Bluetooth's turn.
+    bool bluetooth(uint32_t now,bool c5,unsigned bleTime,unsigned wifiTime,const uint8_t *channels,int n,unsigned dwell) {
+        if (!sniff::Native || demo::enabled) return true;
+        if (c5) { if (onWifi) { onWifi=false; sniff::stop(); } return true; }
+        if (now-since>(onWifi?wifiTime:bleTime)) {
+            since=now; onWifi=!onWifi;
+            if (onWifi) { ble::unlisten(); longrange::pause(); if (!openWifi() || !sniff::start(channels,n,dwell)) onWifi=false; }
+            else sniff::stop();
+        }
+        sniff::tick(now);
+        return !onWifi;
+    }
+};
 const char *noC5() {
 #if defined(HEXDECK_NO_C5)
     return "This tool needs the HEXDECK C5 scanner add-on, and this board has no free port for it.";
 #else
-    return "This tool needs the HEXDECK C5 scanner add-on with version 2.0 or later. Connect it and this screen starts by itself.";
+    return "This tool needs the HEXDECK C5 scanner add-on with up-to-date firmware. Connect it and this screen starts by itself.";
 #endif
 }
 
@@ -161,6 +196,7 @@ namespace finder {
 char name[33]="", address[18]="";
 uint8_t mac[6];
 bool isBle=false, random=false, scanning=false;
+bool client=false;         // not an access point: follow the frames it sends
 int channel=0;
 constexpr int History=96, ScopeY=Small?70:206, ScopeH=Small?100:300;
 int8_t past[History]; int points=0;
@@ -189,25 +225,36 @@ void open() {
     else snprintf(text,sizeof(text),"%s  ch %d",address,channel);
     line(ColX,Top+(Small?16:52),ColW,text,Fine,sand);
 }
-void target(const char *who,const char *where,bool bt,bool isRandom,int ch,int rssi) {
+void target(const char *who,const char *where,bool bt,bool isRandom,int ch,int rssi,bool noAp=false) {
     snprintf(name,sizeof(name),"%s",who);
     snprintf(address,sizeof(address),"%s",where);
     dualband::parseMac(address,mac);
-    isBle=bt; random=isRandom; channel=ch;
+    isBle=bt; random=isRandom; channel=ch; client=noAp && !bt;
     points=0; heardAt=0; best=-100; shown=0;
     sample(rssi,millis());
     open();
 }
 bool wanted(const live::Advert &a) { return a.random==random && !memcmp(a.mac,mac,6); }
 void listen(uint32_t now) {
+    if (demo::enabled) { if (now-heardAt>=200) sample(demo::approach(now),now); return; }
     if (isBle) {
-        if (!ble::listening && now-enteredAt>200) ble::listen(wanted);
+        if (now-enteredAt>200) hearBle(wanted);
         live::Advert a;
         while (live::adverts.take(a)) sample(a.rssi,now);
         return;
     }
-    if (channel>14) {
-        // Only the C5 hears 5 GHz.
+    if (client && sniff::Native && channel<=14) {
+        if (!sniff::active() && now-enteredAt>200 && openWifi()) {
+            static uint8_t only; only=channel;
+            memcpy(live::followed,mac,6); live::followRssi=-128; live::follow=true;
+            sniff::start(&only,1,1000);
+        }
+        int heard=live::followRssi;
+        if (heard>-128) { live::followRssi=-128; sample(heard,now); }
+        return;
+    }
+    if (channel>14 || client) {
+        // Only the C5 hears 5 GHz, and only it sniffs for the boards that cannot.
         if (!dualband::canListen()) return;
         char mode[40]; snprintf(mode,sizeof(mode),"TRACK %s %d",address,channel);
         dualband::setMode(mode);
@@ -218,7 +265,7 @@ void listen(uint32_t now) {
         int n=WiFi.scanComplete();
         if (n==WIFI_SCAN_RUNNING) return;
         scanning=false;
-        if (n>0) sample(WiFi.RSSI(0),now);
+        if (n>0 && !memcmp(WiFi.BSSID(uint8_t(0)),mac,6)) sample(WiFi.RSSI(0),now);
         WiFi.scanDelete();
     }
     if (radio::station())
@@ -268,7 +315,7 @@ void draw(uint32_t now) {
     char text[40];
     snprintf(text,sizeof(text),"Best %d dBm",int(std::lround(best)));
     if (now-textAt>500) { textAt=now; line(ColX,ScopeY+ScopeH+(Small?6:18),ColW,text,Body,sand); }
-    if (channel>14 && !isBle && !dualband::canListen()) say("5 GHz: connect the C5 scanner",red);
+    if ((channel>14 || (client && !sniff::Native)) && !isBle && !dualband::canListen()) say(client?"Connect the C5 scanner":"5 GHz: connect the C5 scanner",red);
 }
 }
 void stopFinder() {
@@ -316,7 +363,7 @@ void hear(const live::Advert &a,uint32_t now) {
     }
 }
 void listen(uint32_t now) {
-    if (!ble::listening && now-enteredAt>200) ble::listen(wanted);
+    if (now-enteredAt>200) hearBle(wanted);
     live::Advert a;
     while (live::adverts.take(a)) hear(a,now);
     for (int i=0;i<count;) if (now-tags[i].last>180000) tags[i]=tags[--count]; else ++i;
@@ -365,17 +412,18 @@ void pick(int i) {
 namespace drone {
 constexpr int Max=8;
 arsenal::Drone list[Max]; int count=0, view=0;
-bool onWifi=false;
-uint32_t turnAt=0;
+Turns turns;
+uint8_t order[Max];
 const uint8_t channels[]={6};
 bool wanted(const live::Advert &a) { return arsenal::bleRemoteId(a.payload,a.length)!=nullptr; }
 void open() {
     stop();
-    count=0; onWifi=false; turnAt=millis();
+    count=view=0; turns.open(millis());
+    live::rids.clear();
     frame(Page::Drone,"DRONE ID",Tool::Drone);
     button(0,400,"Show position"); button(400,400,"Home");
 }
-void message(const uint8_t *mac,int rssi,bool wifi,const uint8_t *m,uint32_t now) {
+void message(const uint8_t *mac,int rssi,live::Link link,const uint8_t *m,uint32_t now) {
     int i=0;
     while (i<count && memcmp(list[i].mac,mac,6)) ++i;
     if (i==count) {
@@ -385,27 +433,30 @@ void message(const uint8_t *mac,int rssi,bool wifi,const uint8_t *m,uint32_t now
     }
     auto &d=list[i];
     arsenal::remoteId(d,m);
-    d.rssi=(d.rssi*3+rssi)/4; d.wifi=wifi; d.seen=now;
-    // One drone may send over both Bluetooth and Wi-Fi: keep the newer entry.
+    d.rssi=(d.rssi*3+rssi)/4; d.link=link; d.seen=now;
+    // One drone may send in several ways at once: keep one entry with all it said.
     if (d.id[0]) for (int k=0;k<count;++k)
-        if (k!=i && !strcmp(list[k].id,d.id)) { list[k]=d; list[i]=list[--count]; break; }
+        if (k!=i && !strcmp(list[k].id,d.id)) {
+            auto &old=list[k];
+            memcpy(old.mac,d.mac,6); old.rssi=d.rssi; old.link=link; old.seen=now;
+            list[i]=list[--count];
+            break;
+        }
 }
 void listen(uint32_t now) {
     bool c5=dualband::canListen();
-    if (c5) dualband::setMode("RID");
-    // One radio: 4 s of Bluetooth, then 3 s of Wi-Fi channel 6, unless a C5 covers Wi-Fi.
-    if (sniff::Native && !c5 && now-turnAt>(onWifi?3000u:4000u)) {
-        turnAt=now; onWifi=!onWifi;
-        if (onWifi) { ble::unlisten(); if (!openWifi() || !sniff::start(channels,1,1000)) onWifi=false; }
-        else sniff::stop();
+    // The C5 adds long-range Bluetooth for boards that cannot hear it themselves.
+    if (c5) dualband::setMode(!longrange::Native && dualband::canSpot()?"RIDL":"RID");
+    if (turns.bluetooth(now,c5,4000,3000,channels,1,1000) && now-enteredAt>200) {
+        bool far=longrange::Native && !longrange::failed && !demo::enabled;
+        if (far && !longrange::running) ble::release();
+        if (!far || (!longrange::listening && !longrange::start(false))) hearBle(wanted);
     }
-    if (c5 && onWifi) { onWifi=false; sniff::stop(); }
-    if (!onWifi && !ble::listening && now-enteredAt>200) ble::listen(wanted);
     live::Advert a;
     while (live::adverts.take(a))
-        if (auto m=arsenal::bleRemoteId(a.payload,a.length)) message(a.mac,a.rssi,false,m,now);
+        if (auto m=arsenal::bleRemoteId(a.payload,a.length)) message(a.mac,a.rssi,live::Bluetooth,m,now);
     live::Rid r;
-    while (live::rids.take(r)) message(r.mac,r.rssi,true,r.message,now);
+    while (live::rids.take(r)) message(r.mac,r.rssi,r.link,r.message,now);
     for (int i=0;i<count;) if (now-list[i].seen>60000) list[i]=list[--count]; else ++i;
 }
 void distanceText(char *out,size_t n,double metres) {
@@ -417,11 +468,13 @@ void draw(uint32_t now,bool text) {
     double far=500;
     if (here) for (int i=0;i<count;++i) if (list[i].located) far=std::max(far,arsenal::distance(g.lat,g.lon,list[i].lat,list[i].lon));
     fx::Blip b[Max];
+    int trouble=0;
     for (int i=0;i<count;++i) {
         auto &d=list[i];
+        trouble+=d.emergency;
         b[i]=here && d.located
-            ? compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon),arsenal::distance(g.lat,g.lon,d.lat,d.lon)/far,red,true)
-            : blip(d.mac,6,arsenal::range(d.rssi),gold,d.airborne);
+            ? compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon),arsenal::distance(g.lat,g.lon,d.lat,d.lon)/far,d.emergency?red:gold,true)
+            : blip(d.mac,6,arsenal::range(d.rssi),d.emergency?red:gold,d.airborne || d.emergency);
     }
     fx::radar(BoxX,BoxY,Box,sweep(now,3000),{b,count},fresh);
     if (!text) return;
@@ -432,12 +485,16 @@ void draw(uint32_t now,bool text) {
     }
     char s[60],far1[12];
     distanceText(far1,sizeof(far1),far);
-    if (here) snprintf(s,sizeof(s),Small?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
+    if (trouble) snprintf(s,sizeof(s),Small?"%d in EMERGENCY":trouble==1?"%d drone reports an EMERGENCY":"%d drones report an EMERGENCY",trouble);
+    else if (here) snprintf(s,sizeof(s),Small?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
     else snprintf(s,sizeof(s),Small?"%d heard":"%d heard. Angle is not a direction",count);
-    say(s);
+    say(s,trouble?red:sand);
+    // Emergencies first, then in the order they were heard.
+    for (int i=0;i<count;++i) order[i]=i;
+    std::stable_sort(order,order+count,[](int a,int b) { return list[a].emergency && !list[b].emergency; });
     for (int i=0;i<Cards;++i) {
         if (i>=count) { card(i,nullptr); continue; }
-        auto &d=list[i]; Card c{};
+        auto &d=list[order[i]]; Card c{};
         if (d.id[0]) snprintf(c.title,sizeof(c.title),"%s",d.id); else { macText(d.mac,c.title); }
         snprintf(c.badge,sizeof(c.badge),"%d",d.rssi);
         if (view==1) {
@@ -446,24 +503,31 @@ void draw(uint32_t now,bool text) {
         } else if (view==2) {
             if (d.pilot) snprintf(c.note,sizeof(c.note),"Pilot %.5f, %.5f",d.pilotLat,d.pilotLon);
             else snprintf(c.note,sizeof(c.note),"Pilot position not sent");
+        } else if (view==3) {
+            static const char *how[]={"Bluetooth","Wi-Fi","Long-range Bluetooth"}, *brief[]={"BT","Wi-Fi","BT long range"};
+            if (d.text[0]) snprintf(c.note,sizeof(c.note),"\"%s\"",d.text);
+            else snprintf(c.note,sizeof(c.note),Small?"No message  %s":"No message. Heard over %s",(Small?brief:how)[d.link]);
+        } else if (d.emergency) {
+            snprintf(c.note,sizeof(c.note),Small?"SOS %s":"EMERGENCY  %s",d.text);
         } else {
             char where[24]="",part[12];
             if (here && d.located) {
                 distanceText(part,sizeof(part),arsenal::distance(g.lat,g.lon,d.lat,d.lon));
                 snprintf(where,sizeof(where),"%s %s  ",part,arsenal::compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon)));
             }
-            int n=snprintf(c.note,sizeof(c.note),"%s%s",where,!d.airborne?"On the ground":Small && where[0]?"":"Flying");
+            int n=snprintf(c.note,sizeof(c.note),"%s%s",where,d.faulty?"Remote ID fault":!d.airborne?"On the ground":Small && where[0]?"":"Flying");
             float up=std::isnan(d.height)?d.alt:d.height;
             if (!std::isnan(up)) n+=snprintf(c.note+n,sizeof(c.note)-n,"  %d m up",int(up));
             if (!std::isnan(d.speed) && !(Small && where[0])) snprintf(c.note+n,sizeof(c.note)-n,"  %d km/h",int(d.speed*3.6f));
         }
-        c.hot=d.airborne;
+        c.hot=d.emergency;
         card(i,&c);
     }
 }
 void turn() {
-    view=(view+1)%3; textAt=0;
-    button(0,400,view==0?"Show position":view==1?"Show pilot":"Show flight");
+    static const char *next[]={"Show position","Show pilot","Show message","Show flight"};
+    view=(view+1)%4; textAt=0;
+    button(0,400,next[view]);
 }
 }
 
@@ -488,7 +552,7 @@ void listen(uint32_t now) {
     bool c5=dualband::canListen();
     // With its own sniffer the board covers 2.4 GHz and leaves 5 GHz to the C5.
     if (c5) dualband::setMode(sniff::Native?"SNIFF5":"SNIFF");
-    if (sniff::Native && !sniff::active() && now-enteredAt>200) { if (openWifi()) sniff::start(channels,sizeof(channels),250); }
+    if (sniff::Native && !demo::enabled && !sniff::active() && now-enteredAt>200) { if (openWifi()) sniff::start(channels,sizeof(channels),250); }
     sniff::tick(now);
     running=c5 || sniff::active();
     live::Blow b;
@@ -503,12 +567,14 @@ void listen(uint32_t now) {
         total+=k-before; before=k;
     }
 }
-const char *who(const uint8_t *mac,char *buf,size_t n) {
+const char *who(const uint8_t *mac,bool ap,char *buf,size_t n) {
     static const uint8_t all[6]={255,255,255,255,255,255};
     if (!memcmp(mac,all,6)) { snprintf(buf,n,"everyone"); return buf; }
     char text[18]; macText(mac,text);
     for (int i=0;i<count;++i) if (!bluetooth && !strcmp(aps[i].address,text)) { snprintf(buf,n,"%.16s",aps[i].name); return buf; }
-    snprintf(buf,n,"%s",Small?text+9:text);
+    auto maker=ap?makers::ofRadio(mac):makers::find(mac);
+    if (maker) snprintf(buf,n,Small?"%.10s %s":"%.18s %s",maker,text+9);
+    else snprintf(buf,n,"%s",Small?text+9:text);
     return buf;
 }
 void draw(uint32_t now,bool text) {
@@ -555,9 +621,10 @@ void draw(uint32_t now,bool text) {
             }
             continue;
         }
-        char from[20],to[20];
+        char from[30],to[30];
         auto &e=events[i];
-        who(e.b.kick.from,from,sizeof(from)); who(e.b.kick.to,to,sizeof(to));
+        who(e.b.kick.from,!memcmp(e.b.kick.from,e.b.kick.bssid,6),from,sizeof(from));
+        who(e.b.kick.to,!memcmp(e.b.kick.to,e.b.kick.bssid,6),to,sizeof(to));
         snprintf(s,sizeof(s),"%s told %s to leave",from,to);
         line(x,top,w,s,Small?Fine:Body,i?light:gold);
         snprintf(s,sizeof(s),"ch %d   %d dBm   reason %u   %lu s ago",e.b.channel,e.b.rssi,e.b.kick.reason,(unsigned long)((now-e.when)/1000));
@@ -732,44 +799,581 @@ void pick(int i) {
 }
 }
 
+// ---- Home Guard ----
+// Watches over one network the user marked as home: strangers using its name,
+// weaker security, WPS turned on, and devices LAN Scan had not met before.
+namespace hosts { void open(); }
+namespace guard {
+ward::Home home;
+ward::Known known;
+int newcomers=0;                          // unknown devices in the last LAN Scan
+struct Sighting { AccessPoint ap; uint8_t mac[6]; ward::Sight what; uint8_t streak; uint32_t last; };
+constexpr int Max=12;
+constexpr uint32_t Rest=15000, Recheck=3000, Forgotten=120000;
+Sighting seen[Max]; int count=0;
+bool scanning=false, dual=false, broken=false, sure=false;
+uint32_t nextAt=0;
+int rounds=0;
+int8_t shownAs[Cards];                    // what each card stands for: a sighting, or -1
+
+void save() {
+    if (demo::enabled || !prefsReady) return;
+    prefs.putBytes("home",&home,sizeof(home));
+    prefs.putBytes("known",&known,sizeof(known));
+}
+void load() {
+    home={}; known={}; newcomers=count=0;
+    if (!prefsReady) return;
+    if (prefs.getBytes("home",&home,sizeof(home))!=sizeof(home) || home.version!=1 || home.count>ward::Radios) home={};
+    if (prefs.getBytes("known",&known,sizeof(known))!=sizeof(known) || known.version!=1 || known.count>ward::Devices) known={};
+    home.name[32]=0;
+}
+ward::Sight judge(const AccessPoint &a) {
+    uint8_t mac[6];
+    return dualband::parseMac(a.address,mac)?ward::judge(home,a.name,mac,a.security,a.wps):ward::Sight::Other;
+}
+bool nameless(const AccessPoint &a) { return !strcmp(a.name,"[Hidden]"); }
+// The button on a network's page, and what it does.
+bool replacing=false;
+const char *verb(const AccessPoint &a) {
+    if (nameless(a)) return "Hidden";
+    switch (judge(a)) {
+    case ward::Sight::Fine: return "Guarded";
+    case ward::Sight::Stranger: return "Trust it";
+    case ward::Sight::Wps: case ward::Sight::Weaker: return "Accept";
+    default: return replacing?"Replace?":"Set home";
+    }
+}
+void open();
+void press(const AccessPoint &a) {
+    uint8_t mac[6];
+    if (nameless(a) || !dualband::parseMac(a.address,mac)) return;
+    auto what=judge(a);
+    if (what==ward::Sight::Fine) { open(); return; }
+    if (what==ward::Sight::Other) {
+        if (home.name[0] && !replacing) { replacing=true; return; }
+        home={}; known={}; newcomers=0;
+        snprintf(home.name,sizeof(home.name),"%s",a.name);
+        // A mesh or dual-band router has one address per radio. Take those that
+        // ask for a password too; an open one stays a stranger.
+        for (int i=0;i<::count;++i) if (!strcmp(aps[i].name,a.name) && !bluetooth) {
+            uint8_t other[6];
+            if (dualband::parseMac(aps[i].address,other) && !arsenal::twins(aps[i].security,a.security))
+                ward::trust(home,other,aps[i].security,aps[i].wps);
+        }
+    }
+    replacing=false; count=0;
+    ward::trust(home,mac,a.security,a.wps);
+    save();
+}
+// One line for a survey that caught something, or nullptr.
+const char *notice() {
+    bool weaker=false;
+    for (int i=0;i<::count;++i) {
+        auto s=judge(aps[i]);
+        if (s==ward::Sight::Stranger) return "ALERT: an unknown radio uses your home network's name.";
+        weaker|=s>ward::Sight::Fine;
+    }
+    return weaker?"ALERT: your home network is less secure than before.":nullptr;
+}
+bool alarming(const Sighting &s) { return s.what>ward::Sight::Fine && s.streak>1; }
+int alarms() { int n=0; for (int i=0;i<count;++i) n+=alarming(seen[i]); return n; }
+void look(const AccessPoint &a,uint32_t now) {
+    auto what=judge(a);
+    if (what==ward::Sight::Other) return;
+    int i=0;
+    while (i<count && strcmp(seen[i].ap.address,a.address)) ++i;
+    if (i==count) {
+        if (count==Max) return;
+        ++count; seen[i]={};
+        dualband::parseMac(a.address,seen[i].mac);
+    }
+    auto &s=seen[i];
+    s.streak=s.what==what?std::min(s.streak+1,9):1;
+    s.what=what; s.ap=a; s.last=now;
+}
+void open() {
+    stop();
+    frame(Page::Guard,"HOME GUARD",Tool::Guard);
+    button(0,270,"Wi-Fi survey"); button(270,270,"Forget home"); button(540,260,"Home");
+    scanning=broken=sure=false; nextAt=0; rounds=0; count=0;
+}
+void listen(uint32_t now) {
+    if (!home.name[0]) return;
+    if (!scanning) {
+        if (now-enteredAt<300 || (nextAt && int32_t(now-nextAt)<0)) return;
+        dual=!demo::enabled && dualband::start(BoardName);
+        scanning=demo::enabled || dual || (radio::station() && WiFi.scanNetworks(true,true,true,200)==WIFI_SCAN_RUNNING);
+        broken=!scanning; nextAt=now+(demo::enabled?2500:Rest);
+        return;
+    }
+    int n;
+    if (demo::enabled) {
+        if (int32_t(now-nextAt)<0) return;
+        n=demo::survey();
+        // After a while someone copies the name.
+        if (now-enteredAt>12000) {
+            auto &a=aps[n++]; a=aps[0];
+            snprintf(a.address,sizeof(a.address),"02:C0:CA:7E:66:6D");
+            a.security=WIFI_AUTH_OPEN; a.rssi=-52; a.channel=11;
+        }
+    } else n=dual?dualband::poll():WiFi.scanComplete();
+    if (n==WIFI_SCAN_RUNNING) return;
+    scanning=false; broken=n<0;
+    ++rounds; textAt=0;
+    for (int i=0;i<std::min(n,Capacity);++i) {
+        if (demo::enabled) { look(aps[i],now); continue; }
+        AccessPoint a; readAp(i,dual,a);
+        look(a,now);
+    }
+    if (dual) dualband::release(); else if (!demo::enabled) WiFi.scanDelete();
+    // A first bad sighting is checked again soon before it counts.
+    bool doubt=false;
+    for (int i=0;i<count;) {
+        if (now-seen[i].last>Forgotten) { seen[i]=seen[--count]; continue; }
+        doubt|=seen[i].what>ward::Sight::Fine && seen[i].streak==1;
+        ++i;
+    }
+    nextAt=now+(doubt?Recheck:demo::enabled?4000:Rest);
+}
+// Hexagons around the gate. They spread slowly in gold while all is well and
+// close in red when it is not. Jewels at the corners are the trusted radios.
+void shield(uint32_t now,int alarms) {
+    constexpr int R=Box/2, L=R*222/256, dot=Small?5:13;
+    static uint16_t tone[L+2];
+    static int pulse=0;
+    struct Gem { int x,y; uint16_t color; bool lit; };
+    static Gem gems[ward::Radios+Max]; static int n=0;
+    const bool set=home.name[0];
+    // Top and bottom are painted on alternate frames, from one state.
+    if (fresh || !(fx::frame&1)) {
+        const float p=darkwatch::rain::enabled?fx::fraction(now/(alarms?900.f:3000.f)):.5f;
+        const uint16_t wave=alarms?red:set?gold:darkwatch::outline;
+        for (int d=0;d<=L+1;++d) {
+            uint16_t c=fx::mix(black,alarms?ruby:wine,60+d*(alarms?100:120)/L);
+            for (int k=0;k<2;++k) {
+                float at=(alarms?1-fx::fraction(p+k*.5f):fx::fraction(p+k*.5f))*(L*1.25f), behind=alarms?d-at:at-d, tail=L*.38f;
+                if (behind>=0 && behind<tail) c=blend(c,wave,unsigned((1-behind/tail)*8*std::min(1.f,(1.25f*L-at)/(L*.25f))));
+            }
+            for (int k=1;k<4;++k) if (abs(d-L*k/4)<(Small?1:2)) c=blend(c,set?darkwatch::bronze:darkwatch::outline,9);
+            if (d>L-(Small?3:8)) c=d>L-(Small?1:2)?darkwatch::bronze:d>L-(Small?2:5)?(alarms?light:gold):darkwatch::darkGold;
+            tone[d]=c;
+        }
+        n=0;
+        auto heard=[&](const uint8_t *mac) {
+            for (int i=0;i<count;++i) if (!memcmp(seen[i].mac,mac,6)) return now-seen[i].last<45000;
+            return false;
+        };
+        for (int i=0;i<home.count;++i) {
+            float a=(i*60-90+(i>5?30:0))*.0174533f, r=i>5?R*.62f:R*.80f;
+            gems[n++]={int(r*std::cos(a)),int(r*std::sin(a)),gold,heard(home.radio[i].mac)};
+        }
+        for (int i=0;i<count;++i) if (seen[i].what==ward::Sight::Stranger) {
+            float a=(arsenal::hash(seen[i].mac,6)%628)/100.f+now/5200.f;
+            gems[n++]={int(R*.60f*std::cos(a)),int(R*.60f*std::sin(a)),red,true};
+        }
+        pulse=fx::heartbeat(now,alarms?700:2600);
+    }
+    constexpr int icon=darkwatch::iconEdge;
+    for (int half=0;half<2;++half) {
+        if (!fresh && half!=int(fx::frame&1)) continue;
+        int top=half*R;
+        darkwatch::paint(BoxX,BoxY+top,2*R,R,[&](int x,int y)->uint16_t {
+            int dx=x-R,dy=y+top-R,ax=abs(dx),ay=abs(dy);
+            int d=std::max(ax,(ax*128+ay*222)>>8);
+            if (d>L) return black;
+            uint16_t c=tone[d];
+            for (int i=0;i<n;++i) {
+                int u=dx-gems[i].x,v=dy-gems[i].y;
+                if (abs(v)>dot || abs(u)>dot) continue;
+                int q=u*u+v*v;
+                if (q>dot*dot) continue;
+                // A bezel, then a cut stone with its light at the upper left.
+                if (q>dot*dot*6/10) return blend(darkwatch::darkGold,gems[i].color,gems[i].lit?13:4);
+                if (!gems[i].lit) return blend(black,darkwatch::outline,8);
+                int shine=std::clamp((-u-v)*8/dot+4,0,14);
+                return blend(gems[i].color==red?red:ruby,light,shine);
+            }
+            if (ax<icon/2 && ay<icon/2) {
+                uint16_t p=darkwatch::iconPixel(int(Tool::Guard),(dy+icon/2)*icon+dx+icon/2);
+                if (p) return fx::gem(p,pulse);
+            }
+            return c;
+        });
+    }
+}
+void draw(uint32_t now,bool text) {
+    int bad=alarms();
+    shield(now,bad);
+    if (!text) return;
+    char s[70];
+    if (!home.name[0]) {
+        say("No home network yet");
+        empty("Open Wi-Fi Survey, tap your own network and choose Set home. This screen then warns you when something about it changes.");
+        return;
+    }
+    int near=0;
+    for (int i=0;i<count;++i) near+=seen[i].what!=ward::Sight::Stranger;
+    if (broken) snprintf(s,sizeof(s),"Scan failed, trying again");
+    else if (bad) snprintf(s,sizeof(s),"%d warning%s for %s",bad,bad==1?"":"s",home.name);
+    else if (!rounds) snprintf(s,sizeof(s),"Looking for %s",home.name);
+    else if (!near) snprintf(s,sizeof(s),"%s is not in range",home.name);
+    else snprintf(s,sizeof(s),Small?"%s is safe":"%s is as you left it",home.name);
+    say(s,broken||bad?red:near?gold:sand);
+    if (!rounds) return;
+    std::stable_sort(seen,seen+count,[](const Sighting &a,const Sighting &b){ return alarming(a)!=alarming(b)?alarming(a):a.ap.rssi>b.ap.rssi; });
+    int slot=0;
+    auto put=[&](Card &c,int stands) { shownAs[slot]=stands; card(slot++,&c); };
+    for (int i=0;i<count && slot<Cards-(newcomers>0);++i) {
+        auto &a=seen[i]; Card c{};
+        auto maker=makers::ofRadio(a.mac);
+        snprintf(c.badge,sizeof(c.badge),"%d",a.ap.rssi);
+        c.hot=alarming(a);
+        int saved=ward::find(home,a.mac);
+        if (a.what==ward::Sight::Stranger) {
+            snprintf(c.title,sizeof(c.title),"%s",c.hot?"Unknown radio":"Checking...");
+            snprintf(c.note,sizeof(c.note),a.ap.security==WIFI_AUTH_OPEN?(Small?"Your name, no lock":"Uses your name, asks for no password"):Small?"Uses your name":"Uses your name, ch %d",a.ap.channel);
+        } else if (a.what==ward::Sight::Weaker) {
+            snprintf(c.title,sizeof(c.title),"Weaker security");
+            snprintf(c.note,sizeof(c.note),Small?"Now %s":"Now %s, was %s",security(a.ap.security),security(wifi_auth_mode_t(home.radio[std::max(saved,0)].auth)));
+        } else if (a.what==ward::Sight::Wps) {
+            snprintf(c.title,sizeof(c.title),"WPS turned on");
+            snprintf(c.note,sizeof(c.note),Small?"PIN can be guessed":"Its PIN can be guessed");
+        } else {
+            snprintf(c.title,sizeof(c.title),"%s",maker?maker:"Home radio");
+            snprintf(c.note,sizeof(c.note),Small?"ch %d, %s":"Channel %d, %s, as saved",a.ap.channel,security(a.ap.security));
+        }
+        put(c,i);
+    }
+    if (newcomers) {
+        Card c{}; c.hot=true;
+        snprintf(c.title,sizeof(c.title),Small?"%d new device%s":"%d new device%s inside",newcomers,newcomers==1?"":"s");
+        snprintf(c.note,sizeof(c.note),Small?"Tap for LAN Scan":"Found by LAN Scan. Tap to see");
+        put(c,-1);
+    }
+    while (slot<Cards) { shownAs[slot]=-2; card(slot++,nullptr); }
+}
+void pick(int i) {
+    if (i<0 || !home.name[0] || !rounds || shownAs[i]<-1) return;
+    if (shownAs[i]<0) { hosts::open(); return; }
+    if (shownAs[i]>=count) return;
+    // Show it like a survey result, where it can be found or trusted.
+    AccessPoint a=seen[shownAs[i]].ap;
+    stop();
+    aps[0]=a; ::count=total=1; focus=first=0; bluetooth=false; failed=false; replacing=false;
+    details();
+}
+bool sureTap() {
+    if (!home.name[0]) return false;
+    if (!sure) { sure=true; button(270,270,"Tap to confirm",true); return true; }
+    home={}; known={}; newcomers=0; save(); open();
+    return true;
+}
+}
+void stopGuard() {
+    if (!guard::scanning) return;
+    guard::scanning=false;
+    if (demo::enabled) return;
+    if (guard::dual) { dualband::release(); return; }
+    // Cut the scan short, so the next one starts clean.
+    esp_wifi_scan_stop();
+    uint32_t began=millis();
+    while (WiFi.scanComplete()==WIFI_SCAN_RUNNING && millis()-began<1500) delay(10);
+    WiFi.scanDelete();
+}
+
+// ---- Fake AP ----
+namespace fake {
+ward::Roster roster;
+const uint8_t channels[]={1,6,11,2,7,12,3,8,13,4,9,5,10};
+bool running=false, before=false;
+uint32_t forgotAt=0;
+uint8_t order[ward::Roster::Max];
+void open() {
+    stop();
+    roster.count=0; running=false; offset=0; forgotAt=millis();
+    live::calls.clear(); live::forgetNames();
+    frame(Page::Fake,"FAKE AP",Tool::Fake);
+    button(0,400,"Clear list"); button(400,400,"Home");
+}
+void listen(uint32_t now) {
+    bool c5=dualband::canName();
+    // With its own sniffer the board covers 2.4 GHz and leaves 5 GHz to the C5.
+    if (c5) dualband::setMode(sniff::Native?"NAMES5":"NAMES");
+    if (sniff::Native && !demo::enabled && !sniff::active() && now-enteredAt>200 && openWifi()) {
+        live::wantNames=true;
+        sniff::start(channels,sizeof(channels),250);
+    }
+    sniff::tick(now);
+    running=c5 || sniff::active();
+    if (now-forgotAt>=4000) { forgotAt=now; live::forgetNames(); roster.tidy(now); }
+    live::Called c;
+    while (live::calls.take(c)) if (roster.hear(c.mac,c.name,c.channel,c.rssi,now)) textAt=0;
+}
+void draw(uint32_t now,bool text) {
+    // Every radio is a dot. A caught one wears its names as a ring of rubies.
+    constexpr int Most=ward::Roster::Max+3*ward::Slots;
+    static fx::Blip b[Most]; int n=0, caught=0;
+    for (int i=0;i<roster.count;++i) caught+=roster.list[i].caught();
+    for (int pass=0;pass<2;++pass) for (int i=0;i<roster.count;++i) {
+        auto &r=roster.list[i];
+        if (r.caught()==(pass==0)) continue;
+        auto at=blip(r.mac,6,arsenal::range(r.rssi),r.caught()?red:gold,r.caught());
+        if (r.caught()) {
+            // Keep the ring inside the bezel.
+            const float room=Box*.5f*.72f, far=std::sqrt(float(at.x*at.x+at.y*at.y));
+            if (far>room) { at.x=int(at.x*room/far); at.y=int(at.y*room/far); }
+            for (int k=0;k<r.most && n<Most-1;++k) {
+                float a=k*6.2832f/r.most+now/1800.f, q=Small?13:42;
+                b[n++]={at.x+int(q*std::cos(a)),at.y+int(q*std::sin(a)),red,false};
+            }
+        }
+        if (n<Most) b[n++]=at;
+    }
+    fx::radar(BoxX,BoxY,Box,sweep(now,3200),{b,n},fresh);
+    if (!text) return;
+    if (!running && now-enteredAt>1500) {
+        bool old=dualband::canListen() && !dualband::canName();
+        say(old?"Update the C5 scanner":"No sniffer connected",red);
+        empty(old?"Fake AP needs C5 scanner version 2.2 or later. Install it from the HEXDECK web installer.":noC5());
+        return;
+    }
+    char s[70];
+    if (caught) snprintf(s,sizeof(s),Small?"%d fake AP%s heard":"%d likely fake access point%s",caught,caught==1?"":"s");
+    else if (roster.count) snprintf(s,sizeof(s),Small?"%d radios, none fake":"%d radios heard, none suspicious",roster.count);
+    else snprintf(s,sizeof(s),"Listening on channel %d",std::max<int>(1,live::channel));
+    say(s,caught?red:sand);
+    if (!roster.count) {
+        empty("An honest access point uses one name. A fake one answers to every name phones ask for. A radio that uses three or more names in a minute shows up here in red.");
+        return;
+    }
+    for (int i=0;i<roster.count;++i) order[i]=i;
+    std::sort(order,order+roster.count,[](int x,int y) {
+        auto &a=roster.list[x],&b=roster.list[y];
+        return a.caught()!=b.caught()?a.caught():a.most!=b.most?a.most>b.most:a.rssi>b.rssi;
+    });
+    for (int i=0;i<Cards;++i) {
+        if (i>=roster.count) { card(i,nullptr); continue; }
+        auto &r=roster.list[order[i]]; Card c{};
+        auto maker=makers::ofRadio(r.mac);
+        c.hot=r.caught();
+        if (c.hot) {
+            whoText(r.mac,c.title,sizeof(c.title),maker);
+            snprintf(c.badge,sizeof(c.badge),r.most==ward::Slots?"%d+":"%d",r.most);
+            unsigned minutes=(now-r.last)/60000;
+            if (minutes) snprintf(c.note,sizeof(c.note),"%d names, %u min ago",r.most,minutes);
+            else snprintf(c.note,sizeof(c.note),Small?"%.9s, %.9s":"%s, %s",r.name[0],r.name[1]);
+        } else {
+            snprintf(c.title,sizeof(c.title),"%s",r.name[0]);
+            snprintf(c.badge,sizeof(c.badge),"%d",r.rssi);
+            whoText(r.mac,c.note,sizeof(c.note),maker);
+        }
+        card(i,&c);
+    }
+}
+void pick(int i) {
+    if (i<0 || i>=roster.count) return;
+    auto r=roster.list[order[i]];
+    char mac[18]; macText(r.mac,mac);
+    finder::target(r.caught()?"Fake AP":r.name[0],mac,false,false,r.channel,r.rssi);
+}
+}
+
+// ---- Camera Finder ----
+namespace cams {
+constexpr int Max=12;
+struct Seen { live::Spotted s; float level; uint32_t first,last; } list[Max];
+int count=0;
+Turns turns;
+uint8_t order[Max];
+const uint8_t channels[]={11,6,1};        // the cameras search these; three passes fit a turn
+const arsenal::SignInfo &info(const Seen &c) { return arsenal::signs[int(c.s.sign)]; }
+bool wanted(const live::Advert &a) { return arsenal::cameraAdvert(a.payload,a.length)!=arsenal::Sign::None; }
+void open() {
+    stop();
+    count=0; turns.open(millis());
+    live::spots.clear();
+    frame(Page::Cams,"CAMERA FINDER",Tool::Camera);
+    button(0,400,"Clear list"); button(400,400,"Home");
+}
+void note(const live::Spotted &s,uint32_t now) {
+    int i=0;
+    while (i<count && memcmp(list[i].s.mac,s.mac,6)) ++i;
+    if (i==count) {
+        if (count==Max) {
+            // Make room: the oldest unsure one goes first, a likely one only for a likely one.
+            int out=-1;
+            for (int k=0;k<Max;++k) {
+                if (info(list[k]).likely && !arsenal::signs[int(s.sign)].likely) continue;
+                if (out<0 || info(list[k]).likely<info(list[out]).likely ||
+                    (info(list[k]).likely==info(list[out]).likely && int32_t(list[k].last-list[out].last)<0)) out=k;
+            }
+            if (out<0) return;
+            i=out;
+        } else ++count;
+        list[i]={s,float(s.rssi),now,now};
+        textAt=0;
+        return;
+    }
+    auto &c=list[i];
+    c.level+=(s.rssi-c.level)*.25f; c.last=now;
+    c.s.rssi=s.rssi; c.s.channel=s.channel;
+    // A sure sign is never taken back by a weaker one from the same radio.
+    if (arsenal::signs[int(s.sign)].likely && !info(c).likely) { c.s.sign=s.sign; textAt=0; }
+}
+void listen(uint32_t now) {
+    bool c5=dualband::canSpot();
+    if (c5) dualband::setMode("CAMS");
+    live::wantCameras=true;
+    if (turns.bluetooth(now,c5,3000,4600,channels,sizeof(channels),500) && now-enteredAt>200) hearBle(wanted);
+    live::Advert a;
+    while (live::adverts.take(a)) {
+        live::Spotted s{};
+        memcpy(s.mac,a.mac,6); s.rssi=a.rssi; s.random=a.random; s.sign=arsenal::cameraAdvert(a.payload,a.length);
+        if (s.sign!=arsenal::Sign::None) note(s,now);
+    }
+    live::Spotted s;
+    while (live::spots.take(s)) note(s,now);
+}
+void draw(uint32_t now,bool text) {
+    // A likely camera is a ruby inside a turning ring, like a lens being focused.
+    constexpr int Ring=6;
+    static fx::Blip b[Max*(Ring+1)]; int n=0, likely=0;
+    for (int i=0;i<count;++i) {
+        auto &c=list[i];
+        bool sure=info(c).likely, live=now-c.last<20000;
+        likely+=sure;
+        auto at=blip(c.s.mac,6,arsenal::range(c.level),sure?red:gold,sure && live);
+        if (sure) {
+            const float room=Box*.5f*.76f, far=std::sqrt(float(at.x*at.x+at.y*at.y));
+            if (far>room) { at.x=int(at.x*room/far); at.y=int(at.y*room/far); }
+            float breathe=1+.18f*std::sin(now/620.f+i);
+            for (int k=0;k<Ring;++k) {
+                float turn=k*6.2832f/Ring+now/1500.f, q=(Small?11:34)*breathe;
+                b[n++]={at.x+int(q*std::cos(turn)),at.y+int(q*std::sin(turn)),gold,false};
+            }
+        }
+        b[n++]=at;
+    }
+    fx::radar(BoxX,BoxY,Box,sweep(now,3000),{b,n},fresh);
+    if (!text) return;
+    char s[70];
+    if (likely) snprintf(s,sizeof(s),Small?"%d likely":"%d likely camera sign%s",likely,likely==1?"":"s");
+    else if (count) snprintf(s,sizeof(s),Small?"%d possible":"%d possible, none likely",count);
+    else snprintf(s,sizeof(s),!sniff::Native && !dualband::canSpot()?"Bluetooth only":Small?"Listening":"Listening for cameras");
+    say(s,likely?red:sand);
+    if (!count) {
+        empty(!sniff::Native && !dualband::canSpot()
+            ?
+#if defined(HEXDECK_NO_C5)
+            "Finds Flock plate cameras by their radio. This board hears only their Bluetooth parts, so an empty list does not mean there are none."
+#else
+            "Finds Flock plate cameras by their radio. Connect a C5 scanner with version 2.3 to hear their Wi-Fi too. An empty list does not mean there are none."
+#endif
+            : "Finds Flock plate cameras by their Wi-Fi and Bluetooth. Most are in the US. They sleep a lot, so an empty list does not mean there are none.");
+        return;
+    }
+    for (int i=0;i<count;++i) order[i]=i;
+    std::sort(order,order+count,[](int x,int y) {
+        auto &a=list[x],&b=list[y];
+        return info(a).likely!=info(b).likely?info(a).likely:a.level>b.level;
+    });
+    for (int i=0;i<Cards;++i) {
+        if (i>=count) { card(i,nullptr); continue; }
+        auto &c=list[order[i]]; Card k{};
+        k.hot=info(c).likely;
+        snprintf(k.title,sizeof(k.title),"%s",info(c).what);
+        snprintf(k.badge,sizeof(k.badge),"%d",int(std::lround(c.level)));
+        unsigned quiet=(now-c.last)/1000;
+        if (quiet>=20) snprintf(k.note,sizeof(k.note),quiet<120?"Last heard %u s ago":"Last heard %u min ago",quiet<120?quiet:quiet/60);
+        else snprintf(k.note,sizeof(k.note),"%s",info(c).why);
+        card(i,&k);
+    }
+}
+void pick(int i) {
+    if (i<0 || i>=count) return;
+    auto c=list[order[i]];
+    char mac[18]; macText(c.s.mac,mac);
+    finder::target(info(c).what,mac,c.s.channel==0,c.s.random,c.s.channel,c.s.rssi,true);
+}
+}
+
 // ---- LAN Scan ----
 namespace hosts {
+bool atHome=false, judged=false, taught=false;
+uint8_t order[arp::Max];
+uint32_t gateway() { return demo::enabled?demo::LanRouter:ntohl(uint32_t(WiFi.gatewayIP())); }
+uint32_t own() { return demo::enabled?demo::LanOwn:ntohl(uint32_t(WiFi.localIP())); }
+bool isNew(const arp::Host &h) { return atHome && guard::known.count && h.ip!=own() && !ward::knows(guard::known,h.mac); }
 void open() {
-    if (WiFi.status()!=WL_CONNECTED) { net::note="Join a network first, then open LAN Scan."; net::menu(); return; }
-    stop(); offset=0;
+    if (!demo::enabled && WiFi.status()!=WL_CONNECTED) { net::note="Join a network first, then open LAN Scan."; net::menu(); return; }
+    stop(); offset=0; judged=taught=false;
     frame(Page::Hosts,"LAN SCAN",Tool::Lan);
     button(0,160,"Home"); button(160,240,"Rescan"); button(400,200,"Prev page"); button(600,200,"Next page");
-    arp::start();
+    if (demo::enabled) { arp::found=arp::next=0; arp::sentAt=0; arp::running=true; atHome=true; }
+    else {
+        atHome=guard::home.name[0] && !strcmp(guard::home.name,WiFi.SSID().c_str());
+        arp::start();
+    }
+}
+int newcomers() { int n=0; for (int i=0;i<arp::found;++i) n+=isNew(arp::hosts[i]); return n; }
+void finish() {
+    judged=true; textAt=0;
+    if (!atHome || arp::found<2) return;
+    // The first scan on the home network is the list to compare with.
+    if (!guard::known.count) {
+        for (int i=0;i<arp::found;++i) if (arp::hosts[i].ip!=own()) ward::learn(guard::known,arp::hosts[i].mac);
+        taught=true; guard::save();
+    }
+    guard::newcomers=newcomers();
 }
 void draw(uint32_t now,bool text) {
     static fx::Blip b[arp::Max];
-    uint32_t gateway=ntohl(uint32_t(WiFi.gatewayIP())), own=ntohl(uint32_t(WiFi.localIP()));
     for (int i=0;i<arp::found;++i) {
         // The angle is the last part of the address: .0 at the top, clockwise.
-        int last=arp::hosts[i].ip&255;
-        bool known=arp::hosts[i].ip==gateway || arp::hosts[i].ip==own;
-        b[i]=compass(last*360/256.0,.45f+.18f*(last%4),known?light:gold,true);
+        auto &h=arp::hosts[i];
+        int last=h.ip&255;
+        bool known=h.ip==gateway() || h.ip==own();
+        b[i]=compass(last*360/256.0,.45f+.18f*(last%4),isNew(h)?red:known?light:gold,true);
     }
     // While scanning, the beam points at the address being asked.
     int beam=arp::running?(arp::next+192)&255:sweep(now,7000);
     fx::radar(BoxX,BoxY,Box,beam,{b,arp::found},fresh || arp::next<16);
     if (!text) return;
+    if (!arp::running && !judged) finish();
     char s[70];
+    int strange=newcomers();
     if (arp::running) snprintf(s,sizeof(s),"%d found, %d%%",arp::found,arp::progress());
+    else if (taught) snprintf(s,sizeof(s),Small?"%d saved as known":"%d devices saved as known",guard::known.count);
+    else if (strange) snprintf(s,sizeof(s),Small?"%d new. Tap to trust":"%d new since last time. Tap to trust",strange);
     else snprintf(s,sizeof(s),"%d devices, %d-%d shown",arp::found,offset+1,std::min(offset+Cards,arp::found));
-    say(s);
+    say(s,strange && !arp::running?red:sand);
+    // Newcomers first once the scan is over, then by address.
+    for (int i=0;i<arp::found;++i) order[i]=i;
+    if (!arp::running) std::stable_sort(order,order+arp::found,[](int a,int b){ return isNew(arp::hosts[a]) && !isNew(arp::hosts[b]); });
     for (int i=0;i<Cards;++i) {
         int k=offset+i;
         if (k>=arp::found) { card(i,nullptr); continue; }
-        auto &h=arp::hosts[k]; Card c{};
+        auto &h=arp::hosts[order[k]]; Card c{};
         snprintf(c.title,sizeof(c.title),"%u.%u.%u.%u",unsigned(h.ip>>24),unsigned(h.ip>>16)&255,unsigned(h.ip>>8)&255,unsigned(h.ip)&255);
-        char mac[18]; macText(h.mac,mac);
-        const char *role=h.ip==own?"HEXDECK":h.ip==gateway?"Router":(h.mac[0]&2)?"Private":"";
-        if (Small) snprintf(c.note,sizeof(c.note),"%s %s",*role?role:"MAC",mac+9);
-        else snprintf(c.note,sizeof(c.note),"%s  %s",mac,role);
-        c.hot=h.ip==own || h.ip==gateway;
+        const char *role=h.ip==own()?"HEXDECK":h.ip==gateway()?"Router":(h.mac[0]&2)?"Private":nullptr;
+        auto maker=makers::find(h.mac);
+        if (role && maker && !Small) {
+            char mac[18]; macText(h.mac,mac);
+            snprintf(c.note,sizeof(c.note),"%s, %s  %s",role,maker,mac+9);
+        } else whoText(h.mac,c.note,sizeof(c.note),role?role:maker);
+        if (isNew(h)) strcpy(c.badge,"NEW");
+        c.hot=h.ip==own() || h.ip==gateway() || isNew(h);
         card(i,&c);
     }
+}
+void pick(int i) {
+    int k=offset+i;
+    if (i<0 || k>=arp::found || arp::running) return;
+    auto &h=arp::hosts[order[k]];
+    if (!isNew(h)) return;
+    ward::learn(guard::known,h.mac); guard::save();
+    guard::newcomers=newcomers(); textAt=0;
 }
 }
 
@@ -823,16 +1427,21 @@ void draw(uint32_t now,bool text) {
 // ---- dispatch ----
 bool open(Page p) {
     return p==Page::Finder || p==Page::Tracker || p==Page::Drone || p==Page::Deauth ||
-           p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps;
+           p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake ||
+           p==Page::Cams;
 }
 void tick(uint32_t now) {
+    if (demo::enabled) demo::feed(now);
     switch (page) {
     case Page::Finder: if (finder::address[0]) finder::listen(now); break;
     case Page::Tracker: tracker::listen(now); break;
     case Page::Drone: drone::listen(now); break;
     case Page::Deauth: deauth::listen(now); break;
     case Page::Zigbee: zigbee::listen(now); break;
-    case Page::Hosts: if (arp::tick(now) && !arp::running) textAt=0; break;
+    case Page::Guard: guard::listen(now); break;
+    case Page::Fake: fake::listen(now); break;
+    case Page::Cams: cams::listen(now); break;
+    case Page::Hosts: if (demo::enabled) demo::hostsTick(now); else if (arp::tick(now) && !arp::running) textAt=0; break;
     default: break;
     }
     // With Motion off the instruments still follow the data twice a second.
@@ -855,6 +1464,9 @@ void tick(uint32_t now) {
     case Page::Security: audit::draw(now,text); break;
     case Page::Hosts: hosts::draw(now,text); break;
     case Page::Gps: gps::draw(now,text); break;
+    case Page::Guard: guard::draw(now,text); break;
+    case Page::Fake: fake::draw(now,text); break;
+    case Page::Cams: cams::draw(now,text); break;
     default: break;
     }
     fresh=false;
@@ -864,6 +1476,10 @@ void tap(int x,int y) {
         int i=cardAt(x,y);
         if (page==Page::Tracker) tracker::pick(i);
         else if (page==Page::Security) audit::pick(i);
+        else if (page==Page::Guard) guard::pick(i);
+        else if (page==Page::Fake) fake::pick(i);
+        else if (page==Page::Cams) cams::pick(i);
+        else if (page==Page::Hosts) hosts::pick(i);
         return;
     }
     switch (page) {
@@ -874,6 +1490,11 @@ void tap(int x,int y) {
     case Page::Drone: if (x<400) drone::turn(); else home(); return;
     case Page::Deauth: if (x<400) deauth::open(); else home(); return;
     case Page::Zigbee: if (x<400) zigbee::open(); else home(); return;
+    case Page::Fake: if (x<400) fake::open(); else home(); return;
+    case Page::Cams: if (x<400) cams::open(); else home(); return;
+    case Page::Guard:
+        if (x<270) { bluetooth=false; scan(); } else if (x>=540 || !guard::sureTap()) home();
+        return;
     case Page::Gps: if (x<400) { stop(); logger::open(); } else home(); return;
     case Page::Security: case Page::Hosts: {
         bool lan=page==Page::Hosts;
@@ -883,5 +1504,23 @@ void tap(int x,int y) {
         return; }
     default: return;
     }
+}
+// Demo mode starts and ends with nothing on the screens, so real and made-up
+// data never mix.
+void setDemo(bool on) {
+    stop();
+    demo::enabled=dualband::pretend=darkwatch::demo=on;
+    demo::last=Page::Home;
+    live::gps={}; live::adverts.clear(); live::rids.clear(); live::blows.clear(); live::calls.clear(); live::spots.clear();
+    dualband::heardAt=0; dualband::release();
+    finder::address[0]=0; tracker::count=0; arp::found=0;
+    count=total=focus=first=0; failed=false; bluetooth=false;
+    guard::load();
+    if (!on) return;
+    count=total=demo::survey();
+    guard::home={}; guard::known={};
+    snprintf(guard::home.name,sizeof(guard::home.name),"%s",demo::LanName);
+    for (int i=0;i<2;++i) { uint8_t mac[6]; dualband::parseMac(aps[i].address,mac); ward::trust(guard::home,mac,aps[i].security,aps[i].wps); }
+    for (auto &h:demo::lan) if (h.last!=demo::NewHost) { uint8_t mac[6]; dualband::parseMac(h.mac,mac); ward::learn(guard::known,mac); }
 }
 }

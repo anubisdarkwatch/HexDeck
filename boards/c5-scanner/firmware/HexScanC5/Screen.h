@@ -343,7 +343,7 @@ void radar(uint32_t now) {
 }
 void listening(uint32_t now,uint32_t frame) {
     rain(40,frame);
-    static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER"};
+    static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH"};
     char buf[32];
     text(2,0,names[int(state.mode)],assets::tiny,Gold);
     snprintf(buf,sizeof(buf),"CH %u",state.channel);
@@ -381,11 +381,18 @@ void listening(uint32_t now,uint32_t frame) {
         return;
     }
     radar(now);
-    bool rid=state.mode==Mode::Drones, alert=state.alertAt && now-state.alertAt<5000;
-    text(76,16,alert ? (rid ? "DRONE HEARD" : "DEAUTH HEARD") : "LISTENING",assets::tiny,alert ? Red : Light);
+    if (state.mode==Mode::Names || state.mode==Mode::Names5) {
+        text(76,16,"LISTENING",assets::tiny,Light);
+        snprintf(buf,sizeof(buf),"%lu",(unsigned long)state.heard);
+        text(76,27,buf,assets::big,Gold);
+        text(76,53,"frames read",assets::tiny,Light);
+        return;
+    }
+    bool rid=state.mode==Mode::Drones || state.mode==Mode::DronesFar, cam=state.mode==Mode::Cameras, alert=state.alertAt && now-state.alertAt<5000;
+    text(76,16,alert ? (cam ? "CAMERA LIKELY" : rid ? "DRONE HEARD" : "DEAUTH HEARD") : "LISTENING",assets::tiny,alert ? Red : Light);
     snprintf(buf,sizeof(buf),"%lu",(unsigned long)state.alerts);
     text(76,27,buf,assets::big,alert ? Red : Gold);
-    text(76,53,rid ? "ID messages" : "deauths",assets::tiny,Light);
+    text(76,53,cam ? "camera signs" : rid ? "ID messages" : "deauths",assets::tiny,Light);
     snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
     text(76,66,buf,assets::tiny,Dim);
 }

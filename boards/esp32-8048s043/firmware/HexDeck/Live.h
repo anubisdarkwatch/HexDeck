@@ -31,10 +31,34 @@ template<class T,unsigned N> struct Queue {
 // One Bluetooth advert. The address is in display order.
 struct Advert { uint8_t mac[6]; bool random; int8_t rssi; uint8_t length, payload[31]; };
 // One 25-byte drone Remote ID message and how it arrived.
-struct Rid { uint8_t mac[6]; int8_t rssi; bool wifi; uint8_t message[arsenal::RidSize]; };
+enum Link : uint8_t { Bluetooth, Wifi, LongRange };
+struct Rid { uint8_t mac[6]; int8_t rssi; Link link; uint8_t message[arsenal::RidSize]; };
 struct Blow { arsenal::Kick kick; int8_t rssi; uint8_t channel; };
+// A radio using a network name, for Fake AP.
+struct Called { uint8_t mac[6]; int8_t rssi; uint8_t channel; char name[33]; };
+inline Queue<Called,16> calls;
+// A sign of a roadside camera. Channel 0: heard over Bluetooth.
+struct Spotted { uint8_t mac[6]; int8_t rssi; uint8_t channel; bool random; arsenal::Sign sign; };
+inline Queue<Spotted,16> spots;
+inline volatile bool wantCameras=false;
+// Signal Finder on a radio that is no access point: the strongest frame it sent.
+inline volatile bool follow=false;
+inline uint8_t followed[6]{};
+inline volatile int followRssi=-128;
+inline volatile bool wantNames=false;
+// Beacons repeat ten times a second. Passes each radio and name once until the
+// next forgetNames(), which the listening loop calls every few seconds.
+inline uint32_t heardNames[64];
+inline void forgetNames() { memset(heardNames,0,sizeof(heardNames)); }
+inline bool news(const Called &c) {
+    uint32_t key=(arsenal::hash(c.mac,6)*31)^arsenal::hash(reinterpret_cast<const uint8_t*>(c.name),strlen(c.name));
+    auto &slot=heardNames[key%64];
+    if (slot==key) return false;
+    slot=key;
+    return true;
+}
 inline Queue<Advert,24> adverts;
-inline Queue<Rid,12> rids;
+inline Queue<Rid,24> rids;
 inline Queue<Blow,12> blows;
 inline volatile uint32_t frames=0, kicks=0;    // Wi-Fi management frames heard, and deauths among them
 inline volatile uint8_t channel=0;             // where the sniffer is listening
@@ -59,6 +83,18 @@ inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
     if (n<24) return;
     const uint8_t *f=packet->payload;
     live::frames=live::frames+1;
+    if (live::follow) {
+        if (!memcmp(f+10,live::followed,6) && packet->rx_ctrl.rssi>live::followRssi) live::followRssi=packet->rx_ctrl.rssi;
+        return;
+    }
+    if (live::wantCameras) {
+        live::Spotted s{};
+        s.sign=arsenal::cameraFrame(f,n);
+        if (s.sign==arsenal::Sign::None) return;
+        memcpy(s.mac,f+10,6); s.rssi=packet->rx_ctrl.rssi; s.channel=packet->rx_ctrl.channel;
+        live::spots.put(s);
+        return;
+    }
     live::Blow b{};
     if (arsenal::kick(f,n,b.kick)) {
         live::kicks=live::kicks+1;
@@ -66,8 +102,14 @@ inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
         live::blows.put(b);
         return;
     }
+    if (live::wantNames) {
+        live::Called c{};
+        c.rssi=packet->rx_ctrl.rssi; c.channel=packet->rx_ctrl.channel;
+        if (arsenal::announce(f,n,c.mac,c.name) && live::news(c)) live::calls.put(c);
+        return;
+    }
     live::Rid r{};
-    r.wifi=true; r.rssi=packet->rx_ctrl.rssi;
+    r.link=live::Wifi; r.rssi=packet->rx_ctrl.rssi;
     memcpy(r.mac,f+10,6);
     arsenal::wifiRemoteId(f,n,[&](const uint8_t *m) { memcpy(r.message,m,sizeof(r.message)); live::rids.put(r); });
 }

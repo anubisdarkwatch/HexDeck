@@ -4,17 +4,19 @@
 // Between surveys a HEXDECK 2.0 can ask it to listen instead; see Modes.h.
 //
 // Line protocol v1, 115200 baud 8N1, one message per line:
-//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes     (every second)
+//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams   (every second)
 //                     HXS1 BEGIN <seq>
 //                     HXS1 AP <bssid> <channel> <rssi> <auth> <ssid as hex, or -> [w]   w: WPS on
 //                     HXS1 END <seq> <count>   or   HXS1 FAIL <seq>
 //   host -> scanner   HXS1 SCAN <seq> <host name>
-//                     HXS1 MODE SCAN|SNIFF|SNIFF5|RID|ZIGBEE|TRACK <bssid> <channel>
+//                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|TRACK <bssid> <channel>
 // A mode ends 10 seconds after its last MODE line, or at once on a SCAN request.
 // While it runs:
 //   scanner -> host   HXS1 STAT <channel> <frames> <deauths>
 //                     HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
-//                     HXS1 RID <mac> <rssi> <25-byte Remote ID message as hex>
+//                     HXS1 NAME <channel> <rssi> <bssid> <ssid as hex>
+//                     HXS1 RID <mac> <rssi> <25-byte Remote ID message as hex> [L]   L: long-range Bluetooth
+//                     HXS1 CAM <sign> <channel> <rssi> <mac>
 //                     HXS1 ZB <channel> <frames> <energy dBm>
 //                     HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>
 //                     HXS1 TRK <rssi>
@@ -81,7 +83,7 @@ void ledTick(uint32_t now) {
 
 // ---- protocol ----
 void hello(Stream &io) {
-    io.printf("HXS1 HELLO %s %s 2.4+5 modes\n",BoardName,Version);
+    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams\n",BoardName,Version);
 }
 
 void send(Stream &io,uint32_t seq) {
