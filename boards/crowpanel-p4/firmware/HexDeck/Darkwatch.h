@@ -28,7 +28,15 @@ inline unsigned alpha(const uint8_t *bits,int index) {
 // is much quicker than closing the transfer after every row.
 template<class P> auto batch(P &p,bool on,int)->decltype(p.startWrite()) { return on?p.startWrite():p.endWrite(); }
 template<class P> void batch(P &,bool,long) {}
+// The e-paper board prints selected panels in reverse; other panels ignore this.
+template<class P> auto reverse(P &p,int x,int y,int w,int h,int cut,bool on,int)->decltype(p.solid(x,y,w,h,cut,on)) { return p.solid(x,y,w,h,cut,on); }
+template<class P> void reverse(P &,int,int,int,int,int,bool,long) {}
 struct Batch { Batch() { batch(panel,true,0); } ~Batch() { batch(panel,false,0); } };
+#ifdef HEXDECK_INK
+constexpr int hair=2;          // a single canvas pixel is too faint to print
+#else
+constexpr int hair=1;
+#endif
 inline uint16_t row[W];
 template<class Pixel>
 void paint(int left,int top,int width,int height,Pixel pixel) {
@@ -103,6 +111,14 @@ inline void splash() {
     center(385,385,860,60,"COMMAND THE SPECTRUM.",assets::brand,gold,black,6);
     signature(962,604,gold);
 }
+#ifdef HEXDECK_INK
+// Stays on the paper while the board sleeps.
+inline void asleep() {
+    panel.fillScreen(black);
+    splash();
+    center(385,452,860,40,"ASLEEP  /  PRESS OK TO WAKE",assets::small,gold,black,2);
+}
+#endif
 #include "Boot.h"
 // The finished opening, drawn once into a 1280 x 720 picture.
 inline void boot::compose(uint16_t *canvas) {
@@ -179,9 +195,9 @@ inline void masthead(bool touchReady) {
         return blend(black,(x>=81 && x<176)?red:gold,alpha(logo.bits,y*logo.w+x));
     });
     signature(974,10,red);
-    center(366,0,548,94,!touchReady?"TOUCH OFFLINE":demo?"DEMO MODE  /  MADE-UP DATA":HEXDECK_TAG,
-           assets::small,touchReady && !demo?sand:red,black,1);
-    panel.fillRect(24,106,1232,1,bronze);
+    const char *tag=!touchReady?"TOUCH OFFLINE":demo?fx::brief("DEMO MODE  /  MADE-UP DATA","DEMO MODE"):HEXDECK_TAG;
+    center(366,0,548,94,tag,hair>1 && measure(assets::data,tag,1)<=540?assets::data:assets::small,touchReady && !demo?sand:red,black,1);
+    panel.fillRect(24,106,1232,hair,bronze);
     panel.fillRect(24,105,286,3,red);
     panel.fillRect(973,105,283,3,red);
     panel.fillRect(507,98,267,18,black);
@@ -194,7 +210,7 @@ inline uint16_t framePixel(int x,int y,int w,int h) {
     int bevel=dx+dy-18;
     if (bevel<0) return black;
     if (bevel<3) return red;
-    if (dx==0 || dy==0) return dx+dy<62?gold:bronze;
+    if (dx<hair || dy<hair) return dx+dy<62?gold:bronze;
     if (dx<3 && dy<46) return brass;
     if (dy<3 && dx<55) return brass;
     if (dx<5 || dy<5) return black;
@@ -229,21 +245,23 @@ inline void tile(int group,int i) {
     paint(b.x,b.y,b.w,b.h,[&](int x,int y) { return framePixel(x,y,b.w,b.h); });
     if (!pages::wide(group,i)) {
         icon(int(e.tool),b.x+(b.w-assets::iconSize)/2,b.y+7);
-        center(b.x+9,b.y+197,b.w-18,42,e.title,assets::title,light);
+        center(b.x+9,b.y+197,b.w-18,42,e.title,hair>1?assets::nav:assets::title,light);
         // The caption's box covers the lower rails, so draw those again, then
         // the divider with an inlaid ruby at either end.
         paint(b.x,b.y+b.h-6,b.w,6,[&](int x,int y) { return framePixel(x,b.h-6+y,b.w,b.h); });
         panel.fillRect(b.x+33,b.y+199,b.w-66,1,darkGold);
-        for (int cx:{b.x+31,b.x+b.w-32})
+        if (measure(hair>1?assets::nav:assets::title,e.title)<b.w-80) for (int cx:{b.x+31,b.x+b.w-32})
             for (int k=-4;k<=4;++k) panel.fillRect(cx-4+abs(k),b.y+199+k,9-2*abs(k),1,red);
         return;
     }
     icon(int(e.tool),b.x+20,b.y+21);
     panel.fillRect(b.x+226,b.y+34,1,172,darkGold);
     for (int k=-4;k<=4;++k) panel.fillRect(b.x+222+abs(k),b.y+120+k,9-2*abs(k),1,red);
-    text(b.x+246,b.y+22,e.title,assets::title,light);
+    text(b.x+246,b.y+22,e.title,hair>1?assets::nav:assets::title,light);
+#ifndef HEXDECK_INK               // no room at a size that reads well on paper
     text(b.x+247,b.y+74,e.note1,assets::small,sand);
     text(b.x+247,b.y+102,e.note2,assets::small,sand);
+#endif
 }
 inline void control(int x,int w,const char *name,bool selected);
 inline void menu(int group,bool touchReady) {
@@ -251,6 +269,13 @@ inline void menu(int group,bool touchReady) {
     masthead(touchReady);
     markIndex=-1;
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
+#ifdef HEXDECK_INK
+    // Nothing moves here, so the wide tiles show one still of their strip.
+    for (int i=3;i<pages::groups[group].count;++i) if (pages::wide(group,i)) {
+        auto t=tileBox(group,i);
+        fx::strip(pages::groups[group].tools[i].tool,t.x+248,t.y+88,336,112,2600);
+    }
+#endif
     for (int i=0;i<4;++i)
         control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
     rain::begin(millis(),std::min(6,pages::groups[group].count/3*3));
@@ -258,12 +283,17 @@ inline void menu(int group,bool touchReady) {
 // Panel with cut corners: a bright corner edge, a fine rail and a flat
 // interior, so text drawn on the fill colour blends cleanly.
 inline void bevel(int left,int top,int w,int h,uint16_t fill,uint16_t corner,uint16_t rail,int cut=12) {
+    reverse(panel,left,top,w,h,cut,fill==wine,0);
+#ifdef HEXDECK_INK
+    if (corner==darkGold) corner=bronze;       // too faint to print
+    if (rail==outline) rail=bronze;
+#endif
     paint(left,top,w,h,[&](int u,int v)->uint16_t {
         int dx=std::min(u,w-1-u),dy=std::min(v,h-1-v);
         int edge=dx+dy-cut;
         if (edge<0) return black;
         if (edge<2 || (dy<2 && dx<40)) return corner;
-        if (dx==0 || dy==0) return rail;
+        if (dx<hair || dy<hair) return rail;
         // A soft inner shadow lifts the panel off the black background.
         if (dx==1 || dy==1) return blend(fill,black,6);
         return fill;
@@ -272,7 +302,8 @@ inline void bevel(int left,int top,int w,int h,uint16_t fill,uint16_t corner,uin
 inline void control(int x,int w,const char *name,bool selected) {
     uint16_t bg=selected?wine:panelBlack;
     bevel(x+5,634,w-10,80,bg,selected?gold:red,selected?red:bronze);
-    center(x,634,w,80,name,assets::nav,selected?light:gold,bg,1);
+    const auto &face=hair>1 && measure(assets::title,name,1)<=w-34?assets::title:assets::nav;
+    center(x,634,w,80,name,face,selected?light:gold,bg,1);
 }
 // Signal strength as ten rising bars, red when weak and warming to gold.
 inline void signalBars(int left,int base,int dbm,uint16_t bg) {
@@ -296,18 +327,24 @@ inline void bar(int left,int base,int w,int h,bool focus) {
 }
 inline void heading(const char *title,bool watchAction) {
     panel.fillScreen(black);
-    panel.fillRect(24,82,1232,1,bronze);
+    panel.fillRect(24,82,1232,hair,bronze);
     panel.fillRect(24,81,204,3,red);
     panel.fillRect(1052,81,204,3,red);
     wing(640,82,46);
     fx::rule={82,230,580,700,1050,6}; markIndex=-1;
     mark(26,10,assets::stamp,gold);
+#ifdef HEXDECK_INK
+    text(94,16,title,assets::title,gold);
+    if (!watchAction && 94+measure(assets::title,title)>940) return;
+#else
     text(90,20,"HEXDECK",assets::title,red,black,1);
     panel.fillRect(278,25,2,31,outline);
     text(302,20,title,assets::title,gold);
+#endif
     if (watchAction) {
-        bevel(966,8,290,66,ruby,gold,red,10);
-        center(966,8,290,66,"WATCH",assets::nav,light,ruby,2);
+        const uint16_t fill=hair>1?wine:ruby;
+        bevel(966,8,290,66,fill,gold,red,10);
+        center(966,8,290,66,"WATCH",assets::nav,light,fill,2);
     } else {
         text(962,25,"ANUBIS DARKWATCH",assets::brand,sand,black,1);
     }

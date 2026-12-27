@@ -14,7 +14,7 @@ It only listens. The H2 has no Wi-Fi, so Deauth Alarm, Fake AP and 5 GHz still n
 3. Turn the CrowPanel off, plug the module into the wireless slot, and turn it on.
 4. Open **Zigbee Scan**. HEXDECK finds the module within a few seconds.
 
-This replaces the module's Zigbee demo firmware. Manual install: `esptool --chip esp32h2 write-flash 0x0 HexDeck-H2-Module-ESP32-H2-v2.4.0.bin`.
+This replaces the module's Zigbee demo firmware. Manual install: `esptool --chip esp32h2 write-flash 0x0 HexDeck-H2-Module-ESP32-H2-v2.5.0.bin`.
 
 ## Light
 

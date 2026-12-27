@@ -5,6 +5,13 @@
 // Each pixel is computed once per frame and pushed in rows, so nothing flickers.
 namespace fx {
 constexpr bool Small=W<400;
+#ifdef HEXDECK_INK
+constexpr bool Large=true;     // e-paper: larger type, so fewer things per page
+#else
+constexpr bool Large=false;
+#endif
+// The wording for this board: the short one where type is large.
+constexpr const char *brief(const char *full,const char *compact) { return Large?compact:full; }
 constexpr unsigned frameMs=Small?90:70;
 inline uint32_t frame=0;                 // animation frames since boot
 inline uint32_t frameAt=0;

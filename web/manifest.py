@@ -7,6 +7,7 @@ host=re.search(r'"(.+)"',(root/'boards/esp32-8048s043/firmware/HexDeck/Version.h
 boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,host),
         ('crow','CrowPanel-5-P4','ESP32-P4',18,0x2000,host),
         ('tab','Tab5','ESP32-P4',18,0x2000,host),
+        ('sticky','reTerminal-Sticky','ESP32-S3',9,0x0,host),
         ('s3','ESP32-8048S043','ESP32-S3',9,0x0,host),
         ('s5','ESP32-8048S050','ESP32-S3',9,0x0,host),
         ('s7','ESP32-8048S070','ESP32-S3',9,0x0,host),
@@ -37,7 +38,7 @@ for f in sorted((base/'firmware').glob('*.bin')):
     flash=1<<(raw[boot+3]>>4)
     data.append(dict(board=board,chip=chip,chipId=chip_id,boot=boot,min=lo,max=hi,
                      flash=flash,version=version,file=f.name,size=len(raw),sha=hashlib.sha256(raw).hexdigest()))
-assert len(data)==16 and {d['board'] for d in data}=={b[0] for b in boards}
+assert len(data)==17 and {d['board'] for d in data}=={b[0] for b in boards}
 (base/'images.js').write_text("export const images = "+json.dumps(data,indent=2)+";\n")
 # The list boards read over Wi-Fi: the app part of each merged file, which starts
 # at 64 KB. The CYDs have one app slot and the add-ons no network, so no entry.
@@ -47,5 +48,5 @@ for d in data:
     app=(base/'firmware'/d['file']).read_bytes()[0x10000:]
     key=d['board']+({1:'-prev3',301:'-v3'}[d['min']] if d['board'] in ('lily','crow') else '')
     lines.append(f"{key} {d['version']} {len(app)} {hashlib.sha256(app).hexdigest()} {d['file']}")
-assert len(lines)==11
+assert len(lines)==12
 (base/'ota.txt').write_text('\n'.join(lines)+'\n')

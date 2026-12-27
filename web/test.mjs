@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {images} from '../docs/images.js?v=14';
+import {images} from '../docs/images.js?v=15';
 import {ESPLoader,md5,Transport} from '../docs/serial.js';
-import {flashProtected,program,selectImage} from '../docs/installer.js?v=14';
+import {flashProtected,program,selectImage} from '../docs/installer.js?v=15';
 assert.equal(typeof ESPLoader,'function');assert.equal(typeof Transport,'function');
-assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','crow','h2','s3','s5','s7','cyd','cyd32','core2','cores3','c5xiao','c5devkit','c5dongle']));
+assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','crow','h2','sticky','s3','s5','s7','cyd','cyd32','core2','cores3','c5xiao','c5devkit','c5dongle']));
 for(const i of images)assert.equal(i.flash,{cyd:4,cyd32:4,c5devkit:4,h2:4,c5xiao:8}[i.board]||16,i.file);
 for(const item of images){
   const data=new Uint8Array(await readFile(new URL('../docs/firmware/'+item.file,import.meta.url)));
@@ -47,6 +47,8 @@ assert.equal(selectImage('h2','ESP32-H2',2).board,'h2');
 assert.throws(()=>selectImage('h2','ESP32-P4',1),/ESP32-H2 port/);
 assert.throws(()=>selectImage('nope','ESP32-S3',0),/Unknown board/);
 assert.equal(selectImage('s3','ESP32-S3',2).board,'s3');
+assert.equal(selectImage('sticky','ESP32-S3',2).board,'sticky');
+assert.throws(()=>selectImage('sticky','ESP32',0),/ESP32-S3 port/);
 assert.equal(selectImage('c5dongle','ESP32-C5',100).board,'c5dongle');
 assert.throws(()=>selectImage('c5xiao','ESP32-S3',0),/ESP32-C5 port/);
 assert.throws(()=>selectImage('c5devkit','ESP32-C5',200),/Unsupported/);
