@@ -45,6 +45,11 @@ for (a, b), files in similar.items():
                 text = line[1:].strip()
                 if not any(re.search(p, text) for p in board_lines):
                     errors.append(f'{name}: unexpected {a}/{b} difference: {line}')
+# The pocket board runs main.cpp as it is and draws it in its own way.
+for name in ['main.cpp', 'Radio.h', 'partitions.csv', 'HexDeck.ino', 'Advertisement.h', 'FieldCard.h', 'FieldFormat.h', 'Monitor.h', 'DualBand.h', 'Arsenal.h', 'Live.h',
+             'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h', 'Pages.h', 'Tools.h', 'Makers.h', 'Ward.h', 'Demo.h', 'LongRange.h', 'Keys.h']:
+    if (root / 'pocket' / fw / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
+        errors.append(f'pocket/{name} differs from esp32-8048s043')
 # HEXDECK Lite keeps main.cpp's logic and replaces only label(), which fits and
 # word-wraps text for 320 x 240 panels.
 lite = root / 'lite/firmware/HexDeckLite/'

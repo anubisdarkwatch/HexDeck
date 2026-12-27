@@ -59,7 +59,7 @@ void open() {
 void bar(uint32_t now) {
     namespace fx=darkwatch::fx;
     const bool small=fx::Small;
-    const int left=ColorDisplay::px(18), top=ColorDisplay::py(290), w=ColorDisplay::px(595)-left, h=small?16:36;
+    const int left=ColorDisplay::px(18), top=fx::Tiny?130:ColorDisplay::py(290), w=ColorDisplay::px(595)-left, h=fx::Tiny?30:small?16:36;
     const int rim=small?1:2, inner=w-2*rim-2;
     const int full=shown==State::Checking?0:shown==State::Done?inner:inner*ota::percent.load()/100;
     const float head=fx::fraction(now/1500.f)*(shown==State::Checking?inner:std::max(full,1))*1.25f, wide=small?26:90;
@@ -75,7 +75,11 @@ void bar(uint32_t now) {
     });
     if (shown==State::Checking) return;
     char text[12]; snprintf(text,sizeof(text),"%3d%%",shown==State::Done?100:ota::percent.load());
+#ifdef HEXDECK_POCKET
+    darkwatch::text(left+w+10,top-2,text,assets::bold,gold);
+#else
     label(18,345,text,3);
+#endif
 }
 void tick(uint32_t now) {
     if (!Supported) return;

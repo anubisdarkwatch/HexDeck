@@ -23,6 +23,8 @@ ColorDisplay display;
 constexpr int Capacity = 128;
 #ifdef HEXDECK_INK
 constexpr int Rows = 4, RowTop = 104, RowStep = 78, RowTall = 73, RowWide = 800;
+#elif defined(HEXDECK_POCKET)
+constexpr int Rows = 2, RowTop = 104, RowStep = 150, RowTall = 140, RowWide = 800;
 #else
 constexpr int Rows = 5, RowTop = 138, RowStep = 55, RowTall = 50, RowWide = 548;
 #endif
@@ -64,6 +66,10 @@ const char *security(wifi_auth_mode_t s) {
 }
 using darkwatch::fx::brief;
 void label(int x,int y,const char *value,int size=2) {
+#ifdef HEXDECK_POCKET
+    darkwatch::sheet::put(x,y,value,size);      // laid out later, a page at a time
+    return;
+#endif
     int left=ColorDisplay::px(x),top=ColorDisplay::py(y);
 #ifdef HEXDECK_INK
     // The largest face that fits beside the tool artwork; long texts wrap.
@@ -155,7 +161,7 @@ void details() {
         const auto &d=ble::devices[focus];
         auto fields=adv::decode(d.payload,d.length);
         fields.lines.push_back(d.length ? "Raw  "+adv::hex(d.payload,d.length) : "No advertising payload");
-        constexpr int perPage=darkwatch::fx::Large?3:5, pitch=darkwatch::fx::Large?66:39;
+        constexpr int perPage=darkwatch::fx::Tiny?32:darkwatch::fx::Large?3:5, pitch=darkwatch::fx::Large?66:39;
         fieldPages=(fields.lines.size()+perPage-1)/perPage;
         header("BLE ADVERTISEMENT");
         label(16,75,d.name,3);
@@ -682,7 +688,7 @@ void scan() {
 void scanTick(uint32_t now) {
     if (!darkwatch::rain::enabled || now-darkwatch::fx::frameAt<darkwatch::fx::frameMs) return;
     constexpr bool small=darkwatch::fx::Small;
-    const int left=small?6:30, w=W-left-(small?6:320), top=ColorDisplay::py(282), h=ColorDisplay::py(120);
+    const int left=small?6:30, w=W-left-(small?6:320), top=ColorDisplay::py(darkwatch::fx::Tiny?320:282), h=ColorDisplay::py(darkwatch::fx::Tiny?145:120);
     const float t=now/1000.f;
     darkwatch::fx::trace(left,top,w,h,[&](int x) {
         float u=x/float(w), rise=std::sin(u*3.1416f), v=.12f;
@@ -701,7 +707,7 @@ void testScreen(int x=-1,int y=-1) {
     if (touchReady) snprintf(line,sizeof(line),"%s",TouchName);
     else snprintf(line,sizeof(line),"Touch unavailable.");
     label(20,80,line);
-    label(20,125,brief("Tap above the controls to check alignment.","Tap anywhere above the button."));
+    label(20,125,darkwatch::fx::Tiny?"Tap anywhere: the cross should follow.":brief("Tap above the controls to check alignment.","Tap anywhere above the button."));
     snprintf(line,sizeof(line),"Taps: %u",touchCount); label(20,170,line);
     if (x>=0) {
         snprintf(line,sizeof(line),"Canvas pixel: X %d   Y %d",ColorDisplay::px(x),ColorDisplay::py(y)); label(20,208,line);
@@ -869,6 +875,10 @@ void tap(int x,int y) {
 #ifdef HEXDECK_KEYS
 #include "KeyPad.h"
 #endif
+#ifdef HEXDECK_POCKET
+#include "Deck.h"
+void input() { deck::tick(); }
+#else
 void input() {
     int x,y;
 #ifdef HEXDECK_KEYS
@@ -881,6 +891,7 @@ void input() {
         tap(x*800/W,y*480/H);
     }
 }
+#endif
 } // namespace
 
 void setup() {
@@ -897,6 +908,9 @@ void setup() {
     }
 #ifdef HEXDECK_INK
     darkwatch::rain::enabled=false;      // paper holds still
+#endif
+#ifdef HEXDECK_POCKET
+    deck::begin();
 #endif
     tools::guard::load();
     darkwatch::boot::begin();

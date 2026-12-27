@@ -1,7 +1,7 @@
-import {images} from './images.js?v=15';
-import {flashProtected,program,selectImage} from './installer.js?v=15';
+import {images} from './images.js?v=16';
+import {flashProtected,program,selectImage} from './installer.js?v=16';
 const $=s=>document.querySelector(s);
-const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',crow:'Elecrow CrowPanel Advanced 5″ P4',sticky:'Seeed reTerminal Sticky',s3:'ESP32-8048S043 4.3″',
+const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',crow:'Elecrow CrowPanel Advanced 5″ P4',sticky:'Seeed reTerminal Sticky',pocket:'Seeed XIAO 1.47″ Touch Display',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
   c5dongle:'LilyGO T-Dongle-C5',c5xiao:'Seeed XIAO ESP32C5',c5devkit:'ESP32-C5-DevKitC-1',h2:'ESP32-H2 module'};
 // The Sunton S3 boards share one UI, as do the HEXDECK Lite boards. The C5
@@ -78,7 +78,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=15');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=16');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});

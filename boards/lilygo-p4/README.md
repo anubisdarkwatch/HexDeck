@@ -1,6 +1,6 @@
-# HEXDECK 2.5.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.6.0 · LILYGO T-Display-P4 AMOLED
 
-**2.5.0** changes nothing you can see on this board. It keeps the version in step with the others.
+**2.6.0** changes nothing you can see on this board. It keeps the version in step with the others.
 
 2.4.0 changed nothing on this board. It kept the version in step with the others.
 
