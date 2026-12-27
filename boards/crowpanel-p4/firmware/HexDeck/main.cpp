@@ -20,7 +20,12 @@
 
 namespace {
 ColorDisplay display;
-constexpr int Rows = 5, Capacity = 128;
+constexpr int Capacity = 128;
+#ifdef HEXDECK_INK
+constexpr int Rows = 4, RowTop = 104, RowStep = 78, RowTall = 73, RowWide = 800;
+#else
+constexpr int Rows = 5, RowTop = 138, RowStep = 55, RowTall = 50, RowWide = 548;
+#endif
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
                   Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams };
 Page page = Page::Home;
@@ -57,8 +62,25 @@ const char *security(wifi_auth_mode_t s) {
     default: return "Unknown";
     }
 }
+using darkwatch::fx::brief;
 void label(int x,int y,const char *value,int size=2) {
     int left=ColorDisplay::px(x),top=ColorDisplay::py(y);
+#ifdef HEXDECK_INK
+    // The largest face that fits beside the tool artwork; long texts wrap.
+    uint16_t ink=!strncmp(value,"ALERT:",6)?red:size==3?gold:light;
+    top-=8;
+    int room=(darkwatch::markIndex>=0 && top+56>darkwatch::markTop && top<darkwatch::markTop+244?986:W-4)-left;
+    if (size==3 && darkwatch::measure(assets::bold,value)<=room) { darkwatch::text(left,top-4,value,assets::bold,ink); return; }
+    if (darkwatch::measure(assets::data,value)<=room) { darkwatch::text(left,top,value,assets::data,ink); return; }
+    for (size_t most=std::max(1,room/assets::small.width);*value;top+=assets::small.height) {
+        size_t n=std::min(most,strlen(value));
+        if (value[n]) for (size_t k=n;k>most/2;--k) if (value[k]==' ') { n=k; break; }
+        darkwatch::text(left,top+4,std::string(value,n).c_str(),assets::small,ink);
+        value+=n;
+        while (*value==' ') ++value;
+    }
+    return;
+#else
     auto &face=(size==1 || strlen(value)*18+left>W-4)?assets::small:assets::data;
     uint16_t color=size==3?gold:light;
     if (!strncmp(value,"ALERT:",6)) color=red;
@@ -74,16 +96,20 @@ void label(int x,int y,const char *value,int size=2) {
         top+=face.height;
         i+=line.size();
     }
+#endif
 }
 Preferences prefs;
 bool prefsReady=false;
 uint8_t logIndex=1,watchIndex=1;
 const int logTimes[]={30,60,120,300},watchTimes[]={10,30,60,120};
 int watchSeconds(){return watchTimes[watchIndex];}
+#include "Keys.h"
 void header(const char *title) {
+    keys::controls=0;
     darkwatch::heading(title,page==Page::Detail);
 }
 void button(int x,int width,const char *name,bool selected=false) {
+    keys::add(x,width);
     int left=ColorDisplay::px(x);
     darkwatch::control(left,ColorDisplay::px(x+width)-left,name,selected);
 }
@@ -94,7 +120,11 @@ const char *maker(const char *address,bool ap=true) {
     if (!dualband::parseMac(address,mac)) return nullptr;
     return ap?makers::ofRadio(mac):makers::find(mac);
 }
+#ifdef HEXDECK_INK
+#include "InkPages.h"
+#else
 #include "Results.h"
+#endif
 namespace tools { void stop(); void findSelected(); namespace guard { extern bool replacing; const char *verb(const AccessPoint &); const char *notice(); } }
 void home() {
     tools::stop();
@@ -108,8 +138,8 @@ void showList() {
     if (failed) snprintf(info,sizeof(info),"C6 radio error. Retry or check ESP-Hosted firmware.");
     else if (!count) snprintf(info,sizeof(info),"No %s heard. Tap Rescan.",bluetooth?"advertisers":"access points");
     else if (auto alert=bluetooth?nullptr:tools::guard::notice()) snprintf(info,sizeof(info),"%s",alert);
-    else if (bluetooth) snprintf(info,sizeof(info),"%d advertisers%s  |  %d-%d  |  strongest first",count,count==ble::Limit?" (limit)":"",first+1,std::min(first+Rows,count));
-    else snprintf(info,sizeof(info),"%d APs heard  |  %d-%d of %d  |  strongest first",
+    else if (bluetooth) snprintf(info,sizeof(info),brief("%d advertisers%s  |  %d-%d  |  strongest first","%d devices%s, %d-%d, strongest first"),count,count==ble::Limit?" (limit)":"",first+1,std::min(first+Rows,count));
+    else snprintf(info,sizeof(info),brief("%d APs heard  |  %d-%d of %d  |  strongest first","%d heard, %d-%d of %d, strongest first"),
                   total, first+1, std::min(first+Rows,count), count);
     label(15,72,info);
     surveyRows();
@@ -125,22 +155,22 @@ void details() {
         const auto &d=ble::devices[focus];
         auto fields=adv::decode(d.payload,d.length);
         fields.lines.push_back(d.length ? "Raw  "+adv::hex(d.payload,d.length) : "No advertising payload");
-        constexpr int perPage=5;
+        constexpr int perPage=darkwatch::fx::Large?3:5, pitch=darkwatch::fx::Large?66:39;
         fieldPages=(fields.lines.size()+perPage-1)/perPage;
         header("BLE ADVERTISEMENT");
         label(16,75,d.name,3);
         char line[100];
         auto by=d.randomAddress?nullptr:maker(d.address,false);
-        snprintf(line,sizeof(line),"%s  |  %s  |  %d dBm",d.address,d.randomAddress?"Random address":by?by:"Public address",d.rssi);
+        snprintf(line,sizeof(line),brief("%s  |  %s  |  %d dBm","%s  %.18s  %d dBm"),d.address,d.randomAddress?"Random address":by?by:"Public address",d.rssi);
         label(16,126,line);
         snprintf(line,sizeof(line),"%s  |  %u bytes  |  Fields %d/%d",d.connectable?"Connectable":"Non-connectable",d.length,fieldPage+1,fieldPages);
         label(16,165,line);
         for (size_t i=fieldPage*perPage;i<fields.lines.size() && i<size_t((fieldPage+1)*perPage);++i) {
             const auto &text=fields.lines[i];
-            label(16,214+39*(i%perPage),text.c_str(),text.size()>63?1:2);
+            label(16,214+pitch*(i%perPage),text.c_str(),text.size()>63?1:2);
         }
-        button(0,160,"Results"); button(160,160,"Prev fields");
-        button(320,160,"Next fields"); button(480,160,"Find signal"); button(640,160,"Home");
+        button(0,160,"Results"); button(160,160,brief("Prev fields","Prev"));
+        button(320,160,brief("Next fields","Next")); button(480,160,brief("Find signal","Find")); button(640,160,"Home");
         return;
     }
     auto &ap = aps[focus];
@@ -174,19 +204,19 @@ void screen() {
     char line[96];
     if (saved) {
         snprintf(line,sizeof(line),"%s/R%06u.CSV",folder,saved); label(18,142,line);
-        snprintf(line,sizeof(line),"Last saved: %d Wi-Fi APs   %d BLE advertisers",lastWifi,lastBle);
+        snprintf(line,sizeof(line),brief("Last saved: %d Wi-Fi APs   %d BLE advertisers","Saved: %d Wi-Fi, %d BLE"),lastWifi,lastBle);
         label(18,198,line);
-        if (saved==1) label(18,252,"Baseline saved. Scan again to compare.");
+        if (saved==1) label(18,252,brief("Baseline saved. Scan again to compare.","Baseline saved. Scan again."));
         else {
-            snprintf(line,sizeof(line),"%d new   |   %d not seen this round",added,missing);
+            snprintf(line,sizeof(line),brief("%d new   |   %d not seen this round","%d new, %d not seen"),added,missing);
             label(18,252,line);
         }
     } else {
         label(18,152,"Insert a FAT32 microSD card.");
-        label(18,211,"First round sets the comparison baseline.");
-        label(18,270,arsenal::current(live::gps,millis())?"GPS position is added to every round.":"With a GPS, each round also saves its position.");
+        label(18,211,brief("First round sets the comparison baseline.","First round: the baseline."));
+        label(18,270,arsenal::current(live::gps,millis())?"GPS position is added to every round.":brief("With a GPS, each round also saves its position.","Later rounds show changes."));
     }
-    snprintf(line,sizeof(line),"Auto interval: %d s after save   |   %s",logTimes[logIndex],automatic?"Running":"Manual"); label(18,340,line);
+    snprintf(line,sizeof(line),brief("Auto interval: %d s after save   |   %s","Auto: %d s after each save, %s"),logTimes[logIndex],automatic?"Running":"Manual"); label(18,340,line);
     button(0,300,"Scan + save"); button(300,280,automatic?"Auto: on":"Auto: off",automatic);
     button(580,220,"Home");
 }
@@ -283,26 +313,27 @@ void screen() {
     page=Page::Watch; header("WATCH MODE");
     darkwatch::toolMark(3);
     if (!address[0]) {
-        label(18,95,"Choose a Wi-Fi AP or BLE advertiser to watch.");
-        label(18,153,"Open a result and tap Watch in its detail screen.");
+        label(18,95,brief("Choose a Wi-Fi AP or BLE advertiser to watch.","Choose a network or device to watch."));
+        label(18,153,brief("Open a result and tap Watch in its detail screen.","Open a result, then tap WATCH."));
     } else {
         char line[100];
         label(18,83,name,3);
         snprintf(line,sizeof(line),"%s   %s",isBle?"BLE":"Wi-Fi",address); label(18,136,line);
-        if (history.missed>=3) label(18,190,"ALERT: missed in 3 or more checks",3);
+        if (history.missed>=3) label(18,190,brief("ALERT: missed in 3 or more checks","ALERT: missed 3+ checks"),3);
         else if (history.missed) label(18,190,"Waiting for another sighting",3);
         else label(18,190,"Seen",3);
-        snprintf(line,sizeof(line),"Last signal %d dBm   |   %lu s since last seen",
+        if (history.missed==3) HEXDECK_ALARM();
+        snprintf(line,sizeof(line),brief("Last signal %d dBm   |   %lu s since last seen","%d dBm, seen %lu s ago"),
                  history.signal,(unsigned long)((millis()-history.lastSeen)/1000)); label(18,246,line);
         if (isBle) label(18,293,random?"Random address; it may rotate.":"Public BLE address");
         else {
-            snprintf(line,sizeof(line),"Channel %d   |   Changes %u   |   Previous %d",history.channel,history.channelChanges,history.oldChannel);
+            snprintf(line,sizeof(line),brief("Channel %d   |   Changes %u   |   Previous %d","Ch %d, %u changes, before %d"),history.channel,history.channelChanges,history.oldChannel);
             label(18,293,line,strlen(line)>52?1:2);
         }
-        snprintf(line,sizeof(line),"%s   |   %u checks   |   %u consecutive misses",running?"Auto on":"Paused",history.checks,history.missed);
+        snprintf(line,sizeof(line),brief("%s   |   %u checks   |   %u consecutive misses","%s, %u checks, %u missed in a row"),running?"Auto on":"Paused",history.checks,history.missed);
         label(18,352,line);
     }
-    button(0,200,"Wi-Fi target"); button(200,200,"BLE target");
+    button(0,200,brief("Wi-Fi target","Pick Wi-Fi")); button(200,200,brief("BLE target","Pick BLE"));
     button(400,200,running?"Pause":"Resume",running); button(600,200,"Home");
 }
 void target() {
@@ -360,11 +391,11 @@ void menu() {
     page=Page::Network; header("NETWORK TOOLS");
     darkwatch::toolMark(2);
     label(18,82,Bands,3);
-    label(18,145,"For LAN tools, type Wi-Fi or use an SD profile.");
+    label(18,145,brief("For LAN tools, type Wi-Fi or use an SD profile.","LAN tools need a Wi-Fi login."));
     label(18,198,"On microSD: /HEXDECK/WIFI.TXT");
-    label(18,238,"Line 1: exact SSID   Line 2: Wi-Fi password");
+    label(18,238,brief("Line 1: exact SSID   Line 2: Wi-Fi password","Line 1: name, line 2: password"));
     label(18,313,note.c_str());
-    button(0,200,"Channel map"); button(200,200,"Type Wi-Fi"); button(400,200,"SD profile"); button(600,200,"Home");
+    button(0,200,brief("Channel map","Channels")); button(200,200,"Type Wi-Fi"); button(400,200,"SD profile"); button(600,200,"Home");
 }
 #include "ChannelMap.h"
 void lan() {
@@ -382,7 +413,7 @@ void lan() {
         snprintf(line,sizeof(line),"Channel %d    Signal %d dBm",WiFi.channel(),(int)WiFi.RSSI()); label(18,270,line);
     }
     label(18,345,note.c_str());
-    button(0,160,"Ping"); button(160,160,"LAN scan"); button(320,160,"Services"); button(480,160,"Disconnect"); button(640,160,"Home");
+    button(0,160,"Ping"); button(160,160,brief("LAN scan","Scan")); button(320,160,"Services"); button(480,160,brief("Disconnect","Leave")); button(640,160,"Home");
 }
 bool readProfile(char *ssid,char *pass) {
     field::Card card;
@@ -525,7 +556,7 @@ void services(bool query) {
     else if (!serviceCount) label(18,140,"No matching service advertised during this query.");
     if (!demo::enabled) for (int i=serviceFirst;i<std::min(serviceCount,serviceFirst+5);++i) {
         String host=MDNS.hostname(i); if (!host.length()) host=MDNS.instanceName(i);
-        snprintf(line,sizeof(line),"%.33s   %s:%u",host.c_str(),MDNS.address(i).toString().c_str(),MDNS.port(i));
+        snprintf(line,sizeof(line),brief("%.33s   %s:%u","%.28s  %s:%u"),host.c_str(),MDNS.address(i).toString().c_str(),MDNS.port(i));
         label(18,140+(i-serviceFirst)*48,line);
     }
     button(0,200,"Next type"); button(200,200,"Refresh"); button(400,200,"Next page"); button(600,200,"Back");
@@ -618,13 +649,13 @@ void scan() {
     darkwatch::toolMark(bluetooth?1:tools::audit::pending?10:0);
     if (watch::inScan) button(0,800,"Home after check");
     if (demo::enabled) {
-        label(18,165,bluetooth?"Listening for BLE advertisements...":dualband::Bands,3);
+        label(18,165,bluetooth?brief("Listening for BLE advertisements...","Listening for Bluetooth..."):dualband::Bands,3);
         label(18,232,bluetooth?"6-second passive scan":"Passive scan in progress...");
         scanStart=millis();
         return;
     }
     if (bluetooth) {
-        label(18,165,"Listening for BLE advertisements...",3);
+        label(18,165,brief("Listening for BLE advertisements...","Listening for Bluetooth..."),3);
         label(18,232,"6-second passive scan");
 
         present();
@@ -670,7 +701,7 @@ void testScreen(int x=-1,int y=-1) {
     if (touchReady) snprintf(line,sizeof(line),"%s",TouchName);
     else snprintf(line,sizeof(line),"Touch unavailable.");
     label(20,80,line);
-    label(20,125,"Tap above the controls to check alignment.");
+    label(20,125,brief("Tap above the controls to check alignment.","Tap anywhere above the button."));
     snprintf(line,sizeof(line),"Taps: %u",touchCount); label(20,170,line);
     if (x>=0) {
         snprintf(line,sizeof(line),"Canvas pixel: X %d   Y %d",ColorDisplay::px(x),ColorDisplay::py(y)); label(20,208,line);
@@ -680,8 +711,17 @@ void testScreen(int x=-1,int y=-1) {
 }
 void openTest() { touchCount=0; testScreen(); }
 String settingsNote;
+#ifdef HEXDECK_INK
+constexpr int SettingsKeys=8;
+#else
+constexpr int SettingsKeys=7;
+#endif
 void settingsScreen() {
     page=Page::Settings; header("SETTINGS");
+#ifdef HEXDECK_INK
+    settingsGrid(settingsNote.c_str(),logTimes[logIndex],watchSeconds());
+    button(0,800,"Home");
+#else
     darkwatch::toolMark(5);
     char text[90];
     snprintf(text,sizeof(text),"Logger interval    %d seconds after each save",logTimes[logIndex]); label(18,90,text);
@@ -697,9 +737,22 @@ void settingsScreen() {
     button(458,114,"Touch");
     button(572,114,"Update");
     button(686,114,"Home");
+#endif
 }
 #include "Updater.h"
 void settingsAction(int i) {
+#ifdef HEXDECK_INK
+    // Eight controls here: paper and sound take the place of motion.
+    if (i==2 || i==3) {
+        bool &on=i==2?night:sound; on=!on;
+        bool saved=prefsReady && prefs.putBool(i==2?"night":"sound",on)==1;
+        settingsNote=saved?"Saved":"Changed for this session only.";
+        settingsScreen();
+        if (i==3) chirp();
+        return;
+    }
+    if (i>3) --i;
+#endif
     if (i>=6) { home(); return; }
     if (i==5) { updater::open(); return; }
     if (i==4) { openTest(); return; }
@@ -768,9 +821,14 @@ void tap(int x,int y) {
         else { logger::automatic=false; home(); }
     } else if (page==Page::Detail && x>=600 && y<58) {
         watch::target();
+#ifdef HEXDECK_INK
+    } else if (page==Page::Settings) {
+        int cell=y>=420?SettingsKeys-1:settingAt(x,y);
+        if (cell>=0) settingsAction(cell);
+#endif
     } else if (y>=420 && (page==Page::Settings || page==Page::Watch || page==Page::Services)) {
         int item=x/200;
-        if (page==Page::Settings) settingsAction(x*7/800);
+        if (page==Page::Settings) settingsAction(x*SettingsKeys/800);
         else if (page==Page::Watch) watch::action(item);
         else net::action(item);
     } else if (y>=420 && page==Page::Update) { updater::tap(x);
@@ -800,17 +858,28 @@ void tap(int x,int y) {
                 int next = first + (x < 600 ? -Rows : Rows);
                 if (next >= 0 && next < count) { first = focus = next; showList(); }
             }
-        } else if (x>=548) {
+        } else if (x>=RowWide) {
             if (count && y>=101 && y<411) { fieldPage=0; details(); }
-        } else if (y >= 138 && y < 138+Rows*55 && (y-138)%55 < 50) {
-            int index = first+(y-138)/55;
+        } else if (y >= RowTop && y < RowTop+Rows*RowStep && (y-RowTop)%RowStep < RowTall) {
+            int index = first+(y-RowTop)/RowStep;
             if (index < count) { focus = index; fieldPage=0; details(); }
         }
     }
 }
+#ifdef HEXDECK_KEYS
+#include "KeyPad.h"
+#endif
 void input() {
     int x,y;
-    if (touchReady && readTouch(x,y)) tap(x*800/W,y*480/H);
+#ifdef HEXDECK_KEYS
+    keys::tick();
+#endif
+    if (touchReady && readTouch(x,y)) {
+#ifdef HEXDECK_KEYS
+        keys::shown=false;
+#endif
+        tap(x*800/W,y*480/H);
+    }
 }
 } // namespace
 
@@ -822,7 +891,13 @@ void setup() {
         logIndex=prefs.getUChar("logger",1)%4;
         watchIndex=prefs.getUChar("watch",1)%4;
         darkwatch::rain::enabled=prefs.getBool("glyphRain",true);
+#ifdef HEXDECK_INK
+        night=prefs.getBool("night",false); sound=prefs.getBool("sound",true);
+#endif
     }
+#ifdef HEXDECK_INK
+    darkwatch::rain::enabled=false;      // paper holds still
+#endif
     tools::guard::load();
     darkwatch::boot::begin();
     present();
@@ -848,6 +923,9 @@ void loop() {
         ota::settle(millis());
         dualband::service();
         input();
+#ifdef HEXDECK_INK
+        inkTick(page==Page::Home,page==Page::Finder,touchReady);
+#endif
         if (page==Page::Home) darkwatch::homeTick(homePage,millis());
         else if (tools::open(page)) tools::tick(millis());
         else {

@@ -1,4 +1,4 @@
-# HEXDECK 2.4.0 · Elecrow CrowPanel Advanced 5″ (ESP32-P4)
+# HEXDECK 2.5.0 · Elecrow CrowPanel Advanced 5″ (ESP32-P4)
 
 Experimental port to the **CrowPanel Advanced 5″ ESP32-P4**: 800 × 480 RGB LCD, GT911 touch, 16 MB flash, 32 MB PSRAM, microSD, and an ESP32-C6 for Wi-Fi and Bluetooth. Written from Elecrow's schematics and examples. **It has not run on hardware yet.**
 
@@ -8,8 +8,8 @@ Experimental port to the **CrowPanel Advanced 5″ ESP32-P4**: 800 × 480 RGB LC
 
 | Board version (printed on the back) | Chip | Image |
 | --- | --- | --- |
-| V1.0, V1.2 | ESP32-P4 rev 0.01–1.99 | `HexDeck-CrowPanel-5-P4-V1.x-v2.4.0.bin` |
-| V2.0 | ESP32-P4 rev 3.01–3.99 | `HexDeck-CrowPanel-5-P4-V2.0-v2.4.0.bin` |
+| V1.0, V1.2 | ESP32-P4 rev 0.01–1.99 | `HexDeck-CrowPanel-5-P4-V1.x-v2.5.0.bin` |
+| V2.0 | ESP32-P4 rev 3.01–3.99 | `HexDeck-CrowPanel-5-P4-V2.0-v2.5.0.bin` |
 
 The web installer reads the chip revision and picks the file by itself. The 7″, 9″ and 10.1″ CrowPanels have other screens and are not supported.
 
@@ -22,7 +22,7 @@ The web installer reads the chip revision and picks the file by itself. The 7″
 Manual install:
 
 ~~~sh
-esptool --chip esp32p4 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.4.0.bin
+esptool --chip esp32p4 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.5.0.bin
 ~~~
 
 A full install replaces the firmware and resets internal settings. Later versions install [over Wi-Fi](../../README.md#updates-over-wi-fi). Back up first if you want to return to Elecrow's demo.

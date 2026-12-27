@@ -6,8 +6,13 @@ static void sentence(const char *body) {
     char s[96]; snprintf(s,sizeof(s),"$%s*%02X",body,sum);
     assert(arsenal::nmea(live::gps,s,clockMs));
 }
+#ifdef HEXDECK_INK
+constexpr bool Moves=false;      // e-paper boards never animate
+#else
+constexpr bool Moves=true;
+#endif
 static void scenes(std::function<void(const char*)> shoot) {
-    darkwatch::rain::enabled=true;
+    darkwatch::rain::enabled=Moves;
     auto run=[&](uint32_t ms) { for (uint32_t end=clockMs+ms;clockMs<end;clockMs+=35) tools::tick(clockMs);
         // The top and bottom of a picture are drawn in turn: end on a whole one.
         if (!(fx::frame&1)) { tools::tick(clockMs); clockMs+=35; } };
@@ -146,7 +151,7 @@ static void scenes(std::function<void(const char*)> shoot) {
         {"NETGEAR-5G-ext",3,true},{"Printer",4,false},{"OldRouter",2,false},{"Lab",3,false},{"Upstairs",3,false},{"IoT",3,false},{"Tower",5,false},{"[Hidden]",3,false}};
     count=0; for (auto &x:nets) { auto &a=aps[count]; snprintf(a.name,33,"%s",x.n); a.security=wifi_auth_mode_t(x.a); a.wps=x.w; a.rssi=-40-3*count++; }
     tools::audit::open(); run(2300); assert(tools::audit::copies==2); shoot("security");
-    tools::tap(700,450); run(600); assert(tools::offset==4);
+    tools::tap(700,450); run(600); assert(tools::offset==tools::Cards);
 
     // Home Guard: nothing saved, all well, then a stranger, weaker security and WPS
     tools::guard::load(); tools::guard::open(); run(2000); shoot("guard-empty");
@@ -222,9 +227,9 @@ static void scenes(std::function<void(const char*)> shoot) {
 
     // Motion off still draws every screen once.
     darkwatch::rain::enabled=false; tools::audit::open(); run(600); tools::hosts::open(); run(600); shoot("lan-still");
-    darkwatch::rain::enabled=true; tools::stop();
+    darkwatch::rain::enabled=Moves; tools::stop();
     // Update screens
-    ota::release={"2.4.0","","",2900000};
+    ota::release={HEXDECK_VERSION,"","",2900000};
     auto update=[&](const char *name,ota::State st,int done,int link) {
         page=Page::Settings; WiFi.link=link; ota::state=st; ota::percent=done; ota::problem="The download stopped. Nothing was changed.";
         updater::shown=st; updater::screen();

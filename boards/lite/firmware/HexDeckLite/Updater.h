@@ -32,16 +32,16 @@ void screen() {
     case State::Current: label(18,150,"This is the newest version."); break;
     case State::Available:
         snprintf(line,sizeof(line),"Version %s is available.",ota::release.version); label(18,150,line);
-        label(18,190,"Your settings stay. It takes a few minutes.");
+        label(18,190,darkwatch::fx::brief("Your settings stay. It takes a few minutes.","This takes a few minutes."));
         break;
     case State::Installing:
         snprintf(line,sizeof(line),"Installing version %s",ota::release.version); label(18,150,line);
-        label(18,190,"Keep the power on. The screen may flicker.");
+        label(18,190,darkwatch::fx::brief("Keep the power on. The screen may flicker.","Keep the power on."));
         break;
     case State::Done: label(18,150,"Installed and checked. Restarting..."); break;
     case State::Failed: label(18,150,ota::problem); break;
     default:
-        label(18,150,online?"Tap Check to look for a newer version.":"Join a Wi-Fi network first.");
+        label(18,150,online?darkwatch::fx::brief("Tap Check to look for a newer version.","Tap Check for a new version."):"Join a Wi-Fi network first.");
         break;
     }
     if (busy()) return;

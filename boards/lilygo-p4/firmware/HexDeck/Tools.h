@@ -10,16 +10,23 @@ namespace tools {
 namespace fx=darkwatch::fx;
 using darkwatch::blend;
 using assets::Face;
-constexpr bool Small=fx::Small;
-constexpr int Top=Small?34:104, Floor=Small?207:626;         // drawing area, panel pixels
-constexpr int Box=Small?168:480, BoxX=Small?5:34, BoxY=Small?36:120;
-constexpr int ColX=Small?180:560, ColW=W-ColX-(Small?4:24);
-constexpr int Cards=4, CardY=Small?51:152, CardStep=Small?39:119, CardH=CardStep-(Small?3:9);
+constexpr bool Small=fx::Small, Large=fx::Large, Tight=Small || Large;   // Tight: the short texts
+constexpr int Top=Small?34:Large?96:104, Floor=Small?207:626;         // drawing area, panel pixels
+constexpr int Box=Small?168:Large?440:480, BoxX=Small?5:Large?26:34, BoxY=Small?36:Large?140:120;
+constexpr int ColX=Small?180:Large?490:560, ColW=W-ColX-(Small?4:24);
+constexpr int Cards=Large?3:4, CardY=Small?51:Large?160:152, CardStep=Small?39:Large?155:119, CardH=CardStep-(Small?3:9);
 const Face &Title=assets::bold, &Body=Small?assets::small:assets::data, &Fine=assets::small;
 
 uint32_t enteredAt=0, textAt=0, drawnAt=0;
 bool fresh=true;           // paint the whole instrument on the next frame
 int offset=0;              // first card shown
+
+#ifndef HEXDECK_ALARM
+#define HEXDECK_ALARM() ((void)0)
+#endif
+// Sounds once when a tool has more to warn about than before.
+int warnings=0;
+void warn(int n) { if (n>warnings) HEXDECK_ALARM(); warnings=n; }
 
 // ---- text ----
 // One line of at most w pixels, cut with ".." if needed; clears what is left of w.
@@ -35,9 +42,15 @@ void line(int x,int y,int w,const char *s,const Face &face,uint16_t ink,uint16_t
     darkwatch::text(x,y,buf,face,ink,bg);
     if (used<w) panel.fillRect(x+used,y,w-used,face.height,bg);
 }
+// The same in the largest face that fits, on a line as high as Body.
+void fitLine(int x,int y,int w,const char *s,uint16_t ink,uint16_t bg=black) {
+    if (!Large || darkwatch::measure(Body,s)<=w) { line(x,y,w,s,Body,ink,bg); return; }
+    panel.fillRect(x,y,w,Body.height,bg);
+    line(x,y+(Body.height-Fine.height)/2,w,s,Fine,ink,bg);
+}
 // Wraps between words. Returns the y below the last line.
-int wrap(int x,int y,int w,const char *s,const Face &face,uint16_t ink) {
-    while (*s && y+face.height<=Floor) {
+int wrap(int x,int y,int w,const char *s,const Face &face,uint16_t ink,bool draw=true) {
+    while (*s && (!draw || y+face.height<=Floor)) {
         char buf[96];
         int n=0,cut=0;
         for (;s[n] && n<int(sizeof(buf))-1;++n) {
@@ -47,7 +60,7 @@ int wrap(int x,int y,int w,const char *s,const Face &face,uint16_t ink) {
         }
         if (!cut) cut=std::max(n,1);
         buf[cut]=0;
-        line(x,y,w,buf,face,ink);
+        if (draw) line(x,y,w,buf,face,ink);
         y+=face.height+(Small?1:4);
         s+=cut;
         while (*s==' ') ++s;
@@ -60,7 +73,7 @@ void macText(const uint8_t *m,char *out) {
 // The maker and the last three bytes, or the whole address if the maker is unknown.
 void whoText(const uint8_t *m,char *out,size_t n,const char *maker) {
     char mac[18]; macText(m,mac);
-    if (maker) snprintf(out,n,Small?"%.11s %s":"%s  %s",maker,mac+9);
+    if (maker) snprintf(out,n,Tight?"%.11s %s":"%s  %s",maker,mac+9);
     else snprintf(out,n,"%s",mac);
 }
 
@@ -72,7 +85,7 @@ void forget() { for (auto &s:shown) s[0]=1; status[0]=1; status[1]=0; }
 void say(const char *s,uint16_t ink=sand) {
     if (!strcmp(s,status)) return;
     snprintf(status,sizeof(status),"%s",s);
-    line(ColX,Top,ColW,s,Body,ink);
+    fitLine(ColX,Top,ColW,s,ink);
 }
 void card(int slot,const Card *c) {
     if (shown[0][0]=='=') {               // help text is showing: clear it first
@@ -87,11 +100,11 @@ void card(int slot,const Card *c) {
     if (!c) { panel.fillRect(ColX,y,ColW,CardH,black); return; }
     uint16_t bg=c->hot?wine:panelBlack;
     darkwatch::bevel(ColX,y,ColW,CardH,bg,c->hot?gold:darkwatch::darkGold,c->hot?red:darkwatch::outline,Small?4:12);
-    const int pad=Small?6:20;
+    const int pad=Small?6:20, first=Small?4:Large?12:16;
     int badge=darkwatch::measure(Body,c->badge), room=ColW-2*pad-badge-(badge?pad:0);
-    line(ColX+pad,y+(Small?4:16),room,c->title,Body,c->hot?gold:light,bg);
-    if (badge) darkwatch::text(ColX+ColW-pad-badge,y+(Small?4:16),c->badge,Body,c->hot?light:gold,bg);
-    line(ColX+pad,y+(Small?19:64),ColW-2*pad,c->note,Fine,sand,bg);
+    fitLine(ColX+pad,y+first,room,c->title,c->hot?gold:light,bg);
+    if (badge) darkwatch::text(ColX+ColW-pad-badge,y+first,c->badge,Body,c->hot?light:gold,bg);
+    line(ColX+pad,y+(Small?19:Large?82:64),ColW-2*pad,c->note,Fine,sand,bg);
 }
 // Text in place of cards while there is nothing to list.
 void empty(const char *s) {
@@ -102,7 +115,9 @@ void empty(const char *s) {
     forget();
     snprintf(shown[0],sizeof(shown[0]),"%s",key);
     for (int i=1;i<Cards;++i) shown[i][0]=0;
-    wrap(ColX,CardY+(Small?2:14),ColW,s,Body,light);
+    const int y=CardY+(Small?2:14);
+    bool fits=!Large || wrap(ColX,y,ColW,s,Body,light,false)<=Floor;
+    wrap(ColX,y,ColW,s,fits?Body:Fine,light);
 }
 int cardAt(int x,int y) {
     int px=ColorDisplay::px(x),py=ColorDisplay::py(y);
@@ -114,8 +129,37 @@ void page4(int count,int step) {
     int next=offset+step*Cards;
     if (next>=0 && next<count) { offset=next; textAt=0; }
 }
+// The controls of a tool that has one action. With large type only a few cards
+// fit, so there a third control turns the pages of the list.
+int listed=0;
+void controls(const char *act,const char *act2=nullptr) {
+    listed=0;
+    if (!Large) {
+        if (act2) { button(0,270,act); button(270,270,act2); button(540,260,"Home"); }
+        else { button(0,400,act); button(400,400,"Home"); }
+        return;
+    }
+    if (act2) { button(0,200,act); button(200,200,act2); } else button(0,300,act);
+    button(act2?400:300,act2?200:250,"Page 1/1"); button(act2?600:550,act2?200:250,"Home");
+}
+// Keeps the page inside a list of n cards and says which page it is.
+void paged(int n,bool two=false) {
+    if (offset>=n) offset=0;
+    if (!Large) return;
+    int now=(offset/Cards+1)*100+std::max(1,(n+Cards-1)/Cards);
+    if (now==(listed?listed:101)) return;
+    listed=now;
+    char s[16]; snprintf(s,sizeof(s),"Page %d/%d",now/100,now%100);
+    darkwatch::control((two?400:300)*W/800,(two?200:250)*W/800,s,false);
+}
+void turnPage() { offset+=Cards; textAt=0; }     // paged() goes back to the first after the last
 
 // ---- shared pieces ----
+// Time for decoration only. It stands still with Motion off, so a picture that
+// shows the same data is the same picture; the e-paper board relies on that.
+uint32_t beat(uint32_t now) { return darkwatch::rain::enabled?now:1500; }
+// How far an instrument moves toward its new value in one frame: all the way then.
+float ease(float step) { return darkwatch::rain::enabled?step:1; }
 int sweep(uint32_t now,unsigned period=3600) {
     return darkwatch::rain::enabled?int((now%period)*256/period):-1;
 }
@@ -129,7 +173,7 @@ fx::Blip compass(double degrees,float r,uint16_t color,bool strong) {
     return {int(R*std::cos(a)),int(R*std::sin(a)),color,strong};
 }
 void frame(Page p,const char *name,Tool art) {
-    page=p; fresh=true; enteredAt=millis(); textAt=0; drawnAt=0;
+    page=p; fresh=true; offset=0; enteredAt=millis(); textAt=0; drawnAt=0; warnings=0;
     forget();
     header(name);
     if (Small) darkwatch::toolMark(int(art));
@@ -225,7 +269,7 @@ void open() {
     char text[60];
     if (isBle) snprintf(text,sizeof(text),"%s  %s",address,random?"random":"public");
     else snprintf(text,sizeof(text),"%s  ch %d",address,channel);
-    line(ColX,Top+(Small?16:52),ColW,text,Fine,sand);
+    line(ColX,Top+(Small?16:Large?62:52),ColW,text,Fine,sand);
 }
 void target(const char *who,const char *where,bool bt,bool isRandom,int ch,int rssi,bool noAp=false) {
     snprintf(name,sizeof(name),"%s",who);
@@ -276,18 +320,18 @@ void listen(uint32_t now) {
 void draw(uint32_t now) {
     if (!address[0]) {
         empty("Walk toward a signal. Pick a Wi-Fi network or a Bluetooth device, then tap Find signal on its page.");
-        fx::gauge(BoxX,BoxY+(Small?20:60),Box,.5f+.45f*std::sin(now/900.f),-1,fx::fraction(now/2400.f));
+        fx::gauge(BoxX,BoxY+(Small?20:60),Box,.5f+.45f*std::sin(beat(now)/900.f),-1,fx::fraction(beat(now)/2400.f));
         return;
     }
     bool lost=now-heardAt>6000;
     float value=lost?0:std::clamp((level+100)/65.f,.02f,1.f);
-    shown+=(value-shown)*.3f;
-    fx::gauge(BoxX,BoxY,Box,shown,std::clamp((best+100)/65.f,0.f,1.f),fx::fraction(now/1600.f)*1.3f);
+    shown+=(value-shown)*ease(.3f);
+    fx::gauge(BoxX,BoxY,Box,shown,std::clamp((best+100)/65.f,0.f,1.f),fx::fraction(beat(now)/1600.f)*1.3f);
     int db=lost?0:int(std::lround(level));
     if (db!=number) {
         number=db;
         char text[12]; snprintf(text,sizeof(text),db?"%d":"--",db);
-        fx::bigText(BoxX,BoxY+Box/2+(Small?4:14),Box,text,Title,Small?2.f:2.6f,light);
+        fx::bigText(BoxX,BoxY+Box/2+(Small?4:14),Box,text,Title,Small?2.f:Large?2.2f:2.6f,light);
     }
     const char *word="Hold steady";
     if (lost) word=now-enteredAt<6000?"Listening...":"Signal lost";
@@ -298,7 +342,7 @@ void draw(uint32_t now) {
         snprintf(feel,sizeof(feel),"%s",word);
         int y=BoxY+Box/2+(Small?46:150);
         panel.fillRect(BoxX,y,Box,Title.height,black);
-        darkwatch::center(BoxX,y,Box,Title.height,word,Title,lost?sand:level>slow?gold:red);
+        darkwatch::center(BoxX,y,Box,Title.height,word,darkwatch::measure(Title,word)<=Box?Title:Body,lost?sand:level>slow?gold:red);
     }
     if (now-pointAt>=250) {
         pointAt=now;
@@ -343,7 +387,7 @@ bool hot(const Tag &t) { return t.moved || t.last-t.first>=600000; }
 void open() {
     stop();
     frame(Page::Tracker,"TRACKER FINDER",Tool::Tracker);
-    button(0,400,"Clear list"); button(400,400,"Home");
+    controls("Clear list");
 }
 void hear(const live::Advert &a,uint32_t now) {
     arsenal::TrackerInfo info;
@@ -387,24 +431,26 @@ void draw(uint32_t now,bool text) {
     char s[60];
     // Only a GPS can tell a tag that follows from one that lives here.
     if (moved) snprintf(s,sizeof(s),"%d may be travelling with you",moved);
-    else if (near) snprintf(s,sizeof(s),Small?"%d near for 10 min":"%d near you for over 10 min",near);
+    else if (near) snprintf(s,sizeof(s),Tight?"%d near for 10 min":"%d near you for over 10 min",near);
     else snprintf(s,sizeof(s),"%d tag%s near. Tap one to find it",count,count==1?"":"s");
-    say(s,near?red:sand);
+    say(s,near?red:sand); warn(near);
+    paged(count);
     for (int i=0;i<Cards;++i) {
-        if (i>=count) { card(i,nullptr); continue; }
-        auto &t=tags[i]; Card c{};
+        int k=offset+i;
+        if (k>=count) { card(i,nullptr); continue; }
+        auto &t=tags[k]; Card c{};
         snprintf(c.title,sizeof(c.title),"%s",t.name);
         snprintf(c.badge,sizeof(c.badge),"%d",int(std::lround(t.rssi)));
         unsigned minutes=(t.last-t.first)/60000;
         if (t.moved) snprintf(c.note,sizeof(c.note),"Moved with you, %u min",minutes);
-        else if (minutes) snprintf(c.note,sizeof(c.note),"Near you %u min%s",minutes,t.away && !Small?", away from its owner":"");
+        else if (minutes) snprintf(c.note,sizeof(c.note),"Near you %u min%s",minutes,t.away && !Tight?", away from its owner":"");
         else snprintf(c.note,sizeof(c.note),"%s",t.away?"Away from its owner":"Just appeared");
         c.hot=hot(t);
         card(i,&c);
     }
 }
 void pick(int i) {
-    if (i<0 || i>=count) return;
+    if (i<0 || (i+=offset)>=count) return;
     char mac[18]; macText(tags[i].mac,mac);
     finder::target(tags[i].name,mac,true,tags[i].random,0,int(tags[i].rssi));
 }
@@ -423,7 +469,7 @@ void open() {
     count=view=0; turns.open(millis());
     live::rids.clear();
     frame(Page::Drone,"DRONE ID",Tool::Drone);
-    button(0,400,"Show position"); button(400,400,"Home");
+    controls("Show position");
 }
 void message(const uint8_t *mac,int rssi,live::Link link,const uint8_t *m,uint32_t now) {
     int i=0;
@@ -490,16 +536,18 @@ void draw(uint32_t now,bool text) {
     }
     char s[60],far1[12];
     distanceText(far1,sizeof(far1),far);
-    if (trouble) snprintf(s,sizeof(s),Small?"%d in EMERGENCY":trouble==1?"%d drone reports an EMERGENCY":"%d drones report an EMERGENCY",trouble);
-    else if (here) snprintf(s,sizeof(s),Small?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
-    else snprintf(s,sizeof(s),Small?"%d heard":"%d heard. Angle is not a direction",count);
-    say(s,trouble?red:sand);
+    if (trouble) snprintf(s,sizeof(s),Tight?"%d in EMERGENCY":trouble==1?"%d drone reports an EMERGENCY":"%d drones report an EMERGENCY",trouble);
+    else if (here) snprintf(s,sizeof(s),Tight?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
+    else snprintf(s,sizeof(s),Tight?"%d heard":"%d heard. Angle is not a direction",count);
+    say(s,trouble?red:sand); warn(trouble);
     // Emergencies first, then in the order they were heard.
     for (int i=0;i<count;++i) order[i]=i;
     std::stable_sort(order,order+count,[](int a,int b) { return list[a].emergency && !list[b].emergency; });
+    paged(count);
     for (int i=0;i<Cards;++i) {
-        if (i>=count) { card(i,nullptr); continue; }
-        auto &d=list[order[i]]; Card c{};
+        int k=offset+i;
+        if (k>=count) { card(i,nullptr); continue; }
+        auto &d=list[order[k]]; Card c{};
         if (d.id[0]) snprintf(c.title,sizeof(c.title),"%s",d.id); else { macText(d.mac,c.title); }
         snprintf(c.badge,sizeof(c.badge),"%d",d.rssi);
         if (view==1) {
@@ -511,19 +559,19 @@ void draw(uint32_t now,bool text) {
         } else if (view==3) {
             static const char *how[]={"Bluetooth","Wi-Fi","Long-range Bluetooth"}, *brief[]={"BT","Wi-Fi","BT long range"};
             if (d.text[0]) snprintf(c.note,sizeof(c.note),"\"%s\"",d.text);
-            else snprintf(c.note,sizeof(c.note),Small?"No message  %s":"No message. Heard over %s",(Small?brief:how)[d.link]);
+            else snprintf(c.note,sizeof(c.note),Tight?"No message  %s":"No message. Heard over %s",(Tight?brief:how)[d.link]);
         } else if (d.emergency) {
-            snprintf(c.note,sizeof(c.note),Small?"SOS %s":"EMERGENCY  %s",d.text);
+            snprintf(c.note,sizeof(c.note),Tight?"SOS %s":"EMERGENCY  %s",d.text);
         } else {
             char where[24]="",part[12];
             if (here && d.located) {
                 distanceText(part,sizeof(part),arsenal::distance(g.lat,g.lon,d.lat,d.lon));
                 snprintf(where,sizeof(where),"%s %s  ",part,arsenal::compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon)));
             }
-            int n=snprintf(c.note,sizeof(c.note),"%s%s",where,d.faulty?"Remote ID fault":!d.airborne?"On the ground":Small && where[0]?"":"Flying");
+            int n=snprintf(c.note,sizeof(c.note),"%s%s",where,d.faulty?"Remote ID fault":!d.airborne?"On the ground":Tight && where[0]?"":"Flying");
             float up=std::isnan(d.height)?d.alt:d.height;
             if (!std::isnan(up)) n+=snprintf(c.note+n,sizeof(c.note)-n,"  %d m up",int(up));
-            if (!std::isnan(d.speed) && !(Small && where[0])) snprintf(c.note+n,sizeof(c.note)-n,"  %d km/h",int(d.speed*3.6f));
+            if (!std::isnan(d.speed) && !(Tight && where[0])) snprintf(c.note+n,sizeof(c.note)-n,"  %d km/h",int(d.speed*3.6f));
         }
         c.hot=d.emergency;
         card(i,&c);
@@ -532,7 +580,7 @@ void draw(uint32_t now,bool text) {
 void turn() {
     static const char *next[]={"Show position","Show pilot","Show message","Show flight"};
     view=(view+1)%4; textAt=0;
-    button(0,400,next[view]);
+    button(0,Large?300:400,next[view]);
 }
 }
 
@@ -578,18 +626,18 @@ const char *who(const uint8_t *mac,bool ap,char *buf,size_t n) {
     char text[18]; macText(mac,text);
     for (int i=0;i<count;++i) if (!bluetooth && !strcmp(aps[i].address,text)) { snprintf(buf,n,"%.16s",aps[i].name); return buf; }
     auto maker=ap?makers::ofRadio(mac):makers::find(mac);
-    if (maker) snprintf(buf,n,Small?"%.10s %s":"%.18s %s",maker,text+9);
+    if (maker) snprintf(buf,n,Tight?"%.10s %s":"%.18s %s",maker,text+9);
     else snprintf(buf,n,"%s",Small?text+9:text);
     return buf;
 }
 void draw(uint32_t now,bool text) {
-    const int x=Small?6:30, w=W-2*x, ty=Small?54:160, th=Small?68:220;
+    const int x=Small?6:30, w=W-2*x, ty=Small?54:160, th=Small?68:Large?186:220;
     if (fresh) scope(x,ty,w,th);
     const bool off=!running && now-enteredAt>1500;
-    const int y=ty+th+(Small?5:22), pitch=Small?26:72;
+    const int y=ty+th+(Small?5:Large?16:22), pitch=Small?26:Large?130:72;
     if (off!=silent) { silent=off; word[0]=0; panel.fillRect(0,y,W,Floor-y,black); text=true; }
     int busy=recent(20);                 // last ten seconds
-    float drift=now/1000.f;
+    float drift=beat(now)/1000.f;
     float into=std::min(1.f,(now-slotAt)/500.f), per=(w-2*Rim)/float(Slots-2);
     fx::trace(x+Rim,ty+Rim,w-2*Rim,th-2*Rim,[&](int px) {
         float s=px/per+into;
@@ -605,24 +653,25 @@ void draw(uint32_t now,bool text) {
     if (off) {
         if (word[0]) return;
         strcpy(word,"-");
-        line(x,Top-(Small?1:4),w,Small?"NO SNIFFER":"NO SNIFFER CONNECTED",Title,red);
+        line(x,Top-(Small?1:4),w,Tight?"NO SNIFFER":"NO SNIFFER CONNECTED",Title,red);
         wrap(x,y,w,noC5(),Body,light);
         return;
     }
+    warn(busy>=10);
     const char *now1=!busy?"ALL QUIET":busy<10?"DEAUTHS HEARD":"LIKELY ATTACK";
     if (strcmp(word,now1)) { strcpy(word,now1); line(x,Top-(Small?1:4),w/2,word,Title,busy<10?gold:red); }
     char s[90];
     uint32_t heard=live::frames-framesBefore;
-    if (Small) snprintf(s,sizeof(s),"ch %u   %lu deauths",unsigned(live::channel),(unsigned long)total);
+    if (Tight) snprintf(s,sizeof(s),"ch %u   %lu deauths",unsigned(live::channel),(unsigned long)total);
     else snprintf(s,sizeof(s),"ch %u   %lu frames   %lu deauths",unsigned(live::channel),(unsigned long)heard,(unsigned long)total);
     line(W/2,Top+(Small?2:8),W/2-x,s,Fine,sand);
     if (logged && !listed) { listed=true; panel.fillRect(0,y,W,Floor-y,black); }
-    for (int i=0;i<3;++i) {
+    for (int i=0;i<(Large?2:3);++i) {
         int top=y+i*pitch;
         if (i>=logged) {
             if (!i) {
-                line(x,top,w,"No device has been told to leave its network.",Body,light);
-                line(x,top+(Small?16:44),w,"One or two now and then is normal roaming.",Fine,sand);
+                fitLine(x,top,w,"No device has been told to leave its network.",light);
+                line(x,top+(Small?16:Large?60:44),w,"One or two now and then is normal roaming.",Fine,sand);
             }
             continue;
         }
@@ -631,9 +680,9 @@ void draw(uint32_t now,bool text) {
         who(e.b.kick.from,!memcmp(e.b.kick.from,e.b.kick.bssid,6),from,sizeof(from));
         who(e.b.kick.to,!memcmp(e.b.kick.to,e.b.kick.bssid,6),to,sizeof(to));
         snprintf(s,sizeof(s),"%s told %s to leave",from,to);
-        line(x,top,w,s,Small?Fine:Body,i?light:gold);
+        if (Small) line(x,top,w,s,Fine,i?light:gold); else fitLine(x,top,w,s,i?light:gold);
         snprintf(s,sizeof(s),"ch %d   %d dBm   reason %u   %lu s ago",e.b.channel,e.b.rssi,e.b.kick.reason,(unsigned long)((now-e.when)/1000));
-        line(x,top+(Small?12:44),w,s,Fine,sand);
+        line(x,top+(Small?12:Large?56:44),w,s,Fine,sand);
     }
 }
 }
@@ -649,10 +698,10 @@ void open() {
     count=0; memset(tall,0,sizeof(tall)); memset(lit,0,sizeof(lit));
     for (int i=0;i<16;++i) { dualband::energy[i]={}; frames[i]=0; }
     frame(Page::Zigbee,"ZIGBEE SCAN",Tool::Zigbee);
-    button(0,400,"Clear list"); button(400,400,"Home");
-    for (int i=0;i<16;i+=Small?3:1) {
+    controls("Clear list");
+    for (int i=0;i<16;i+=Tight?3:1) {
         char n[4]; snprintf(n,sizeof(n),"%d",11+i);
-        darkwatch::center(BoxX+i*(Box/16),BoxY+Box-(Small?13:30),Box/16,Small?12:30,n,Fine,sand);
+        darkwatch::center(BoxX+i*(Box/16),BoxY+Box-(Small?13:Large?46:30),Box/16,Small?12:Large?44:30,n,Fine,sand);
     }
 }
 void listen(uint32_t now) {
@@ -679,14 +728,14 @@ void draw(uint32_t now,bool text) {
     int here=live::channel-11;
     for (int i=0;i<16;++i) {
         auto &e=dualband::energy[i];
-        float goal=e.at?std::clamp((e.dbm+98)/55.f,.04f,1.f):on?.03f:.10f+.08f*std::sin(now/600.f+i*.7f);
-        tall[i]+=(goal-tall[i])*.25f;
-        lit[i]*=.90f;
-        if (e.frames!=frames[i]) { frames[i]=e.frames; lit[i]=1; }
+        float goal=e.at?std::clamp((e.dbm+98)/55.f,.04f,1.f):on?.03f:.10f+.08f*std::sin(beat(now)/600.f+i*.7f);
+        tall[i]+=(goal-tall[i])*ease(.25f);
+        lit[i]*=1-ease(.10f);
+        if (e.frames!=frames[i]) { frames[i]=e.frames; lit[i]=darkwatch::rain::enabled; }
     }
     // Honeycomb columns: height is radio energy, brightness is heard traffic.
-    const int cell=Box/16, h=Box-(Small?16:36), row=Small?5:14;
-    float shine=fx::fraction(now/2200.f)*(h+80)-40;
+    const int cell=Box/16, h=Box-(Small?16:Large?52:36), row=Small?5:14;
+    float shine=fx::fraction(beat(now)/2200.f)*(h+80)-40;
     darkwatch::paint(BoxX,BoxY,cell*16,h,[&](int x,int y)->uint16_t {
         int i=x/cell,u=x%cell,up=h-1-y;
         if (u<1 || u>=cell-(Small?1:3)) return black;
@@ -719,9 +768,11 @@ void draw(uint32_t now,bool text) {
     }
     std::sort(nets,nets+count,[](const Net &a,const Net &b){ return a.rssi>b.rssi; });
     snprintf(s,sizeof(s),"%d network%s heard",count,count==1?"":"s"); say(s);
+    paged(count);
     for (int i=0;i<Cards;++i) {
-        if (i>=count) { card(i,nullptr); continue; }
-        auto &n=nets[i]; Card c{};
+        int k=offset+i;
+        if (k>=count) { card(i,nullptr); continue; }
+        auto &n=nets[k]; Card c{};
         snprintf(c.title,sizeof(c.title),"%s %04X",n.thread?"Thread":"Zigbee",n.pan);
         snprintf(c.badge,sizeof(c.badge),"%d",n.rssi);
         snprintf(c.note,sizeof(c.note),"Channel %d   %d%s device%s",n.channel,n.seen,n.seen==8?"+":"",n.seen==1?"":"s");
@@ -765,7 +816,8 @@ void open() {
         });
         char s[8]; snprintf(s,sizeof(s),"%c","ABCDF"[i]);
         uint16_t c=ink(i), bg=blend(black,c,tally[i]?3:1);
-        darkwatch::text(BoxX+(size-darkwatch::measure(Title,s))/2,top+(size-Title.height)/2-(Small?2:6),s,Title,c,bg);
+        const Face &grade=Large?Body:Title;
+        darkwatch::text(BoxX+(size-darkwatch::measure(grade,s))/2,top+(size-grade.height)/2-(Small?2:Large?5:6),s,grade,c,bg);
         snprintf(s,sizeof(s),"%d",tally[i]);
         darkwatch::text(BoxX+Box-(Small?20:64),top+(size-Title.height)/2,s,Title,tally[i]?light:darkwatch::outline);
     }
@@ -773,8 +825,8 @@ void open() {
 void draw(uint32_t now,bool text) {
     const int pitch=Box/5, size=pitch-(Small?4:14), x0=size+(Small?6:22), w=Box-x0-(Small?24:80), h=Small?8:26;
     int peak=std::max(1,*std::max_element(tally,tally+5));
-    float grow=std::min(1.f,(now-enteredAt)/900.f); grow=1-(1-grow)*(1-grow);
-    float shine=fx::fraction(now/2600.f)*1.6f-.3f;
+    float grow=darkwatch::rain::enabled?std::min(1.f,(now-enteredAt)/900.f):1; grow=1-(1-grow)*(1-grow);
+    float shine=fx::fraction(beat(now)/2600.f)*1.6f-.3f;
     for (int i=0;i<5;++i) {
         int full=int(w*grow*tally[i]/peak);
         if (tally[i]) full=std::max(full,Small?3:8);
@@ -791,7 +843,7 @@ void draw(uint32_t now,bool text) {
     char s[70];
     if (failed) { say("Scan failed. Tap Rescan",red); empty("The Wi-Fi radio did not answer."); return; }
     if (!count) { say("No networks heard"); empty("Tap Rescan to listen again."); return; }
-    if (copies) snprintf(s,sizeof(s),Small?"Possible fake copy":"Possible fake copy, see the top");
+    if (copies) snprintf(s,sizeof(s),Tight?"Possible fake copy":"Possible fake copy, see the top");
     else if (weak) snprintf(s,sizeof(s),"%d network%s, %d weak",count,count==1?"":"s",weak);
     else snprintf(s,sizeof(s),"%d network%s, none weak",count,count==1?"":"s");
     say(s,copies?red:sand);
@@ -910,7 +962,7 @@ void look(const AccessPoint &a,uint32_t now) {
 void open() {
     stop();
     frame(Page::Guard,"HOME GUARD",Tool::Guard);
-    button(0,270,"Wi-Fi survey"); button(270,270,"Forget home"); button(540,260,"Home");
+    controls(fx::brief("Wi-Fi survey","Survey"),fx::brief("Forget home","Forget"));
     scanning=broken=sure=false; nextAt=0; rounds=0; count=0;
 }
 void listen(uint32_t now) {
@@ -984,10 +1036,10 @@ void shield(uint32_t now,int alarms) {
             gems[n++]={int(r*std::cos(a)),int(r*std::sin(a)),gold,heard(home.radio[i].mac)};
         }
         for (int i=0;i<count;++i) if (seen[i].what==ward::Sight::Stranger) {
-            float a=(arsenal::hash(seen[i].mac,6)%628)/100.f+now/5200.f;
+            float a=(arsenal::hash(seen[i].mac,6)%628)/100.f+beat(now)/5200.f;
             gems[n++]={int(R*.60f*std::cos(a)),int(R*.60f*std::sin(a)),red,true};
         }
-        pulse=fx::heartbeat(now,alarms?700:2600);
+        pulse=darkwatch::rain::enabled?fx::heartbeat(now,alarms?700:2600):0;
     }
     constexpr int icon=darkwatch::iconEdge;
     for (int half=0;half<2;++half) {
@@ -1033,13 +1085,24 @@ void draw(uint32_t now,bool text) {
     else if (bad) snprintf(s,sizeof(s),"%d warning%s for %s",bad,bad==1?"":"s",home.name);
     else if (!rounds) snprintf(s,sizeof(s),"Looking for %s",home.name);
     else if (!near) snprintf(s,sizeof(s),"%s is not in range",home.name);
-    else snprintf(s,sizeof(s),Small?"%s is safe":"%s is as you left it",home.name);
-    say(s,broken||bad?red:near?gold:sand);
+    else snprintf(s,sizeof(s),Tight?"%s is safe":"%s is as you left it",home.name);
+    say(s,broken||bad?red:near?gold:sand); warn(bad);
     if (!rounds) return;
     std::stable_sort(seen,seen+count,[](const Sighting &a,const Sighting &b){ return alarming(a)!=alarming(b)?alarming(a):a.ap.rssi>b.ap.rssi; });
+    // The card about new devices comes last on the first page.
+    const int extra=newcomers?std::min(count,Cards-1):-1, all=count+(newcomers>0);
     int slot=0;
+    paged(all,true);
     auto put=[&](Card &c,int stands) { shownAs[slot]=stands; card(slot++,&c); };
-    for (int i=0;i<count && slot<Cards-(newcomers>0);++i) {
+    for (int k=offset;k<all && slot<Cards;++k) {
+        if (k==extra) {
+            Card c{}; c.hot=true;
+            snprintf(c.title,sizeof(c.title),Tight?"%d new device%s":"%d new device%s inside",newcomers,newcomers==1?"":"s");
+            snprintf(c.note,sizeof(c.note),Tight?"Tap for LAN Scan":"Found by LAN Scan. Tap to see");
+            put(c,-1);
+            continue;
+        }
+        const int i=k-(extra>=0 && k>extra);
         auto &a=seen[i]; Card c{};
         auto maker=makers::ofRadio(a.mac);
         snprintf(c.badge,sizeof(c.badge),"%d",a.ap.rssi);
@@ -1047,24 +1110,18 @@ void draw(uint32_t now,bool text) {
         int saved=ward::find(home,a.mac);
         if (a.what==ward::Sight::Stranger) {
             snprintf(c.title,sizeof(c.title),"%s",c.hot?"Unknown radio":"Checking...");
-            snprintf(c.note,sizeof(c.note),a.ap.security==WIFI_AUTH_OPEN?(Small?"Your name, no lock":"Uses your name, asks for no password"):Small?"Uses your name":"Uses your name, ch %d",a.ap.channel);
+            snprintf(c.note,sizeof(c.note),a.ap.security==WIFI_AUTH_OPEN?(Tight?"Your name, no lock":"Uses your name, asks for no password"):Tight?"Uses your name":"Uses your name, ch %d",a.ap.channel);
         } else if (a.what==ward::Sight::Weaker) {
             snprintf(c.title,sizeof(c.title),"Weaker security");
-            snprintf(c.note,sizeof(c.note),Small?"Now %s":"Now %s, was %s",security(a.ap.security),security(wifi_auth_mode_t(home.radio[std::max(saved,0)].auth)));
+            snprintf(c.note,sizeof(c.note),Tight?"Now %s":"Now %s, was %s",security(a.ap.security),security(wifi_auth_mode_t(home.radio[std::max(saved,0)].auth)));
         } else if (a.what==ward::Sight::Wps) {
             snprintf(c.title,sizeof(c.title),"WPS turned on");
-            snprintf(c.note,sizeof(c.note),Small?"PIN can be guessed":"Its PIN can be guessed");
+            snprintf(c.note,sizeof(c.note),Tight?"PIN can be guessed":"Its PIN can be guessed");
         } else {
             snprintf(c.title,sizeof(c.title),"%s",maker?maker:"Home radio");
-            snprintf(c.note,sizeof(c.note),Small?"ch %d, %s":"Channel %d, %s, as saved",a.ap.channel,security(a.ap.security));
+            snprintf(c.note,sizeof(c.note),Tight?"ch %d, %s":"Channel %d, %s, as saved",a.ap.channel,security(a.ap.security));
         }
         put(c,i);
-    }
-    if (newcomers) {
-        Card c{}; c.hot=true;
-        snprintf(c.title,sizeof(c.title),Small?"%d new device%s":"%d new device%s inside",newcomers,newcomers==1?"":"s");
-        snprintf(c.note,sizeof(c.note),Small?"Tap for LAN Scan":"Found by LAN Scan. Tap to see");
-        put(c,-1);
     }
     while (slot<Cards) { shownAs[slot]=-2; card(slot++,nullptr); }
 }
@@ -1080,7 +1137,7 @@ void pick(int i) {
 }
 bool sureTap() {
     if (!home.name[0]) return false;
-    if (!sure) { sure=true; button(270,270,"Tap to confirm",true); return true; }
+    if (!sure) { sure=true; button(Large?200:270,Large?200:270,fx::brief("Tap to confirm","Sure?"),true); return true; }
     home={}; known={}; newcomers=0; save(); open();
     return true;
 }
@@ -1109,7 +1166,7 @@ void open() {
     roster.count=0; running=false; offset=0; forgotAt=millis();
     live::calls.clear(); live::forgetNames();
     frame(Page::Fake,"FAKE AP",Tool::Fake);
-    button(0,400,"Clear list"); button(400,400,"Home");
+    controls("Clear list");
 }
 void listen(uint32_t now) {
     bool c5=dualband::canName();
@@ -1139,7 +1196,7 @@ void draw(uint32_t now,bool text) {
             const float room=Box*.5f*.72f, far=std::sqrt(float(at.x*at.x+at.y*at.y));
             if (far>room) { at.x=int(at.x*room/far); at.y=int(at.y*room/far); }
             for (int k=0;k<r.most && n<Most-1;++k) {
-                float a=k*6.2832f/r.most+now/1800.f, q=Small?13:42;
+                float a=k*6.2832f/r.most+beat(now)/1800.f, q=Small?13:42;
                 b[n++]={at.x+int(q*std::cos(a)),at.y+int(q*std::sin(a)),red,false};
             }
         }
@@ -1154,10 +1211,10 @@ void draw(uint32_t now,bool text) {
         return;
     }
     char s[70];
-    if (caught) snprintf(s,sizeof(s),Small?"%d fake AP%s heard":"%d likely fake access point%s",caught,caught==1?"":"s");
-    else if (roster.count) snprintf(s,sizeof(s),Small?"%d radios, none fake":"%d radios heard, none suspicious",roster.count);
+    if (caught) snprintf(s,sizeof(s),Tight?"%d fake AP%s heard":"%d likely fake access point%s",caught,caught==1?"":"s");
+    else if (roster.count) snprintf(s,sizeof(s),Tight?"%d radios, none fake":"%d radios heard, none suspicious",roster.count);
     else snprintf(s,sizeof(s),"Listening on channel %d",std::max<int>(1,live::channel));
-    say(s,caught?red:sand);
+    say(s,caught?red:sand); warn(caught);
     if (!roster.count) {
         empty("An honest access point uses one name. A fake one answers to every name phones ask for. A radio that uses three or more names in a minute shows up here in red.");
         return;
@@ -1167,9 +1224,11 @@ void draw(uint32_t now,bool text) {
         auto &a=roster.list[x],&b=roster.list[y];
         return a.caught()!=b.caught()?a.caught():a.most!=b.most?a.most>b.most:a.rssi>b.rssi;
     });
+    paged(roster.count);
     for (int i=0;i<Cards;++i) {
-        if (i>=roster.count) { card(i,nullptr); continue; }
-        auto &r=roster.list[order[i]]; Card c{};
+        int k=offset+i;
+        if (k>=roster.count) { card(i,nullptr); continue; }
+        auto &r=roster.list[order[k]]; Card c{};
         auto maker=makers::ofRadio(r.mac);
         c.hot=r.caught();
         if (c.hot) {
@@ -1177,7 +1236,7 @@ void draw(uint32_t now,bool text) {
             snprintf(c.badge,sizeof(c.badge),r.most==ward::Slots?"%d+":"%d",r.most);
             unsigned minutes=(now-r.last)/60000;
             if (minutes) snprintf(c.note,sizeof(c.note),"%d names, %u min ago",r.most,minutes);
-            else snprintf(c.note,sizeof(c.note),Small?"%.9s, %.9s":"%s, %s",r.name[0],r.name[1]);
+            else snprintf(c.note,sizeof(c.note),Tight?"%.9s, %.9s":"%s, %s",r.name[0],r.name[1]);
         } else {
             snprintf(c.title,sizeof(c.title),"%s",r.name[0]);
             snprintf(c.badge,sizeof(c.badge),"%d",r.rssi);
@@ -1209,7 +1268,7 @@ void open() {
     count=0; turns.open(millis());
     live::spots.clear();
     frame(Page::Cams,"CAMERA FINDER",Tool::Camera);
-    button(0,400,"Clear list"); button(400,400,"Home");
+    controls("Clear list");
 }
 void note(const live::Spotted &s,uint32_t now) {
     int i=0;
@@ -1262,9 +1321,9 @@ void draw(uint32_t now,bool text) {
         if (sure) {
             const float room=Box*.5f*.76f, far=std::sqrt(float(at.x*at.x+at.y*at.y));
             if (far>room) { at.x=int(at.x*room/far); at.y=int(at.y*room/far); }
-            float breathe=1+.18f*std::sin(now/620.f+i);
+            float breathe=1+.18f*std::sin(beat(now)/620.f+i);
             for (int k=0;k<Ring;++k) {
-                float turn=k*6.2832f/Ring+now/1500.f, q=(Small?11:34)*breathe;
+                float turn=k*6.2832f/Ring+beat(now)/1500.f, q=(Small?11:34)*breathe;
                 b[n++]={at.x+int(q*std::cos(turn)),at.y+int(q*std::sin(turn)),gold,false};
             }
         }
@@ -1273,10 +1332,10 @@ void draw(uint32_t now,bool text) {
     fx::radar(BoxX,BoxY,Box,sweep(now,3000),{b,n},fresh);
     if (!text) return;
     char s[70];
-    if (likely) snprintf(s,sizeof(s),Small?"%d likely":"%d likely camera sign%s",likely,likely==1?"":"s");
-    else if (count) snprintf(s,sizeof(s),Small?"%d possible":"%d possible, none likely",count);
-    else snprintf(s,sizeof(s),!sniff::Native && !dualband::canSpot()?"Bluetooth only":Small?"Listening":"Listening for cameras");
-    say(s,likely?red:sand);
+    if (likely) snprintf(s,sizeof(s),Tight?"%d likely":"%d likely camera sign%s",likely,likely==1?"":"s");
+    else if (count) snprintf(s,sizeof(s),Tight?"%d possible":"%d possible, none likely",count);
+    else snprintf(s,sizeof(s),!sniff::Native && !dualband::canSpot()?"Bluetooth only":Tight?"Listening":"Listening for cameras");
+    say(s,likely?red:sand); warn(likely);
     if (!count) {
         empty(!sniff::Native && !dualband::canSpot()
             ?
@@ -1293,9 +1352,10 @@ void draw(uint32_t now,bool text) {
         auto &a=list[x],&b=list[y];
         return info(a).likely!=info(b).likely?info(a).likely:a.level>b.level;
     });
+    paged(count);
     for (int i=0;i<Cards;++i) {
-        if (i>=count) { card(i,nullptr); continue; }
-        auto &c=list[order[i]]; Card k{};
+        if (offset+i>=count) { card(i,nullptr); continue; }
+        auto &c=list[order[offset+i]]; Card k{};
         k.hot=info(c).likely;
         snprintf(k.title,sizeof(k.title),"%s",info(c).what);
         snprintf(k.badge,sizeof(k.badge),"%d",int(std::lround(c.level)));
@@ -1306,7 +1366,7 @@ void draw(uint32_t now,bool text) {
     }
 }
 void pick(int i) {
-    if (i<0 || i>=count) return;
+    if (i<0 || (i+=offset)>=count) return;
     auto c=list[order[i]];
     char mac[18]; macText(c.s.mac,mac);
     finder::target(info(c).what,mac,c.s.channel==0,c.s.random,c.s.channel,c.s.rssi,true);
@@ -1359,10 +1419,10 @@ void draw(uint32_t now,bool text) {
     char s[70];
     int strange=newcomers();
     if (arp::running) snprintf(s,sizeof(s),"%d found, %d%%",arp::found,arp::progress());
-    else if (taught) snprintf(s,sizeof(s),Small?"%d saved as known":"%d devices saved as known",guard::known.count);
-    else if (strange) snprintf(s,sizeof(s),Small?"%d new. Tap to trust":"%d new since last time. Tap to trust",strange);
+    else if (taught) snprintf(s,sizeof(s),Tight?"%d saved as known":"%d devices saved as known",guard::known.count);
+    else if (strange) snprintf(s,sizeof(s),Tight?"%d new. Tap to trust":"%d new since last time. Tap to trust",strange);
     else snprintf(s,sizeof(s),"%d devices, %d-%d shown",arp::found,offset+1,std::min(offset+Cards,arp::found));
-    say(s,strange && !arp::running?red:sand);
+    say(s,strange && !arp::running?red:sand); if (!arp::running) warn(strange);
     // Newcomers first once the scan is over, then by address.
     for (int i=0;i<arp::found;++i) order[i]=i;
     if (!arp::running) std::stable_sort(order,order+arp::found,[](int a,int b){ return isNew(arp::hosts[a]) && !isNew(arp::hosts[b]); });
@@ -1496,6 +1556,13 @@ void tap(int x,int y) {
         else if (page==Page::Cams) cams::pick(i);
         else if (page==Page::Hosts) hosts::pick(i);
         return;
+    }
+    if (Large && page==Page::Guard) {              // see controls()
+        if (x>=400 && x<600) { turnPage(); return; }
+        x=x<200?0:x<400?300:700;
+    } else if (Large && (page==Page::Tracker || page==Page::Drone || page==Page::Zigbee || page==Page::Fake || page==Page::Cams)) {
+        if (x>=300 && x<550) { turnPage(); return; }
+        x=x<300?0:700;
     }
     switch (page) {
     case Page::Finder:

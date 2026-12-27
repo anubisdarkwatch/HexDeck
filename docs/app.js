@@ -1,7 +1,7 @@
-import {images} from './images.js?v=14';
-import {flashProtected,program,selectImage} from './installer.js?v=14';
+import {images} from './images.js?v=15';
+import {flashProtected,program,selectImage} from './installer.js?v=15';
 const $=s=>document.querySelector(s);
-const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',crow:'Elecrow CrowPanel Advanced 5″ P4',s3:'ESP32-8048S043 4.3″',
+const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',crow:'Elecrow CrowPanel Advanced 5″ P4',sticky:'Seeed reTerminal Sticky',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
   c5dongle:'LilyGO T-Dongle-C5',c5xiao:'Seeed XIAO ESP32C5',c5devkit:'ESP32-C5-DevKitC-1',h2:'ESP32-H2 module'};
 // The Sunton S3 boards share one UI, as do the HEXDECK Lite boards. The C5
@@ -19,8 +19,8 @@ let board=checkedBoard(),scene='menu',busy=false;
 function update(){
   $('#device').className='device '+(art[board]||board);
   const name=art[board]||board;
-  // The opening plays, except on the scanner page and for people who prefer less motion.
-  const plays=scene==='splash' && name!=='c5' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // The opening plays, except on the scanner and e-paper pages and for people who prefer less motion.
+  const plays=scene==='splash' && !['c5','sticky'].includes(name) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#preview').src='assets/'+name+'-'+scene+(plays?'.webp':'.png');
   $('#preview').alt=boards[board]+' '+scene+' preview';
   document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===scene));
@@ -78,7 +78,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=14');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=15');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});

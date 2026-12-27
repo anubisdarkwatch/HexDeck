@@ -28,7 +28,10 @@ struct AccessPoint { char name[33], address[18]; int rssi, channel; wifi_auth_mo
 AccessPoint aps[128];
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
                   Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams } page;
-constexpr int Rows=5, Capacity=128;
+constexpr int Capacity=128;
+#ifndef HEXDECK_INK
+constexpr int Rows=5;
+#endif
 // What the next Home Guard scan finds.
 std::vector<AccessPoint> air;
 void readAp(int i,bool,AccessPoint &ap) { ap=air[i]; }
