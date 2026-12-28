@@ -15,7 +15,7 @@ struct portMUX_TYPE {};
 #define portMUX_INITIALIZER_UNLOCKED {}
 #define portENTER_CRITICAL(x) ((void)0)
 #define portEXIT_CRITICAL(x) ((void)0)
-constexpr int pdPASS=1, WIFI_STA=1;
+constexpr int pdPASS=1;
 inline int xTaskCreate(void (*f)(void*),const char*,int,void *arg,int,void*) { f(arg); return pdPASS; }
 inline void vTaskDelete(void*) {}
 struct String : std::string { using std::string::string; String(const std::string &s):std::string(s) {} String() {} };
@@ -26,9 +26,8 @@ struct Stream {
     virtual int available()=0, read()=0, peek()=0;
     void print(const char *s) { write(reinterpret_cast<const uint8_t*>(s),strlen(s)); }
 };
-struct { bool mode(int) { return true; } } WiFi;
 
-constexpr int BLE_HS_CONN_HANDLE_NONE=0xFFFF, BLE_ERR_REM_USER_CONN_TERM=0x13, BLE_HS_FOREVER=0x7FFFFFFF, BLE_HS_EDONE=14, BLE_UUID_TYPE_128=128;
+constexpr int BLE_HS_CONN_HANDLE_NONE=0xFFFF, BLE_ERR_REM_USER_CONN_TERM=0x13, BLE_HS_FOREVER=0x7FFFFFFF, BLE_HS_EDONE=14, BLE_HS_ENOTCONN=7, BLE_UUID_TYPE_128=128;
 constexpr int BLE_HCI_ADV_RPT_EVTYPE_ADV_IND=0, BLE_HCI_ADV_RPT_EVTYPE_DIR_IND=1;
 enum { BLE_GAP_EVENT_CONNECT, BLE_GAP_EVENT_DISCONNECT, BLE_GAP_EVENT_DISC, BLE_GAP_EVENT_DISC_COMPLETE, BLE_GAP_EVENT_NOTIFY_RX };
 struct os_mbuf { uint8_t *om_data; uint16_t om_len; os_mbuf *next; };
@@ -121,6 +120,9 @@ struct BLEDevice {
     static BLEServer *createServer() { return &fake::server; }
     static BLEAdvertising *getAdvertising() { return &fake::adverts; }
 };
+struct ble_gap_event_listener {};
+inline int ble_gap_event_listener_register(ble_gap_event_listener*,ble_gap_event_fn*,void*) { return 0; }
+inline int ble_gap_event_listener_unregister(ble_gap_event_listener*) { return 0; }
 inline bool ble_hs_synced() { return true; }
 inline int ble_hs_id_infer_auto(int,uint8_t *t) { *t=0; return 0; }
 inline int ble_gap_disc_active() { return fake::scanning; }

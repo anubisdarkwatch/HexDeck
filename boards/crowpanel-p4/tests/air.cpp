@@ -7,17 +7,20 @@ void delay(int ms) { clockMs+=ms; }
 #define HEXDECK_LINK_AIR
 #define HEXSCAN_TDONGLE 1
 #include "../firmware/HexDeck/AirLink.h"
-#include "../../c5-scanner/firmware/HexScanC5/Air.h"
+#include "../../c5-scanner/firmware/HexScanC5/Survey.h"
+ScanState state;
 using dualband::Port;
 
 static std::string got;                                  // the scanner's side: lines it was sent
 static bool wired=false;
 static void hello() { char s[80]; snprintf(s,sizeof(s),"HXS1 HELLO %s 2.7.0 2.4+5 modes names cams\n",BoardName); air::link.print(s); }
 static bool answers=true, screenBusy=false;
-static uint32_t sweepEnd=0; static bool sweeping=false;       // the scanner's radio: 6 s of Wi-Fi, then a window
+// The scanner's radio, run by the real survey.
 static void sharedRadio() {
-    if (sweeping) { assert(!fake::adverts.on); sweeping=int32_t(clockMs-sweepEnd)<0; }
-    else if (!air::hold(clockMs,wired)) { sweeping=true; sweepEnd=clockMs+6000; if (air::linked()) assert(air::greeted || clockMs-air::joinedAt>=5000); }
+    if (fake::hearing) assert(!fake::adverts.on);
+    const bool idle=!fake::hearing;
+    survey::tick(clockMs,wired);
+    if (idle && fake::hearing && air::linked()) assert(air::greeted || clockMs-air::joinedAt>=air::Patience);
 }
 static void pass(int ms) {
     for (uint32_t end=clockMs+ms;clockMs<end;clockMs+=20) {
@@ -79,6 +82,18 @@ int main() {
     ble_addr_t a{}; memcpy(a.val,fake::Mac,6); ble_gap_conn_params p{};
     ble_gap_connect(0,&a,0,&p,[](ble_gap_event*,void*) { return 0; },nullptr); fake::air(); assert(fake::joined); answers=false; pass(19000); assert(fake::joined); pass(2000); assert(!fake::joined);
     air::stop(); assert(!air::up); air::start(); assert(shows());
+    // Surveys: every channel is heard, with and without a wire, a refused one is skipped, a network heard on two channels counts once.
+    auto rounds=[](int n,int ms) { uint32_t from=state.seq; for (int t=0;t<ms && state.seq-from<uint32_t(n);t+=20) pass(20); return state.seq-from>=uint32_t(n); };
+    fake::refuse=165;
+    for (bool w:{false,true}) { wired=w; assert(rounds(2,60000)); assert(state.count==73 && state.band5==48 && state.band24==25 && state.nets[0].rssi>=state.nets[1].rssi); }
+    wired=false; assert(state.refused && !state.late);
+    // Wi-Fi hangs: the scanner can still be found, Wi-Fi is restarted and works again.
+    fake::revives=false; fake::wifiHangs=true; for (int i=0;i<4;++i) assert(shows()), pass(2500);
+    assert(state.late>=3 && state.restarts); fake::revives=true; assert(rounds(2,90000) && state.count==73);
+    // And a HEXDECK can link while Wi-Fi hangs for good.
+    fake::revives=false; fake::wifiHangs=true; answers=true; da::paired=true; pass(24000); assert(da::link==da::Link::Up);
+    // A mode does not wait for a hung channel for long.
+    int waited=0; while (!survey::halt(clockMs)) { clockMs+=20; waited+=20; } assert(waited<=1000 && !state.scanning);
     puts("Bluetooth link checks passed.");
     return 0;
 }

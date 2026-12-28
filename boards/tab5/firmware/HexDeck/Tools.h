@@ -1668,7 +1668,7 @@ void draw(uint32_t now,bool text) {
             snprintf(c.badge,sizeof(c.badge),"%s",up?"LINKED":"...");
             snprintf(c.note,sizeof(c.note),"%s",!up?"Is it powered and near? It links by itself":
                      scannerPort==Port::Air && dualband::present()?"2.4 + 5 GHz tools use it now":wiredAt && now-wiredAt<4000?"Standing by. The wired scanner goes first":"Waiting for its first words");
-            if (!up && air::where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d. It keeps trying",int(air::tries),char(air::where),int(air::code));
+            if (!up && air::where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d after %d.%d s. Trying on",int(air::tries),char(air::where),int(air::code),int(air::lasted)/1000,int(air::lasted)/100%10);
         } else if (!air::paired && k<air::count) {
             auto &s=air::near[k];
             snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);

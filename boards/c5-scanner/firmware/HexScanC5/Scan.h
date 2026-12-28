@@ -39,7 +39,12 @@ struct ScanState {
     int8_t level[16]{};     // energy per 802.15.4 channel, dBm
     uint16_t mesh[12]{};    // PAN IDs heard
     int meshCount=0;
-    uint8_t air=0;          // Bluetooth: 1 can be found, 2 a HEXDECK is joining, 3 linked
+    uint8_t air=0;          // Bluetooth: 1 can be found, 2 a HEXDECK is joining, 3 linked, 4 no advert
+    uint32_t late=0, refused=0, restarts=0;  // channels that hung, channels not allowed, Wi-Fi restarts
+    volatile uint32_t joins=0;               // Bluetooth connections so far
+    volatile int ended=0;   // why the last one ended, as a NimBLE code
+    bool joining=false;
+    int reset=0;            // esp_reset_reason_t of this start
     bool gps=false;         // a GPS receiver is being relayed
 };
 extern ScanState state;

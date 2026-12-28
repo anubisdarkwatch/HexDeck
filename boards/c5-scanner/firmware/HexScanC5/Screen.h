@@ -211,8 +211,8 @@ void header(uint32_t now) {
         text(W-w+2,0,buf,assets::tiny,Black);
         clipLeft=0; clipRight=W;
     } else {
-        const char *dots[]={"SCAN   ","SCAN.  ","SCAN.. ","SCAN..."};
-        text(W-44,0,state.air==2 ? "JOIN..." : state.air==1 ? "OPEN" : state.scanning ? dots[(now/300)%4] : "READY",assets::tiny,Dim);
+        snprintf(buf,sizeof(buf),"CH %d",state.channel);
+        text(W-44,0,state.air==2 ? "JOIN..." : state.air==1 ? "OPEN" : state.air==4 ? "NO BT" : state.scanning ? buf : "READY",assets::tiny,Dim);
     }
 }
 
@@ -236,12 +236,12 @@ void bars(uint32_t now) {
         if (bins[s]) fill(x,Base-h-1,3,1,Light);
         else fill(x,Base,3,1,DeepRed);
     }
-    // Sweep line: where the radio should be now, 2.4 GHz first, then 5 GHz.
+    // Sweep line: where the radio is now, 2.4 GHz first, then 5 GHz.
     if (state.scanning) {
-        float p=std::min(1.0f,(now-state.startedAt)/(float)std::max<uint32_t>(1500,state.lastDuration));
-        float slot=p*Slots;
-        int s=std::min(Slots-1,(int)slot);
-        int x=slotX(s)+(int)((slot-s)*4);
+        static float at=0;
+        const float to=slotX(slotOf(state.channel))+2;
+        at=to<at ? to : at+(to-at)*0.2f;
+        int s=slotOf(state.channel), x=(int)at;
         for (int k=0;k<10;++k) fill(x-k,Top,1,Tall+1,Gold,(10-k)*(k ? 14 : 25));
         fill(slotX(s),Base+2,3,1,Gold);
     }
@@ -260,8 +260,9 @@ void ticker(uint32_t now) {
     static char line[400]="";
     static uint32_t built=~0u;
     static int lineWidth=1;
-    if (built!=state.seq) {
-        built=state.seq;
+    const uint32_t news=state.seq+state.late*4099+state.restarts*65537+state.joins*257+uint32_t(state.ended)*17;
+    if (built!=news) {
+        built=news;
         int len=0;
         line[0]=0;
         if (!state.count) snprintf(line,sizeof(line),"Sweeping 2.4 and 5 GHz...   ");
@@ -270,6 +271,13 @@ void ticker(uint32_t now) {
             len+=snprintf(line+len,sizeof(line)-len,"%s %s %d   ",n.ssid[0] ? n.ssid : "<hidden>",
                           n.channel>14 ? "5G" : "2.4",n.rssi);
             if (len>=(int)sizeof(line)-1) break;
+        }
+        // Trouble is worth reading out, whoever holds the dongle.
+        const bool crashed=state.reset>=4 && state.reset<=9 && state.reset!=8;       // panic, watchdogs, brownout
+        if (len<300 && (state.late || crashed || state.ended)) {
+            len=strlen(line);
+            snprintf(line+len,sizeof(line)-len,"[late %lu restarts %lu reset %d links %lu end %d]   ",
+                     (unsigned long)state.late,(unsigned long)state.restarts,state.reset,(unsigned long)state.joins,int(state.ended));
         }
         lineWidth=std::max(1,width(assets::tiny,line));
     }

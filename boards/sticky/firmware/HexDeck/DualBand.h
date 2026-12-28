@@ -247,7 +247,7 @@ inline bool looking=false;           // the pairing screen is open
 enum class Link : uint8_t { Off, Trying, Up };
 inline std::atomic<Link> link{Link::Off};
 inline volatile char where=0;        // the last failure: step and code, see AirLink.h
-inline volatile int code=0, tries=0;
+inline volatile int code=0, tries=0, lasted=0;
 inline live::Queue<Seen,8> heard;    // adverts of scanners
 constexpr int Most=6;
 inline Seen near[Most];

@@ -1,5 +1,5 @@
 // HEXDECK C5 scanner: a dual-band (2.4 + 5 GHz) Wi-Fi survey radio for HEXDECK.
-// It scans without pause and answers a HEXDECK over USB, a 3-wire UART link or
+// It scans over and over and answers a HEXDECK over USB, a 3-wire UART link or
 // Bluetooth (Air.h).
 //
 // Between surveys a HEXDECK 2.0 can ask it to listen instead; see Modes.h.
@@ -31,13 +31,13 @@
 #include "Scan.h"
 #include "Air.h"
 #include "Modes.h"
+#include "Survey.h"
 #if defined(HEXSCAN_TDONGLE)
 #include "Screen.h"
 #endif
 
 ScanState state;
 HardwareSerial &uart=Serial1;
-constexpr uint32_t ChannelTime=150;   // ms per channel, passive
 
 struct Port {
     Stream *io;
@@ -143,80 +143,12 @@ void poll(Port &p) {
 }
 
 // ---- scanning ----
-// With a Bluetooth link a survey goes one channel at a time, with a pause after
-// each for the link. Otherwise the driver does all channels in one go.
-constexpr uint8_t channels[]={1,2,3,4,5,6,7,8,9,10,11,12,13,36,40,44,48,52,56,60,64,
-                              100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
-constexpr uint32_t Pause=60;           // longer than the link's 50 ms rhythm
-int step=-1;                           // index into channels, or -1: all in one go
-uint32_t pausedAt=0;                   // 0: a channel is being heard
-Net draft[MaxNets];                    // the survey so far
-int drafted=0, heardChannels=0;
-
-void scanStep() {
-    pausedAt=0;
-    WiFi.scanNetworks(true,true,true,ChannelTime,step<0?0:channels[step]);
-}
-void startScan() {
-    step=air::linked()?0:-1;
-    drafted=heardChannels=0;
-    state.scanning=true;
-    state.startedAt=millis();
-    scanStep();
-}
-// Adds the driver's results to the draft: each network once, the strongest if
-// there are more than fit.
-void gather(int found) {
-    for (int i=0;i<found;++i) {
-        auto *r=static_cast<wifi_ap_record_t*>(WiFi.getScanInfoByIndex(i));
-        if (!r) continue;
-        int k=0;
-        while (k<drafted && memcmp(draft[k].bssid,r->bssid,6)) ++k;
-        if (k<drafted) { if (r->rssi<=draft[k].rssi) continue; }
-        else if (drafted<MaxNets) ++drafted;
-        else {
-            for (int w=k=0;w<MaxNets;++w) if (draft[w].rssi<draft[k].rssi) k=w;
-            if (r->rssi<=draft[k].rssi) continue;
-        }
-        Net &net=draft[k];
-        memcpy(net.bssid,r->bssid,6);
-        net.channel=r->primary; net.rssi=r->rssi; net.auth=r->authmode; net.wps=r->wps;
-        snprintf(net.ssid,sizeof(net.ssid),"%s",reinterpret_cast<const char*>(r->ssid));
+void answer() {
+    for (auto &p:ports) if (p.waiting) {
+        if (survey::heard) send(*p.io,p.seq);
+        else p.io->printf("HXS1 FAIL %lu\n",(unsigned long)p.seq);
+        p.waiting=false;
     }
-}
-// Call when the driver has finished. True when the whole survey is done.
-bool scanNext(int found) {
-    uint32_t now=millis();
-    if (!pausedAt) {
-        if (found>=0) { ++heardChannels; gather(found); }
-        WiFi.scanDelete();
-        if (step<0) return true;
-        pausedAt=now?now:1;
-    }
-    if (step+1>=int(sizeof(channels))) return true;
-    if (now-pausedAt<Pause) return false;
-    ++step;
-    scanStep();
-    return false;
-}
-void finishScan() {
-    uint32_t now=millis();
-    state.scanning=false;
-    state.lastDuration=now-state.startedAt;
-    ++state.seq;
-    if (!heardChannels) {
-        for (auto &p:ports) if (p.waiting) { p.io->printf("HXS1 FAIL %lu\n",(unsigned long)p.seq); p.waiting=false; }
-        return;
-    }
-    std::sort(draft,draft+drafted,[](const Net &a,const Net &b){ return a.rssi>b.rssi; });
-    state.band24=state.band5=0;
-    for (int i=0;i<drafted;++i) {
-        state.nets[i]=draft[i];
-        ++(draft[i].channel>14 ? state.band5 : state.band24);
-    }
-    state.count=drafted;
-    state.finishedAt=now;
-    for (auto &p:ports) if (p.waiting) { send(*p.io,p.seq); p.waiting=false; }
 }
 
 // ---- GPS relay ----
@@ -255,33 +187,17 @@ void gpsTick(uint32_t) {}
 // ---- radio ----
 // Runs surveys back to back, or the mode the host keeps asking for.
 void radioTick(uint32_t now) {
-    static uint32_t stopping=0;
     if (modes::wanted!=Mode::Scan && now-modes::wantedAt>modes::Patience) modes::wanted=Mode::Scan;
     if (state.mode!=Mode::Scan) {
         if (state.mode!=modes::wanted) modes::leave();
         else { modes::tick(now); return; }
     }
-    if (state.scanning) {
-        int found=WiFi.scanComplete();
-        if (modes::wanted!=Mode::Scan) {
-            // Cut the running survey short and wait for the driver to let go.
-            if (!stopping) { stopping=now?now:1; esp_wifi_scan_stop(); }
-            if (found==WIFI_SCAN_RUNNING && now-stopping<1500) return;
-            WiFi.scanDelete();
-            state.scanning=false;
-        } else if (stopping) {                 // the host changed its mind meanwhile
-            if (found==WIFI_SCAN_RUNNING && now-stopping<1500) return;
-            WiFi.scanDelete();
-            state.scanning=false; stopping=0;
-        } else if (found!=WIFI_SCAN_RUNNING || pausedAt) {
-            if (!scanNext(found)) return;
-            finishScan();
-        } else return;
+    if (modes::wanted!=Mode::Scan) {
+        if (survey::halt(now)) modes::enter(modes::wanted,now);
+        return;
     }
-    stopping=0;
-    if (modes::wanted!=Mode::Scan) modes::enter(modes::wanted,now);
-    else if (!air::hold(now,wiredAt && now-wiredAt<30000)) startScan();
-    state.air=!air::linked()?air::windowAt?1:0:air::greeted?3:2;
+    if (survey::tick(now,wiredAt && now-wiredAt<30000)) answer();
+    state.air=air::linked()?air::greeted?3:2:!air::windowAt?0:air::open?1:4;
 }
 
 void setup() {
@@ -299,11 +215,9 @@ void setup() {
     screen::begin();
 #endif
     led(0,0,0);
-    WiFi.mode(WIFI_STA);
-    WiFi.disconnect();
-    WiFi.setBandMode(WIFI_BAND_MODE_AUTO);
+    state.reset=esp_reset_reason();
+    survey::radioOn();
     air::start();
-    startScan();
 }
 
 void loop() {
