@@ -35,6 +35,8 @@ constexpr char TouchName[]="GT911  /  800 x 480 RGB LCD";
 // Wireless module slot, for the ESP32-H2 module. The switch does not affect it.
 #define HEXDECK_SLOT_A 31
 #define HEXDECK_SLOT_B 32
+// Bluetooth, for a C5 scanner on any USB charger.
+#define HEXDECK_LINK_AIR
 #define HEXDECK_GPS_HINT crow::gpsHint()
 
 namespace crow {

@@ -1,0 +1,135 @@
+#pragma once
+// The wireless port: a Bluetooth LE link that carries the same lines as the
+// UART and USB ports, so a scanner on any USB charger can serve a HEXDECK.
+//
+// One GATT service with one characteristic. The HEXDECK writes its lines to it
+// and the scanner sends its own as notifications. The scanner takes one
+// HEXDECK at a time and drops a connection that stays silent, so a stray phone
+// cannot keep it busy. Nothing private crosses the link: it carries what
+// anyone nearby can hear on the air.
+//
+// Wi-Fi and Bluetooth take turns on the C5's single radio. While a HEXDECK is
+// served over a wire, the link stays off the air.
+#include <Arduino.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <host/ble_gap.h>
+#include <host/ble_gatt.h>
+#include <atomic>
+#include "Board.h"
+
+namespace air {
+constexpr char Service[]="2ca12ebf-79fb-4129-b7af-2736d84db766";     // HEXDECK scanner link
+constexpr char Lines[]  ="2ca12ec0-79fb-4129-b7af-2736d84db766";
+constexpr uint32_t Silence=20000;      // a HEXDECK greets every 5 seconds
+#if defined(HEXSCAN_XIAO)
+constexpr char ShortName[]="XIAO C5";
+#elif defined(HEXSCAN_DEVKIT)
+constexpr char ShortName[]="DevKit";
+#else
+constexpr char ShortName[]="T-Dongle";
+#endif
+
+constexpr uint16_t None=0xFFFF;
+std::atomic<uint16_t> peer{None};
+std::atomic<uint32_t> heardAt{0};
+std::atomic<bool> fresh{false};        // a new connection: forget the old one's bytes
+bool up=false;
+BLECharacteristic *lines=nullptr;
+
+// One side writes and the other reads, each on its own task.
+template<uint32_t N> struct Ring {
+    uint8_t data[N];
+    std::atomic<uint32_t> head{0}, tail{0};
+    uint32_t used() const { return head-tail; }
+    bool put(const uint8_t *p,size_t n) {          // all of it or nothing: lines stay whole
+        uint32_t h=head;
+        if (n>N-(h-tail)) return false;
+        for (size_t i=0;i<n;++i) data[(h+i)%N]=p[i];
+        head=h+n;
+        return true;
+    }
+    size_t peek(uint8_t *p,size_t n) const {
+        uint32_t t=tail, have=head-t;
+        if (n>have) n=have;
+        for (size_t i=0;i<n;++i) p[i]=data[(t+i)%N];
+        return n;
+    }
+    void clear() { tail=head.load(); }
+};
+Ring<512> in;
+Ring<16384> out;                       // a survey of 128 networks fits
+
+struct Link : Stream {
+    size_t write(uint8_t c) override { return write(&c,1); }
+    size_t write(const uint8_t *p,size_t n) override { return peer!=None && out.put(p,n)?n:0; }
+    int available() override { return in.used(); }
+    int read() override { uint8_t c; if (!in.peek(&c,1)) return -1; ++in.tail; return c; }
+    int peek() override { uint8_t c; return in.peek(&c,1)?c:-1; }
+} link;
+
+struct OnServer : BLEServerCallbacks {
+    void onConnect(BLEServer*,ble_gap_conn_desc *desc) override { heardAt=millis(); fresh=true; peer=desc->conn_handle; }
+    void onDisconnect(BLEServer*,ble_gap_conn_desc *desc) override { if (peer==desc->conn_handle) peer=None; }
+} onServer;
+struct OnLines : BLECharacteristicCallbacks {
+    void onWrite(BLECharacteristic *c,ble_gap_conn_desc*) override {
+        String v=c->getValue();
+        in.put(reinterpret_cast<const uint8_t*>(v.c_str()),v.length());
+        heardAt=millis();
+    }
+} onLines;
+
+bool linked() { return peer!=None; }
+
+void start() {
+    if (up || !BLEDevice::init(ShortName)) return;
+    BLEServer *server=BLEDevice::createServer();
+    server->setCallbacks(&onServer);
+    server->advertiseOnDisconnect(false);          // tick() decides
+    BLEService *service=server->createService(Service);
+    lines=service->createCharacteristic(Lines,BLECharacteristic::PROPERTY_WRITE|BLECharacteristic::PROPERTY_WRITE_NR|BLECharacteristic::PROPERTY_NOTIFY);
+    lines->setCallbacks(&onLines);
+    service->start();
+    BLEAdvertisementData advert;
+    advert.setFlags(0x06);
+    advert.setCompleteServices(BLEUUID(Service));
+    advert.setShortName(ShortName);
+    BLEAdvertising *a=BLEDevice::getAdvertising();
+    a->setAdvertisementData(advert);
+    a->setMinInterval(160); a->setMaxInterval(240);  // 100 to 150 ms
+    up=true;
+}
+// Long-range Bluetooth needs the radio controller to itself.
+void stop() {
+    if (!up) return;
+    if (peer!=None) { ble_gap_terminate(peer,0x13); delay(120); }
+    peer=None; lines=nullptr; up=false;
+    BLEDevice::deinit(false);
+}
+
+// Call from loop(). busy: a HEXDECK on a wire is being served.
+void tick(uint32_t now,bool busy) {
+    if (!up) return;
+    static uint32_t advertAt=0;
+    if (fresh.exchange(false)) { in.clear(); out.clear(); }
+    const uint16_t to=peer;
+    if (to==None) {
+        if (now-advertAt<1000) return;
+        advertAt=now;
+        if (busy) { if (ble_gap_adv_active()) BLEDevice::getAdvertising()->stop(); }
+        else if (!ble_gap_adv_active()) BLEDevice::getAdvertising()->start();
+        return;
+    }
+    if (int32_t(now-heardAt)>int32_t(Silence)) { ble_gap_terminate(to,0x13); heardAt=now; return; }
+    // Send what fits in the Bluetooth stack's buffers; the rest waits its turn.
+    uint8_t part[244];
+    const int room=std::min<int>(sizeof(part),int(ble_att_mtu(to))-3);
+    for (int k=0;k<12 && room>=20 && out.used() && os_msys_num_free()>10;++k) {
+        size_t n=out.peek(part,room);
+        os_mbuf *m=ble_hs_mbuf_from_flat(part,n);
+        if (!m || ble_gatts_notify_custom(to,lines->getHandle(),m)) break;
+        out.tail+=n;
+    }
+}
+}

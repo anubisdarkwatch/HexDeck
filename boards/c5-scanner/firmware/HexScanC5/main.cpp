@@ -1,5 +1,6 @@
 // HEXDECK C5 scanner: a dual-band (2.4 + 5 GHz) Wi-Fi survey radio for HEXDECK.
-// It scans without pause and answers a HEXDECK over USB or a 3-wire UART link.
+// It scans without pause and answers a HEXDECK over USB, a 3-wire UART link or
+// Bluetooth (Air.h).
 //
 // Between surveys a HEXDECK 2.0 can ask it to listen instead; see Modes.h.
 //
@@ -9,6 +10,7 @@
 //                     HXS1 AP <bssid> <channel> <rssi> <auth> <ssid as hex, or -> [w]   w: WPS on
 //                     HXS1 END <seq> <count>   or   HXS1 FAIL <seq>
 //   host -> scanner   HXS1 SCAN <seq> <host name>
+//                     HXS1 HI <host name>      keeps a Bluetooth link open
 //                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|TRACK <bssid> <channel>
 // A mode ends 10 seconds after its last MODE line, or at once on a SCAN request.
 // While it runs:
@@ -27,6 +29,7 @@
 #include <algorithm>
 #include "Board.h"
 #include "Scan.h"
+#include "Air.h"
 #include "Modes.h"
 #if defined(HEXSCAN_TDONGLE)
 #include "Screen.h"
@@ -43,7 +46,8 @@ struct Port {
     bool waiting=false;   // a SCAN request is open
     uint32_t seq=0;       // its sequence number
 };
-Port ports[2];
+Port ports[3];                     // USB, UART, Bluetooth
+uint32_t wiredAt=0;                // last request over a wire
 
 // ---- LEDs ----
 void led(uint8_t r,uint8_t g,uint8_t b) {
@@ -102,8 +106,14 @@ void send(Stream &io,uint32_t seq) {
 }
 
 void handle(Port &p,char *line) {
+    if (!strncmp(line,"HXS1 HI ",8)) {
+        snprintf(state.host,sizeof(state.host),"%s",line+8);
+        state.linkAt=millis();
+        return;
+    }
+    if (p.io!=&air::link && !strncmp(line,"HXS1 ",5)) wiredAt=millis();
     if (!strncmp(line,"HXS1 MODE ",10)) {
-        modes::request(line+10,*p.io,millis());
+        modes::request(line+10,*p.io,millis(),p.io==&air::link);
         if (!state.host[0]) strcpy(state.host,"HEXDECK");
         if (modes::wanted!=Mode::Scan) state.linkAt=millis();
         return;
@@ -241,6 +251,7 @@ void setup() {
     uart.begin(115200,SERIAL_8N1,LinkRx,LinkTx);
     ports[0].io=&Serial;
     ports[1].io=&uart;
+    ports[2].io=&air::link;
 #if defined(HEXSCAN_XIAO)
     pinMode(LedPin,OUTPUT);
 #elif defined(HEXSCAN_TDONGLE)
@@ -252,6 +263,7 @@ void setup() {
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
     WiFi.setBandMode(WIFI_BAND_MODE_AUTO);
+    air::start();
     startScan();
 }
 
@@ -262,8 +274,10 @@ void loop() {
         lastHello=now;
         hello(Serial);
         hello(uart);
+        if (air::linked()) hello(air::link);
     }
     for (auto &p:ports) poll(p);
+    air::tick(now,wiredAt && now-wiredAt<30000);
     gpsTick(now);
     radioTick(now);
     ledTick(now);

@@ -34,7 +34,8 @@ void IRAM_ATTR onTrack(void *data,wifi_promiscuous_pkt_type_t) {
 }
 
 // "HXS1 MODE <words>" from a host.
-void request(char *words,Print &port,uint32_t now) {
+// Long-range Bluetooth would cut a wireless link, so there RIDL means RID.
+void request(char *words,Print &port,uint32_t now,bool wireless=false) {
     char *name=strtok(words," "), *mac=strtok(nullptr," "), *ch=strtok(nullptr," ");
     if (!name) return;
     Mode m=Mode::Scan;
@@ -43,7 +44,7 @@ void request(char *words,Print &port,uint32_t now) {
     else if (!strcmp(name,"NAMES")) m=Mode::Names;
     else if (!strcmp(name,"NAMES5")) m=Mode::Names5;
     else if (!strcmp(name,"RID")) m=Mode::Drones;
-    else if (!strcmp(name,"RIDL")) m=Mode::DronesFar;
+    else if (!strcmp(name,"RIDL")) m=wireless?Mode::Drones:Mode::DronesFar;
     else if (!strcmp(name,"CAMS")) m=Mode::Cameras;
     else if (!strcmp(name,"ZIGBEE")) m=Mode::Zigbee;
     else if (!strcmp(name,"TRACK")) {
@@ -75,7 +76,9 @@ void enter(Mode m,uint32_t now) {
         sniff::start(both,sizeof(both),200);
         break;
     case Mode::Sniff5: case Mode::Names5: sniff::start(five,sizeof(five),200); break;
-    case Mode::Drones: case Mode::DronesFar: turnAt=now; sniff::start(drones,sizeof(drones),500); break;
+    case Mode::DronesFar: air::stop();             // long range runs the controller itself
+        [[fallthrough]];
+    case Mode::Drones: turnAt=now; sniff::start(drones,sizeof(drones),500); break;
     case Mode::Cameras: sniff::start(cameras,sizeof(cameras),300); break;
     case Mode::Track: {
         wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT|WIFI_PROMIS_FILTER_MASK_DATA};
@@ -94,7 +97,10 @@ void enter(Mode m,uint32_t now) {
 void leave() {
     if (state.mode==Mode::Zigbee) { mesh154::end(); esp_wifi_start(); delay(50); }
     else if (state.mode==Mode::Track) esp_wifi_set_promiscuous(false);
-    else { sniff::stop(); longrange::stop(); }
+    else {
+        sniff::stop(); longrange::stop();
+        if (state.mode==Mode::DronesFar) air::start();
+    }
     live::wantNames=live::wantCameras=false;
     state.mode=Mode::Scan;
 }

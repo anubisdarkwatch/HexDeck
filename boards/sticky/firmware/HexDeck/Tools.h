@@ -204,6 +204,9 @@ void stop() {
     longrange::stop();
     arp::running=false;
     live::wantNames=live::wantCameras=live::follow=false;
+#ifdef HEXDECK_LINK_AIR
+    dualband::air::looking=false;
+#endif
     if (dualband::mode[0]) dualband::setMode("");
     if (dualband::assist[0]) dualband::setAssist("");
     fx::polar.drop();
@@ -241,6 +244,8 @@ struct Turns {
 const char *noC5() {
 #if defined(HEXDECK_NO_C5)
     return "This tool needs the HEXDECK C5 scanner add-on, and this board has no free port for it.";
+#elif defined(HEXDECK_LINK_AIR)
+    return "This tool needs the HEXDECK C5 scanner add-on. Wire it up, or pair one over Bluetooth in Settings, C5 Link. This screen then starts by itself.";
 #else
     if (dualband::helping()) return "The plugged-in radio module has no Wi-Fi, so this tool also needs the HEXDECK C5 scanner add-on. Connect it and this screen starts by itself.";
     return "This tool needs the HEXDECK C5 scanner add-on with up-to-date firmware. Connect it and this screen starts by itself.";
@@ -534,7 +539,7 @@ void listen(uint32_t now) {
     // it themselves. With the module the C5 can stay on Wi-Fi.
     const bool aid=!longrange::Native && dualband::helpFar();
     dualband::setAssist(aid?"RIDL":"");
-    if (c5) dualband::setMode(!longrange::Native && !aid && dualband::canSpot()?"RIDL":"RID");
+    if (c5) dualband::setMode(!longrange::Native && !aid && dualband::canFar()?"RIDL":"RID");
     if (turns.bluetooth(now,c5,4000,3000,channels,1,1000) && now-enteredAt>200) {
         bool far=longrange::Native && !longrange::failed && !demo::enabled;
         if (far && !longrange::running) ble::release();
@@ -1601,8 +1606,84 @@ void draw(uint32_t now,bool text) {
 }
 }
 
+// ---- C5 Link ----
+// Pairs a C5 scanner that sits on a USB charger and talks over Bluetooth.
+#ifdef HEXDECK_LINK_AIR
+namespace pairing {
+using namespace dualband;
+void open() {
+    stop();
+    air::count=0; air::heard.clear();
+    air::looking=!demo::enabled;
+    frame(Page::Pair,"C5 LINK",Tool::Zigbee);
+    controls(air::paired?"Forget":"Search again");
+}
+void keep() {
+    if (!prefsReady) return;
+    if (air::paired) prefs.putBytes("airlink",&air::mine,sizeof(air::mine)); else prefs.remove("airlink");
+}
+void load() {
+    air::Scanner s{};
+    air::paired=prefsReady && prefs.getBytes("airlink",&s,sizeof(s))==sizeof(s);
+    s.name[sizeof(s.name)-1]=0;
+    if (air::paired) air::mine=s;
+}
+void forgetMine() { air::paired=false; keep(); open(); }
+void pick(int i) {
+    if (demo::enabled || air::paired || i<0 || (i+=offset)>=air::count) return;
+    air::mine=air::near[i].who; air::paired=true;
+    keep(); open();
+}
+void act() { if (air::paired) forgetMine(); else open(); }
+// One line for the settings screen.
+const char *summary() {
+    static char s[64];
+    if (!air::paired) return "C5 link: none paired. Tap C5 Link to go wireless.";
+    snprintf(s,sizeof(s),air::link==air::Link::Up?"C5 link: %s is linked over Bluetooth.":"C5 link: looking for %s.",air::mine.name);
+    return s;
+}
+void draw(uint32_t now,bool text) {
+    air::gather(now);
+    const bool up=air::link==air::Link::Up;
+    fx::Blip b[air::Most]; int n=0;
+    if (air::paired) { if (up) b[n++]=blip(air::mine.mac,6,.35f,gold,true); }
+    else for (;n<air::count;++n) b[n]=blip(air::near[n].who.mac,6,arsenal::range(air::near[n].rssi),gold,!n);
+    fx::radar(BoxX,BoxY,Box,sweep(now,up?5200:2600),{b,n},fresh);
+    if (!text) return;
+    if (demo::enabled) { say("Demo mode is on"); empty("Turn Demo off in Settings to pair a real scanner."); return; }
+    if (!air::paired && !air::count) {
+        say("Searching for scanners");
+        empty("Plug a C5 board with HEXDECK scanner 2.7 or later into any USB charger near this screen, such as a T-Dongle-C5. It shows up here. Tap it to pair.");
+        return;
+    }
+    paged(air::paired?1:air::count);
+    if (!air::paired) say(air::count==1?"Found one. Tap it to pair":"Tap yours to pair. Closest first");
+    else say(up?"Linked over Bluetooth":"Looking for your scanner",up?gold:sand);
+    for (int i=0;i<Cards;++i) {
+        Card c{};
+        const int k=offset+i;
+        if (air::paired && !i) {
+            snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",air::mine.name,air::mine.mac[1],air::mine.mac[0]);
+            snprintf(c.badge,sizeof(c.badge),"%s",up?"LINKED":"...");
+            snprintf(c.note,sizeof(c.note),"%s",!up?"Is it powered and near? It links by itself":
+                     scannerPort==Port::Air && dualband::present()?"2.4 + 5 GHz tools use it now":wiredAt && now-wiredAt<4000?"Standing by. The wired scanner goes first":"Waiting for its first words");
+        } else if (!air::paired && k<air::count) {
+            auto &s=air::near[k];
+            snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);
+            snprintf(c.badge,sizeof(c.badge),"%d",s.rssi);
+            snprintf(c.note,sizeof(c.note),"%s",s.rssi>-50?"Very close. Tap to pair":s.rssi>-70?"In this room. Tap to pair":"Further away. Tap to pair");
+        } else { card(i,nullptr); continue; }
+        card(i,&c);
+    }
+}
+}
+#endif
+
 // ---- dispatch ----
 bool open(Page p) {
+#ifdef HEXDECK_LINK_AIR
+    if (p==Page::Pair) return true;
+#endif
     return p==Page::Finder || p==Page::Tracker || p==Page::Drone || p==Page::Deauth ||
            p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake ||
            p==Page::Cams;
@@ -1650,6 +1731,9 @@ void tick(uint32_t now) {
     case Page::Guard: guard::draw(now,text); break;
     case Page::Fake: fake::draw(now,text); break;
     case Page::Cams: cams::draw(now,text); break;
+#ifdef HEXDECK_LINK_AIR
+    case Page::Pair: pairing::draw(now,text); break;
+#endif
     default: break;
     }
 #ifdef HEXDECK_POCKET
@@ -1666,6 +1750,9 @@ void tap(int x,int y) {
         else if (page==Page::Fake) fake::pick(i);
         else if (page==Page::Cams) cams::pick(i);
         else if (page==Page::Hosts) hosts::pick(i);
+#ifdef HEXDECK_LINK_AIR
+        else if (page==Page::Pair) pairing::pick(i);
+#endif
         return;
     }
     if (Large && page==Page::Guard) {              // see controls()
@@ -1685,6 +1772,9 @@ void tap(int x,int y) {
     case Page::Zigbee: if (x<400) zigbee::open(); else home(); return;
     case Page::Fake: if (x<400) fake::open(); else home(); return;
     case Page::Cams: if (x<400) cams::open(); else home(); return;
+#ifdef HEXDECK_LINK_AIR
+    case Page::Pair: if (x<400) pairing::act(); else { stop(); home(); } return;
+#endif
     case Page::Guard:
         if (x<270) { bluetooth=false; scan(); } else if (x>=540 || !guard::sureTap()) home();
         return;

@@ -99,5 +99,17 @@ int main(){
     setAssist(""); assert(!assist[0]);
     now+=5000; assert(!helping() && !canMesh() && !present());
     slot("HXS1 RADIO Other 1.0\n"); assert(helping() && !helpMesh() && !helpFar());
+    // Bluetooth: a wired scanner goes first, and lines may come late.
+    auto air=[](const char *p){ for(;*p;++p) feed(airLine,*p,Port::Air); };
+    release(); now+=60000; assert(!present());
+    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n");
+    assert(present() && scannerPort==Port::Air && canSpot() && !canFar());
+    now+=9000; assert(present()); now+=4000; assert(!present());
+    say("HXS1 HELLO XIAO-ESP32C5 2.7.0 2.4+5 modes names cams\n"); air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n");
+    assert(scannerPort==Port::Uart && !strcmp(scanner,"XIAO-ESP32C5") && canFar());
+    lost(Port::Air); assert(present());
+    now+=5000; air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(scannerPort==Port::Air);
+    assert(start("x")); now+=25000; assert(poll()==-1); now+=6000; assert(poll()==-2); release();
+    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(start("x")); lost(Port::Air); assert(poll()==-2 && !present()); release();
     puts("Dual-band link parser tests passed.");
 }

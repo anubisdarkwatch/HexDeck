@@ -11,6 +11,9 @@
 #include <esp_random.h>
 #include "FieldCard.h"
 #include "DualBand.h"
+#ifdef HEXDECK_LINK_AIR
+#include "AirLink.h"
+#endif
 #include "Ota.h"
 #include "Makers.h"
 #include "Ward.h"
@@ -29,7 +32,7 @@ constexpr int Rows = 2, RowTop = 104, RowStep = 150, RowTall = 140, RowWide = 80
 constexpr int Rows = 5, RowTop = 138, RowStep = 55, RowTall = 50, RowWide = 548;
 #endif
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -707,7 +710,7 @@ void testScreen(int x=-1,int y=-1) {
 }
 void openTest() { touchCount=0; testScreen(); }
 String settingsNote;
-#ifdef HEXDECK_INK
+#if defined(HEXDECK_INK) || defined(HEXDECK_LINK_AIR)
 constexpr int SettingsKeys=8;
 #else
 constexpr int SettingsKeys=7;
@@ -724,8 +727,22 @@ void settingsScreen() {
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,140,text);
     snprintf(text,sizeof(text),"Motion             %s",darkwatch::rain::enabled?"On: glyph rain and screen effects":"Off"); label(18,190,text);
     snprintf(text,sizeof(text),"Demo               %s",demo::enabled?"On: all data is made up":"Off"); label(18,240,text);
+#ifdef HEXDECK_LINK_AIR
+    label(18,298,settingsNote.length()?settingsNote.c_str():tools::pairing::summary());
+#else
     label(18,298,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
+#endif
     label(18,348,HEXDECK_LABEL);
+#ifdef HEXDECK_LINK_AIR
+    button(0,100,"Logger");
+    button(100,100,"Watch");
+    button(200,100,"Motion",darkwatch::rain::enabled);
+    button(300,100,"Demo",demo::enabled);
+    button(400,100,"Touch");
+    button(500,100,"C5 Link",dualband::air::paired);
+    button(600,100,"Update");
+    button(700,100,"Home");
+#else
     button(0,114,"Logger");
     button(114,114,"Watch");
     button(228,114,"Motion",darkwatch::rain::enabled);
@@ -733,6 +750,7 @@ void settingsScreen() {
     button(458,114,"Touch");
     button(572,114,"Update");
     button(686,114,"Home");
+#endif
 #endif
 }
 #include "Updater.h"
@@ -748,6 +766,9 @@ void settingsAction(int i) {
         return;
     }
     if (i>3) --i;
+#elif defined(HEXDECK_LINK_AIR)
+    if (i==5) { settingsNote=""; tools::pairing::open(); return; }
+    if (i>5) --i;
 #endif
     if (i>=6) { home(); return; }
     if (i==5) { updater::open(); return; }
@@ -903,6 +924,10 @@ void setup() {
     deck::begin();
 #endif
     tools::guard::load();
+#ifdef HEXDECK_LINK_AIR
+    tools::pairing::load();
+    airlink::begin();
+#endif
     darkwatch::boot::begin();
     present();
     touchReady=beginTouch();
@@ -925,6 +950,9 @@ void loop() {
     if (ready) {
         ota::settle(millis());
         dualband::service();
+#ifdef HEXDECK_LINK_AIR
+        airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update,BoardName);
+#endif
         input();
 #ifdef HEXDECK_INK
         inkTick(page==Page::Home,page==Page::Finder,touchReady);

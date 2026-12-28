@@ -16,7 +16,7 @@ On the DevKitC-1, GPIO11 and GPIO12 are wired to the on-board USB-UART bridge, w
 
 The C5 scans passively, 150 ms per channel, across 2.4 GHz and every 5 GHz channel its regulatory setting allows (about 6 s per sweep), then starts again straight away. It keeps the 128 strongest networks of each sweep. A HEXDECK request is answered with the next finished sweep, on the port it came in on, so a result is never more than one sweep old.
 
-It talks on two ports at once: the USB serial port (USB-Serial-JTAG, so plugging the T-Dongle into a laptop shows the same lines) and the UART link, both at 115200 baud 8N1.
+It talks on these ports at once, and over Bluetooth (below): the USB serial port (USB-Serial-JTAG, so plugging the T-Dongle into a laptop shows the same lines) and the UART link, both at 115200 baud 8N1.
 
 ### Listening modes (2.0)
 
@@ -31,6 +31,17 @@ A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead.
 | `RID` | Monitor mode, mostly channel 6, also 1, 11, 44 and 149 | Drone ID |
 | `TRACK` | Monitor mode on one channel, signal of one BSSID | Signal Finder at 5 GHz |
 | `ZIGBEE` | Wi-Fi off, 802.15.4 radio on channels 11–26, 220 ms each | Zigbee Scan |
+
+### Bluetooth link (2.7)
+
+The scanner also talks over Bluetooth LE, so it can sit on any USB charger with no wire to the HEXDECK. The CrowPanel is the first board that uses it: **Settings → C5 Link** lists the scanners nearby, and a tap pairs one.
+
+- The lines are the same as on the other ports. They travel as writes to and notifications from one characteristic (service `2ca12ebf-79fb-4129-b7af-2736d84db766`). `HXS1 HI <host name>` every 5 seconds keeps the link open; the scanner hangs up after 20 seconds of silence.
+- It serves one HEXDECK at a time and only advertises while no HEXDECK uses it over a wire. The link is not encrypted: it carries what anyone nearby can hear anyway.
+- Wi-Fi and Bluetooth share the C5's single radio, so Deauth Alarm and Fake AP may miss some frames.
+- `RIDL` works as `RID` over Bluetooth, because long range needs the Bluetooth radio to itself.
+
+The link has passed a simulated test of both ends (`boards/crowpanel-p4/tests/air.cpp`) and has not run on hardware yet.
 
 ### GPS relay (2.0)
 
@@ -58,6 +69,7 @@ scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams   every se
                   HXS1 END <seq> <count>     or     HXS1 FAIL <seq>
                   HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
+                  HXS1 HI <host name>                              keeps a Bluetooth link open
                   HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
