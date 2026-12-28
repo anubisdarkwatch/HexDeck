@@ -4,7 +4,7 @@
 
 HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5, Elecrow CrowPanel Advanced 5″, Seeed reTerminal Sticky (e-paper), the pocket-size Seeed 1.47″ Touch Display with XIAO ESP32-S3 Plus, and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers, drones and plate cameras, grade Wi-Fi security, watch for deauth attacks, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
 
-**New in 2.6:** a pocket HEXDECK for the Seeed Studio 1.47″ Touch Display powered by XIAO ESP32-S3 Plus. Its screen is only 33 × 18 mm, so it shows one thing at a time in large type: swipe or press a button for the next tool or page. It passes host tests but has not run on hardware yet. Nothing visible changes on the other boards.
+**New in 2.6:** a pocket HEXDECK for the Seeed Studio 1.47″ Touch Display powered by XIAO ESP32-S3 Plus. Its screen is only 33 × 18 mm, so it shows one thing at a time in large type: swipe or press a button for the next tool or page. It works on a real board; not every tool and add-on has been confirmed one by one. Nothing visible changes on the other boards.
 
 **New in 2.5:** HEXDECK runs on the Seeed Studio reTerminal Sticky, a battery-powered e-paper board. It replaces HexInk, the firmware HEXDECK grew out of. Its screens use larger type made for the paper. The display and touch navigation work on a real board; the tools have not been confirmed on it yet. Nothing visible changes on the other boards.
 
@@ -32,7 +32,7 @@ HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-D
 | Elecrow CrowPanel Advanced 5″ · V1.0, V1.2 | 2.6.0 · experimental, untested on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.6.0.bin) |
 | Elecrow CrowPanel Advanced 5″ · V2.0 | 2.6.0 · experimental, untested on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V2.0-v2.6.0.bin) |
 | Seeed reTerminal Sticky · 3.97″ e-paper | 2.6.0 · experimental, screen and touch work on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-reTerminal-Sticky-v2.6.0.bin) |
-| Seeed 1.47″ Touch Display · XIAO ESP32-S3 Plus | Pocket 2.6.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Pocket-XIAO-1.47-v2.6.0.bin) |
+| Seeed 1.47″ Touch Display · XIAO ESP32-S3 Plus | Pocket 2.6.0 · works on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Pocket-XIAO-1.47-v2.6.0.bin) |
 | ESP32-8048S043C · 4.3″ | 2.6.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.6.0.bin) |
 | ESP32-8048S050C · 5″ | 2.6.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.6.0.bin) |
 | ESP32-8048S070C · 7″ | 2.6.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.6.0.bin) |

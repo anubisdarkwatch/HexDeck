@@ -1,6 +1,6 @@
 # HEXDECK 2.6.0 · Seeed Studio 1.47″ Touch Display with XIAO ESP32-S3 Plus
 
-A pocket HEXDECK: ESP32-S3 with 16 MB flash and 8 MB PSRAM, a 1.47″ 320 × 172 colour touchscreen, two buttons, battery, motion sensor and microSD. **Experimental:** it compiles and passes host tests that run the real firmware on a simulated board, but it has not run on hardware yet.
+A pocket HEXDECK: ESP32-S3 with 16 MB flash and 8 MB PSRAM, a 1.47″ 320 × 172 colour touchscreen, two buttons, battery, motion sensor and microSD. It works on a real board and passes host tests that run the firmware on a simulated one. Not every tool has been confirmed one by one on hardware, nor have the add-ons and updates over Wi-Fi.
 
 ![Six screens: menu, Wi-Fi Survey, Signal Finder, Deauth Alarm, Drone ID and Channel Map, rendered from the firmware with sample data](../../docs/assets/pocket-screens.png)
 
