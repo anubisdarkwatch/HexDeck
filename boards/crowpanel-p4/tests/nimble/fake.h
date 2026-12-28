@@ -85,6 +85,7 @@ namespace fake {
 inline BLEServer server; inline BLEAdvertising adverts;
 constexpr uint8_t Mac[6]={0x1f,0x82,0x33,0x22,0x11,0xa0};
 inline ble_gap_event_fn *listener=nullptr, *link=nullptr;
+inline int breaks=0;                 // connections that break before they are reported
 inline bool scanning=false, calling=false, joined=false, inRange=true;
 inline int blocks=24, notes=0, mtu=23, dialled=0;
 inline ble_gatt_mtu_fn *onMtu=nullptr; inline ble_gatt_chr_fn *onChr=nullptr; inline std::string wanted;
@@ -100,6 +101,10 @@ inline void air() {
     if (scanning && adverts.on && inRange) {
         ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISC; memcpy(e.disc.addr.val,Mac,6); e.disc.rssi=-44; e.disc.data=adverts.raw.data(); e.disc.length_data=adverts.raw.size();
         listener(&e,nullptr);
+    }
+    if (calling && adverts.on && inRange && breaks) {
+        --breaks; calling=false;
+        ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.reason=574; e.disconnect.conn.conn_handle=9; link(&e,nullptr);
     }
     if (calling && adverts.on && inRange) {
         calling=false; joined=true; adverts.on=false;

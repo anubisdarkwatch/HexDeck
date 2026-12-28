@@ -8,8 +8,11 @@
 // cannot keep it busy. Nothing private crosses the link: it carries what
 // anyone nearby can hear on the air.
 //
-// Wi-Fi and Bluetooth take turns on the C5's single radio. While a HEXDECK is
-// served over a wire, the link stays off the air.
+// The C5 has a single radio, and a Bluetooth connection fails unless both
+// sides meet several times within its first quarter second. So Wi-Fi makes way:
+// between two surveys there is a short window in which the scanner can be
+// found, and after a HEXDECK connects Wi-Fi waits until it has said HI. While
+// a HEXDECK is served over a wire there are no windows.
 #include <Arduino.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -21,6 +24,7 @@
 namespace air {
 constexpr char Service[]="2ca12ebf-79fb-4129-b7af-2736d84db766";     // HEXDECK scanner link
 constexpr char Lines[]  ="2ca12ec0-79fb-4129-b7af-2736d84db766";
+constexpr uint32_t Window=1300;        // ms on the air between surveys
 constexpr uint32_t Silence=20000;      // a HEXDECK greets every 5 seconds
 #if defined(HEXSCAN_XIAO)
 constexpr char ShortName[]="XIAO C5";
@@ -34,6 +38,9 @@ constexpr uint16_t None=0xFFFF;
 std::atomic<uint16_t> peer{None};
 std::atomic<uint32_t> heardAt{0};
 std::atomic<bool> fresh{false};        // a new connection: forget the old one's bytes
+std::atomic<uint32_t> joinedAt{0};
+std::atomic<bool> greeted{false};      // it has said something, so the link is complete
+uint32_t windowAt=0;                   // 0: no window open
 bool up=false;
 BLECharacteristic *lines=nullptr;
 
@@ -69,14 +76,14 @@ struct Link : Stream {
 } link;
 
 struct OnServer : BLEServerCallbacks {
-    void onConnect(BLEServer*,ble_gap_conn_desc *desc) override { heardAt=millis(); fresh=true; peer=desc->conn_handle; }
+    void onConnect(BLEServer*,ble_gap_conn_desc *desc) override { heardAt=joinedAt=millis(); greeted=false; fresh=true; peer=desc->conn_handle; }
     void onDisconnect(BLEServer*,ble_gap_conn_desc *desc) override { if (peer==desc->conn_handle) peer=None; }
 } onServer;
 struct OnLines : BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic *c,ble_gap_conn_desc*) override {
         String v=c->getValue();
         in.put(reinterpret_cast<const uint8_t*>(v.c_str()),v.length());
-        heardAt=millis();
+        heardAt=millis(); greeted=true;
     }
 } onLines;
 
@@ -86,7 +93,7 @@ void start() {
     if (up || !BLEDevice::init(ShortName)) return;
     BLEServer *server=BLEDevice::createServer();
     server->setCallbacks(&onServer);
-    server->advertiseOnDisconnect(false);          // tick() decides
+    server->advertiseOnDisconnect(false);          // hold() decides
     BLEService *service=server->createService(Service);
     lines=service->createCharacteristic(Lines,BLECharacteristic::PROPERTY_WRITE|BLECharacteristic::PROPERTY_WRITE_NR|BLECharacteristic::PROPERTY_NOTIFY);
     lines->setCallbacks(&onLines);
@@ -97,30 +104,36 @@ void start() {
     advert.setShortName(ShortName);
     BLEAdvertising *a=BLEDevice::getAdvertising();
     a->setAdvertisementData(advert);
-    a->setMinInterval(160); a->setMaxInterval(240);  // 100 to 150 ms
+    a->setMinInterval(48); a->setMaxInterval(64);    // 30 to 40 ms: the windows are short
     up=true;
 }
 // Long-range Bluetooth needs the radio controller to itself.
 void stop() {
     if (!up) return;
     if (peer!=None) { ble_gap_terminate(peer,0x13); delay(120); }
-    peer=None; lines=nullptr; up=false;
+    peer=None; lines=nullptr; up=false; windowAt=0;
     BLEDevice::deinit(false);
 }
 
-// Call from loop(). busy: a HEXDECK on a wire is being served.
-void tick(uint32_t now,bool busy) {
+// Asked between two surveys: should Wi-Fi keep waiting? The first question
+// opens a window. busy: a HEXDECK on a wire is being served.
+bool hold(uint32_t now,bool busy) {
+    if (!up) return false;
+    if (peer!=None) { windowAt=0; return !greeted && now-joinedAt<5000; }
+    if (busy && !windowAt) return false;
+    if (!windowAt) { windowAt=now?now:1; BLEDevice::getAdvertising()->start(); return true; }
+    if (now-windowAt<Window) return true;
+    if (ble_gap_adv_active()) BLEDevice::getAdvertising()->stop();
+    if (now-windowAt<Window+400) return true;      // someone may have connected just now
+    windowAt=0;
+    return false;
+}
+// Call from loop().
+void tick(uint32_t now) {
     if (!up) return;
-    static uint32_t advertAt=0;
     if (fresh.exchange(false)) { in.clear(); out.clear(); }
     const uint16_t to=peer;
-    if (to==None) {
-        if (now-advertAt<1000) return;
-        advertAt=now;
-        if (busy) { if (ble_gap_adv_active()) BLEDevice::getAdvertising()->stop(); }
-        else if (!ble_gap_adv_active()) BLEDevice::getAdvertising()->start();
-        return;
-    }
+    if (to==None) return;
     if (int32_t(now-heardAt)>int32_t(Silence)) { ble_gap_terminate(to,0x13); heardAt=now; return; }
     // Send what fits in the Bluetooth stack's buffers; the rest waits its turn.
     uint8_t part[244];

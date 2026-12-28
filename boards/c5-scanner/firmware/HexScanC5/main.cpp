@@ -143,43 +143,79 @@ void poll(Port &p) {
 }
 
 // ---- scanning ----
+// With a Bluetooth link a survey goes one channel at a time, with a pause after
+// each for the link. Otherwise the driver does all channels in one go.
+constexpr uint8_t channels[]={1,2,3,4,5,6,7,8,9,10,11,12,13,36,40,44,48,52,56,60,64,
+                              100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+constexpr uint32_t Pause=60;           // longer than the link's 50 ms rhythm
+int step=-1;                           // index into channels, or -1: all in one go
+uint32_t pausedAt=0;                   // 0: a channel is being heard
+Net draft[MaxNets];                    // the survey so far
+int drafted=0, heardChannels=0;
+
+void scanStep() {
+    pausedAt=0;
+    WiFi.scanNetworks(true,true,true,ChannelTime,step<0?0:channels[step]);
+}
 void startScan() {
-    WiFi.scanNetworks(true,true,true,ChannelTime);
+    step=air::linked()?0:-1;
+    drafted=heardChannels=0;
     state.scanning=true;
     state.startedAt=millis();
+    scanStep();
 }
-
-void finishScan(int found) {
+// Adds the driver's results to the draft: each network once, the strongest if
+// there are more than fit.
+void gather(int found) {
+    for (int i=0;i<found;++i) {
+        auto *r=static_cast<wifi_ap_record_t*>(WiFi.getScanInfoByIndex(i));
+        if (!r) continue;
+        int k=0;
+        while (k<drafted && memcmp(draft[k].bssid,r->bssid,6)) ++k;
+        if (k<drafted) { if (r->rssi<=draft[k].rssi) continue; }
+        else if (drafted<MaxNets) ++drafted;
+        else {
+            for (int w=k=0;w<MaxNets;++w) if (draft[w].rssi<draft[k].rssi) k=w;
+            if (r->rssi<=draft[k].rssi) continue;
+        }
+        Net &net=draft[k];
+        memcpy(net.bssid,r->bssid,6);
+        net.channel=r->primary; net.rssi=r->rssi; net.auth=r->authmode; net.wps=r->wps;
+        snprintf(net.ssid,sizeof(net.ssid),"%s",reinterpret_cast<const char*>(r->ssid));
+    }
+}
+// Call when the driver has finished. True when the whole survey is done.
+bool scanNext(int found) {
+    uint32_t now=millis();
+    if (!pausedAt) {
+        if (found>=0) { ++heardChannels; gather(found); }
+        WiFi.scanDelete();
+        if (step<0) return true;
+        pausedAt=now?now:1;
+    }
+    if (step+1>=int(sizeof(channels))) return true;
+    if (now-pausedAt<Pause) return false;
+    ++step;
+    scanStep();
+    return false;
+}
+void finishScan() {
     uint32_t now=millis();
     state.scanning=false;
     state.lastDuration=now-state.startedAt;
     ++state.seq;
-    if (found<0) {
+    if (!heardChannels) {
         for (auto &p:ports) if (p.waiting) { p.io->printf("HXS1 FAIL %lu\n",(unsigned long)p.seq); p.waiting=false; }
         return;
     }
-    int n=std::min(found,MaxNets);
-    // Keep the strongest networks if there are more than fit.
-    static int order[256];
-    int total=std::min(found,256);
-    for (int i=0;i<total;++i) order[i]=i;
-    std::sort(order,order+total,[](int a,int b){ return WiFi.RSSI(a)>WiFi.RSSI(b); });
+    std::sort(draft,draft+drafted,[](const Net &a,const Net &b){ return a.rssi>b.rssi; });
     state.band24=state.band5=0;
-    for (int k=0;k<n;++k) {
-        int i=order[k];
-        Net &net=state.nets[k];
-        memcpy(net.bssid,WiFi.BSSID(i),6);
-        net.channel=WiFi.channel(i);
-        net.rssi=WiFi.RSSI(i);
-        net.auth=WiFi.encryptionType(i);
-        auto *record=static_cast<wifi_ap_record_t*>(WiFi.getScanInfoByIndex(i));
-        net.wps=record && record->wps;
-        snprintf(net.ssid,sizeof(net.ssid),"%s",WiFi.SSID(i).c_str());
-        ++(net.channel>14 ? state.band5 : state.band24);
+    for (int i=0;i<drafted;++i) {
+        state.nets[i]=draft[i];
+        ++(draft[i].channel>14 ? state.band5 : state.band24);
     }
-    state.count=n;
+    state.count=drafted;
     state.finishedAt=now;
-    WiFi.scanDelete();
     for (auto &p:ports) if (p.waiting) { send(*p.io,p.seq); p.waiting=false; }
 }
 
@@ -237,12 +273,15 @@ void radioTick(uint32_t now) {
             if (found==WIFI_SCAN_RUNNING && now-stopping<1500) return;
             WiFi.scanDelete();
             state.scanning=false; stopping=0;
-        } else if (found!=WIFI_SCAN_RUNNING) finishScan(found);
-        else return;
+        } else if (found!=WIFI_SCAN_RUNNING || pausedAt) {
+            if (!scanNext(found)) return;
+            finishScan();
+        } else return;
     }
     stopping=0;
     if (modes::wanted!=Mode::Scan) modes::enter(modes::wanted,now);
-    else startScan();
+    else if (!air::hold(now,wiredAt && now-wiredAt<30000)) startScan();
+    state.air=!air::linked()?air::windowAt?1:0:air::greeted?3:2;
 }
 
 void setup() {
@@ -277,7 +316,7 @@ void loop() {
         if (air::linked()) hello(air::link);
     }
     for (auto &p:ports) poll(p);
-    air::tick(now,wiredAt && now-wiredAt<30000);
+    air::tick(now);
     gpsTick(now);
     radioTick(now);
     ledTick(now);

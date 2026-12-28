@@ -14,12 +14,17 @@ static std::string got;                                  // the scanner's side: 
 static bool wired=false;
 static void hello() { char s[80]; snprintf(s,sizeof(s),"HXS1 HELLO %s 2.7.0 2.4+5 modes names cams\n",BoardName); air::link.print(s); }
 static bool answers=true, screenBusy=false;
+static uint32_t sweepEnd=0; static bool sweeping=false;       // the scanner's radio: 6 s of Wi-Fi, then a window
+static void sharedRadio() {
+    if (sweeping) { assert(!fake::adverts.on); sweeping=int32_t(clockMs-sweepEnd)<0; }
+    else if (!air::hold(clockMs,wired)) { sweeping=true; sweepEnd=clockMs+6000; if (air::linked()) assert(air::greeted || clockMs-air::joinedAt>=5000); }
+}
 static void pass(int ms) {
     for (uint32_t end=clockMs+ms;clockMs<end;clockMs+=20) {
         fake::air();
         while (air::link.available()) got+=char(air::link.read());
         if (answers && clockMs%1000<20 && air::linked()) hello();
-        air::tick(clockMs,wired);
+        sharedRadio(); air::tick(clockMs);
         if (screenBusy) continue;
         dualband::service();
         airlink::tick(clockMs,true,"CrowPanel 5 P4");
@@ -28,14 +33,16 @@ static void pass(int ms) {
 int main() {
     namespace da=dualband::air;
     airlink::begin(); air::start();
-    pass(3000); assert(!fake::scanning && !fake::dialled && fake::adverts.on);         // nothing paired: the host is silent
+    pass(3000); assert(!fake::scanning && !fake::dialled);         // nothing paired: the host is silent
     assert(fake::adverts.raw.size()<=31);
-    da::looking=true; pass(2000); da::gather(clockMs);
+    da::looking=true; pass(9000); da::gather(clockMs);
     assert(fake::scanning && da::count==1 && !strcmp(da::near[0].who.name,"T-Dongle") && da::near[0].rssi==-44);
     // Another device's advert is not taken for a scanner, and a broken one is harmless.
     da::Seen s{}; const uint8_t other[]={2,1,6,5,9,'A','B','C','D'}, broken[]={30,7,1,2}; assert(!da::advert(other,9,s) && !da::advert(broken,4,s));
     da::mine=da::near[0].who; da::paired=true;
-    pass(3000); assert(da::link==da::Link::Up && !fake::scanning && !fake::adverts.on);
+    // The first two connections break at once: it says so and tries again.
+    fake::breaks=2; pass(8000); assert(fake::dialled>=2 && da::where=='C' && da::code==574);
+    pass(16000); assert(da::link==da::Link::Up && !fake::scanning && !fake::adverts.on);
     assert(got.find("HXS1 HI CrowPanel 5 P4\n")==0 && dualband::present() && dualband::scannerPort==Port::Air && !strcmp(dualband::scanner,"T-Dongle-C5"));
     da::looking=false;
     // Bluetooth tools listen while the link is up.
@@ -58,20 +65,20 @@ int main() {
     // Out of range during a survey: it fails at once, and the link comes back by itself.
     assert(dualband::start("x")); fake::inRange=false; fake::drop(); pass(200);
     assert(dualband::poll()==-2 && !dualband::present() && da::link==da::Link::Trying); dualband::release();
-    pass(20000); assert(fake::dialled<6);
+    pass(20000); assert(fake::dialled<12);
     // A Bluetooth survey makes the search step aside.
     for (int i=0;i<2000 && !fake::calling;++i) pass(20);
     assert(fake::calling); assert(ble::start()); assert(!fake::calling && fake::scanning); pass(500); assert(!fake::calling); ble_gap_disc_cancel();
-    fake::inRange=true; pass(12000); assert(da::link==da::Link::Up && dualband::present());
+    fake::inRange=true; pass(24000); assert(da::link==da::Link::Up && dualband::present());
     // A scanner that stops talking is dropped, then found again.
-    int before=fake::dialled; answers=false; pass(14000); assert(fake::dialled==before); pass(8000); assert(fake::dialled>before); answers=true; pass(12000); assert(da::link==da::Link::Up && dualband::present());
+    int before=fake::dialled; answers=false; pass(14000); assert(fake::dialled==before); pass(4000); assert(fake::dialled>before); answers=true; pass(24000); assert(da::link==da::Link::Up && dualband::present());
     // Forgetting the scanner hangs up.
-    da::paired=false; pass(500); assert(!fake::joined && da::link==da::Link::Off); pass(1500); assert(fake::adverts.on);
-    wired=true; pass(1500); assert(!fake::adverts.on); wired=false; pass(1500); assert(fake::adverts.on);      // serving a wire: off the air
+    da::paired=false; pass(500); assert(!fake::joined && da::link==da::Link::Off); auto shows=[] { for (int i=0;i<500;++i) { pass(20); if (fake::adverts.on) return true; } return false; };
+    assert(shows()); wired=true; pass(3000); assert(!shows()); wired=false; assert(shows());      // serving a wire: off the air
     // A phone that connects and says nothing is sent away.
     ble_addr_t a{}; memcpy(a.val,fake::Mac,6); ble_gap_conn_params p{};
     ble_gap_connect(0,&a,0,&p,[](ble_gap_event*,void*) { return 0; },nullptr); fake::air(); assert(fake::joined); answers=false; pass(19000); assert(fake::joined); pass(2000); assert(!fake::joined);
-    air::stop(); assert(!air::up); air::start(); pass(1500); assert(fake::adverts.on);
+    air::stop(); assert(!air::up); air::start(); assert(shows());
     puts("Bluetooth link checks passed.");
     return 0;
 }

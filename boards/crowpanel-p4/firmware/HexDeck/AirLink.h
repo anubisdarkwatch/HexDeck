@@ -22,6 +22,11 @@ inline std::atomic<uint32_t> since{0}, heardAt{0};
 inline std::atomic<bool> broke{false};
 inline air::Scanner target{};
 inline uint32_t retryAt=0, greetedAt=0;
+// What went wrong last, for the C5 Link screen. Letters: A the call was refused,
+// B it ended without a connection, C the connection broke before it was
+// complete, D while asking for the service, E and F no news in those two
+// steps, G no scanner service, H a complete link broke.
+inline void failed(char where,int code) { air::where=where; air::code=code; }
 
 inline void go(Step s) { since=millis(); step=s; }
 inline int seen(ble_gap_event *event,void *) {
@@ -38,7 +43,7 @@ inline int found(uint16_t conn,const ble_gatt_error *error,const ble_gatt_chr *c
     if (conn!=handle) return 0;
     if (error->status==0 && chr) { lines=chr->val_handle; return 0; }
     if (lines) { heardAt=millis(); go(Step::Up); }
-    else ble_gap_terminate(conn,BLE_ERR_REM_USER_CONN_TERM);      // not a scanner after all
+    else { failed('G',error->status); ble_gap_terminate(conn,BLE_ERR_REM_USER_CONN_TERM); }      // not a scanner after all
     return 0;
 }
 inline int look(uint16_t conn) {
@@ -54,14 +59,15 @@ inline int sized(uint16_t conn,const ble_gatt_error *,uint16_t,void *) {
 inline int event(ble_gap_event *e,void *) {
     switch (e->type) {
     case BLE_GAP_EVENT_CONNECT:
-        if (e->connect.status) { go(Step::Idle); break; }
+        if (e->connect.status) { failed('B',e->connect.status); go(Step::Idle); break; }
         handle=e->connect.conn_handle; lines=0;
         go(Step::Finding);
-        ble_gap_set_data_len(handle,251,2120);         // longer packets, if both radios have them
         if (ble_gattc_exchange_mtu(handle,sized,nullptr) && look(handle)) ble_gap_terminate(handle,BLE_ERR_REM_USER_CONN_TERM);
         break;
     case BLE_GAP_EVENT_DISCONNECT:
-        if (e->disconnect.conn.conn_handle!=handle) break;
+        // A connection can break before it was ever reported.
+        if (step!=Step::Connecting && e->disconnect.conn.conn_handle!=handle) break;
+        if (air::where!='G' || step!=Step::Finding) failed(step==Step::Connecting?'C':step==Step::Finding?'D':'H',e->disconnect.reason);
         handle=BLE_HS_CONN_HANDLE_NONE; lines=0; broke=true;
         go(Step::Idle);
         break;
@@ -100,7 +106,7 @@ inline void tick(uint32_t now,bool free,const char *name) {
     if (broke.exchange(false)) {
         dualband::airLine.length=0;
         dualband::lost(dualband::Port::Air);
-        retryAt=now+1000;
+        retryAt=now+200;
     }
     const Step at=step;
     const bool other=air::paired && memcmp(&target,&air::mine,sizeof(target));   // paired anew meanwhile
@@ -118,14 +124,15 @@ inline void tick(uint32_t now,bool free,const char *name) {
             char line[48];
             snprintf(line,sizeof(line),"HXS1 HI %s\n",name);
             send(line);
+            if (!greetedAt) ble_gap_set_data_len(handle,251,2120);     // longer packets, if both radios have them
             greetedAt=now?now:1;
         }
         break;
     case Step::Finding:
-        if (int32_t(now-since)>8000) { hangUp(); since=now; }
+        if (int32_t(now-since)>8000) { failed('F',0); hangUp(); since=now; }
         break;
     case Step::Connecting:
-        if (!air::paired || other || int32_t(now-since)>9000) { hangUp(); if (int32_t(now-since)>12000) go(Step::Idle); }
+        if (!air::paired || other || int32_t(now-since)>12000) { hangUp(); if (int32_t(now-since)>14000) { failed('E',0); go(Step::Idle); } }
         break;
     case Step::Seeking:
         if (!air::looking || air::paired) { ble_gap_disc_cancel(); go(Step::Idle); }
@@ -151,8 +158,9 @@ inline void tick(uint32_t now,bool free,const char *name) {
         p.itvl_min=24; p.itvl_max=40;            // 30 to 50 ms
         p.supervision_timeout=800;               // 8 s: the scanner's radio is often on Wi-Fi
         go(Step::Connecting);
-        retryAt=now+(air::looking?1000:9000);    // tries 6 s, then rests
-        if (ble_gap_connect(own,&to,6000,&p,event,nullptr)) go(Step::Idle);
+        retryAt=now+(air::looking?200:14000);    // tries 10 s, which spans a survey, then rests
+        air::tries=air::tries+1;
+        if (int rc=ble_gap_connect(own,&to,10000,&p,event,nullptr)) { failed('A',rc); go(Step::Idle); retryAt=now+1000; }
         break; }
     }
 }

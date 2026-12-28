@@ -39,6 +39,7 @@ struct ScanState {
     int8_t level[16]{};     // energy per 802.15.4 channel, dBm
     uint16_t mesh[12]{};    // PAN IDs heard
     int meshCount=0;
+    uint8_t air=0;          // Bluetooth: 1 can be found, 2 a HEXDECK is joining, 3 linked
     bool gps=false;         // a GPS receiver is being relayed
 };
 extern ScanState state;

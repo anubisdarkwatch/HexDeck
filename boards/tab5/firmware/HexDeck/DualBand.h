@@ -246,6 +246,8 @@ inline bool paired=false;            // mine is set
 inline bool looking=false;           // the pairing screen is open
 enum class Link : uint8_t { Off, Trying, Up };
 inline std::atomic<Link> link{Link::Off};
+inline volatile char where=0;        // the last failure: step and code, see AirLink.h
+inline volatile int code=0, tries=0;
 inline live::Queue<Seen,8> heard;    // adverts of scanners
 constexpr int Most=6;
 inline Seen near[Most];
@@ -280,7 +282,7 @@ inline void gather(uint32_t now) {
             near[i]=s;
         } else { near[i].rssi+=(s.rssi-near[i].rssi)/3; near[i].at=s.at; }
     }
-    for (int i=0;i<count;) if (int32_t(now-near[i].at)>12000) near[i]=near[--count]; else ++i;
+    for (int i=0;i<count;) if (int32_t(now-near[i].at)>20000) near[i]=near[--count]; else ++i;
     std::sort(near,near+count,[](const Seen &a,const Seen &b) { return a.rssi>b.rssi; });
 }
 inline uint8_t ring[16384];          // a whole survey, should the screen be busy

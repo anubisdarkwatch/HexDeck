@@ -21,6 +21,9 @@ Mode wanted=Mode::Scan;
 uint32_t wantedAt=0;
 uint8_t target[6]{}, targetChannel=0;
 Print *host=nullptr;                   // the port that asked
+bool onAir=false;                      // which is the Bluetooth link
+uint32_t breathAt=0;                   // when Wi-Fi last made way for it
+bool breathing=false;
 uint32_t statAt=0, seenFrames=0, seenKicks=0;
 uint32_t kickWindow=0; int kickLines=0;
 volatile int trackBest=-128;
@@ -57,11 +60,12 @@ void request(char *words,Print &port,uint32_t now,bool wireless=false) {
         if (moved && state.mode==Mode::Track) esp_wifi_set_channel(c,WIFI_SECOND_CHAN_NONE);
         m=Mode::Track;
     }
-    wanted=m; wantedAt=now; host=&port;
+    wanted=m; wantedAt=now; host=&port; onAir=wireless;
 }
 
 void enter(Mode m,uint32_t now) {
     state.mode=m; state.modeAt=now;
+    breathing=false; breathAt=now;
     state.heard=state.alerts=0; state.trackRssi=-128;
     state.meshCount=0;
     for (auto &l:state.level) l=-100;
@@ -189,7 +193,24 @@ void zigbeeTick(uint32_t now) {
     });
     state.channel=mesh154::channel;
 }
+// Listening keeps the radio busy without a break, so a Bluetooth link gets
+// 120 ms of every second to itself.
+bool breathe(uint32_t now) {
+    if (!onAir || state.mode==Mode::Zigbee) return false;
+    if (breathing) {
+        if (now-breathAt<120) return true;
+        breathing=false; breathAt=now;
+        esp_wifi_set_promiscuous(true);
+        esp_wifi_set_channel(state.mode==Mode::Track?targetChannel:uint8_t(live::channel),WIFI_SECOND_CHAN_NONE);
+    } else if (now-breathAt>=880) {
+        breathing=true; breathAt=now;
+        esp_wifi_set_promiscuous(false);
+        return true;
+    }
+    return false;
+}
 void tick(uint32_t now) {
+    if (breathe(now)) return;
     if (state.mode==Mode::Zigbee) zigbeeTick(now);
     else if (state.mode==Mode::Track) trackTick(now);
     else wifiTick(now);

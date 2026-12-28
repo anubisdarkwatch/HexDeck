@@ -1614,6 +1614,7 @@ using namespace dualband;
 void open() {
     stop();
     air::count=0; air::heard.clear();
+    air::tries=0; air::where=0;
     air::looking=!demo::enabled;
     frame(Page::Pair,"C5 LINK",Tool::Zigbee);
     controls(air::paired?"Forget":"Search again");
@@ -1653,7 +1654,7 @@ void draw(uint32_t now,bool text) {
     if (demo::enabled) { say("Demo mode is on"); empty("Turn Demo off in Settings to pair a real scanner."); return; }
     if (!air::paired && !air::count) {
         say("Searching for scanners");
-        empty("Plug a C5 board with HEXDECK scanner 2.7 or later into any USB charger near this screen, such as a T-Dongle-C5. It shows up here. Tap it to pair.");
+        empty("Plug a C5 board with HEXDECK scanner 2.7 or later into any USB charger near this screen, such as a T-Dongle-C5. It shows up here within ten seconds. Tap it to pair.");
         return;
     }
     paged(air::paired?1:air::count);
@@ -1667,6 +1668,7 @@ void draw(uint32_t now,bool text) {
             snprintf(c.badge,sizeof(c.badge),"%s",up?"LINKED":"...");
             snprintf(c.note,sizeof(c.note),"%s",!up?"Is it powered and near? It links by itself":
                      scannerPort==Port::Air && dualband::present()?"2.4 + 5 GHz tools use it now":wiredAt && now-wiredAt<4000?"Standing by. The wired scanner goes first":"Waiting for its first words");
+            if (!up && air::where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d. It keeps trying",int(air::tries),char(air::where),int(air::code));
         } else if (!air::paired && k<air::count) {
             auto &s=air::near[k];
             snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);

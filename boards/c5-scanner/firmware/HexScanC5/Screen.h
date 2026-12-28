@@ -212,7 +212,7 @@ void header(uint32_t now) {
         clipLeft=0; clipRight=W;
     } else {
         const char *dots[]={"SCAN   ","SCAN.  ","SCAN.. ","SCAN..."};
-        text(W-44,0,state.scanning ? dots[(now/300)%4] : "READY",assets::tiny,Dim);
+        text(W-44,0,state.air==2 ? "JOIN..." : state.air==1 ? "OPEN" : state.scanning ? dots[(now/300)%4] : "READY",assets::tiny,Dim);
     }
 }
 
