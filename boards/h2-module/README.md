@@ -5,7 +5,7 @@ Firmware for Elecrow's plug-in **ESP32-H2 wireless module**, a second radio for 
 - **Zigbee Scan**: energy on 802.15.4 channels 11–26, and the Zigbee and Thread networks that talk there.
 - **Drone ID, long range**: Remote ID sent over Bluetooth 5 coded PHY.
 
-It only listens. The H2 has no Wi-Fi, so Deauth Alarm, Fake AP and 5 GHz still need a [C5 scanner](../c5-scanner/). It has not run on hardware yet.
+It only listens. The H2 has no Wi-Fi, so Deauth Alarm, Fake AP and 5 GHz still need a [C5 scanner](../c5-scanner/). It works on a real module in a CrowPanel; long-range drones have not been confirmed on their own.
 
 ## Install
 

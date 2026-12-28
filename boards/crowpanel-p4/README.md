@@ -1,6 +1,6 @@
 # HEXDECK 2.6.0 · Elecrow CrowPanel Advanced 5″ (ESP32-P4)
 
-Experimental port to the **CrowPanel Advanced 5″ ESP32-P4**: 800 × 480 RGB LCD, GT911 touch, 16 MB flash, 32 MB PSRAM, microSD, and an ESP32-C6 for Wi-Fi and Bluetooth. Written from Elecrow's schematics and examples. **It has not run on hardware yet.**
+Port to the **CrowPanel Advanced 5″ ESP32-P4**: 800 × 480 RGB LCD, GT911 touch, 16 MB flash, 32 MB PSRAM, microSD, and an ESP32-C6 for Wi-Fi and Bluetooth. Written from Elecrow's schematics and examples. It works on a real CrowPanel with the H2 module. Which board revision that was is not recorded, and not every tool has been confirmed one by one.
 
 ![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/crow-menu.png)
 
