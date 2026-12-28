@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 # screens.cpp draws text with main.cpp's own label().
 sed -n '/^void label(int x,int y,const char \*value,int size=2) {$/,/^}$/p' ../firmware/HexDeck/main.cpp > "$tmp/label.inc"
 # The survey list of the e-paper boards.
-sed -n '/^constexpr int Rows = .*RowWide = 800;/p' ../firmware/HexDeck/main.cpp > "$tmp/rows.inc"
+sed -n '/^constexpr int Rows = 4,.*RowWide = 800;/p' ../firmware/HexDeck/main.cpp > "$tmp/rows.inc"
 sed -n '/^inline void printAt(/,/^}$/p' ../firmware/HexDeck/ColorBoard.h > "$tmp/print.inc"
 trap 'rm -rf "$tmp"' EXIT
 for t in panel ink advertisement watch dualband arsenal ward ota boot screens; do

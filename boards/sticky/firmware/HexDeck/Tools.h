@@ -10,11 +10,11 @@ namespace tools {
 namespace fx=darkwatch::fx;
 using darkwatch::blend;
 using assets::Face;
-constexpr bool Small=fx::Small, Large=fx::Large, Tight=Small || Large;   // Tight: the short texts
-constexpr int Top=Small?34:Large?96:104, Floor=Small?207:626;         // drawing area, panel pixels
-constexpr int Box=Small?168:Large?440:480, BoxX=Small?5:Large?26:34, BoxY=Small?36:Large?140:120;
-constexpr int ColX=Small?180:Large?490:560, ColW=W-ColX-(Small?4:24);
-constexpr int Cards=Large?3:4, CardY=Small?51:Large?160:152, CardStep=Small?39:Large?155:119, CardH=CardStep-(Small?3:9);
+constexpr bool Small=fx::Small, Large=fx::Large, Tiny=fx::Tiny, Tight=Small || Large;   // Tight: the short texts
+constexpr int Top=Small?34:Large?96:104, Floor=Tiny?H:Small?207:626;         // drawing area, panel pixels
+constexpr int Box=Tiny?136:Small?168:Large?440:480, BoxX=Small?5:Large?26:34, BoxY=Tiny?33:Small?36:Large?140:120;
+constexpr int ColX=Tiny?152:Small?180:Large?490:560, ColW=W-ColX-(Small?4:24);
+constexpr int Cards=Tiny?2:Large?3:4, CardY=Tiny?34:Small?51:Large?160:152, CardStep=Tiny?69:Small?39:Large?155:119, CardH=CardStep-(Small?3:9);
 const Face &Title=assets::bold, &Body=Small?assets::small:assets::data, &Fine=assets::small;
 
 uint32_t enteredAt=0, textAt=0, drawnAt=0;
@@ -82,6 +82,9 @@ struct Card { char title[40], note[56], badge[12]; bool hot; };
 char shown[Cards][112];
 char status[80];
 void forget() { for (auto &s:shown) s[0]=1; status[0]=1; status[1]=0; }
+#ifdef HEXDECK_POCKET
+#include "PocketCards.h"
+#else
 void say(const char *s,uint16_t ink=sand) {
     if (!strcmp(s,status)) return;
     snprintf(status,sizeof(status),"%s",s);
@@ -119,9 +122,10 @@ void empty(const char *s) {
     bool fits=!Large || wrap(ColX,y,ColW,s,Body,light,false)<=Floor;
     wrap(ColX,y,ColW,s,fits?Body:Fine,light);
 }
+#endif
 int cardAt(int x,int y) {
     int px=ColorDisplay::px(x),py=ColorDisplay::py(y);
-    if (px<ColX || py<CardY) return -1;
+    if ((!Tiny && px<ColX) || py<CardY) return -1;
     int i=(py-CardY)/CardStep;
     return i<Cards?i:-1;
 }
@@ -144,6 +148,9 @@ void controls(const char *act,const char *act2=nullptr) {
 }
 // Keeps the page inside a list of n cards and says which page it is.
 void paged(int n,bool two=false) {
+#ifdef HEXDECK_POCKET
+    entries=n;
+#endif
     if (offset>=n) offset=0;
     if (!Large) return;
     int now=(offset/Cards+1)*100+std::max(1,(n+Cards-1)/Cards);
@@ -173,6 +180,9 @@ fx::Blip compass(double degrees,float r,uint16_t color,bool strong) {
     return {int(R*std::cos(a)),int(R*std::sin(a)),color,strong};
 }
 void frame(Page p,const char *name,Tool art) {
+#ifdef HEXDECK_POCKET
+    leaf=entries=0; helping=false;
+#endif
     page=p; fresh=true; offset=0; enteredAt=millis(); textAt=0; drawnAt=0; warnings=0;
     forget();
     header(name);
@@ -245,6 +255,7 @@ bool isBle=false, random=false, scanning=false;
 bool client=false;         // not an access point: follow the frames it sends
 int channel=0;
 constexpr int History=96, ScopeY=Small?70:206, ScopeH=Small?100:300;
+constexpr int TraceX=Tiny?206:ColX, TraceY=Tiny?34:ScopeY, TraceW=Tiny?110:ColW, TraceH=Tiny?72:ScopeH;
 int8_t past[History]; int points=0;
 float level=-100, best=-100, slow=-100;
 uint32_t heardAt=0, pointAt=0, trackSeen=0;
@@ -260,10 +271,10 @@ void sample(int rssi,uint32_t now) {
 }
 void open() {
     stop();
-    frame(Page::Finder,"SIGNAL FINDER",Tool::Finder);
+    frame(Page::Finder,Tiny && address[0]?name:"SIGNAL FINDER",Tool::Finder);
     button(0,260,"Wi-Fi target"); button(260,260,"BLE target"); button(520,280,"Home");
     number=1; feel[0]=0;
-    if (!address[0]) return;
+    if (!address[0] || Tiny) return;
     scope(ColX,ScopeY,ColW,ScopeH);
     line(ColX,Top,ColW,name,Small?assets::nav:Title,gold);
     char text[60];
@@ -319,6 +330,7 @@ void listen(uint32_t now) {
 }
 void draw(uint32_t now) {
     if (!address[0]) {
+        if (Tiny) say("Pick a signal to walk to");
         empty("Walk toward a signal. Pick a Wi-Fi network or a Bluetooth device, then tap Find signal on its page.");
         fx::gauge(BoxX,BoxY+(Small?20:60),Box,.5f+.45f*std::sin(beat(now)/900.f),-1,fx::fraction(beat(now)/2400.f));
         return;
@@ -326,13 +338,27 @@ void draw(uint32_t now) {
     bool lost=now-heardAt>6000;
     float value=lost?0:std::clamp((level+100)/65.f,.02f,1.f);
     shown+=(value-shown)*ease(.3f);
-    fx::gauge(BoxX,BoxY,Box,shown,std::clamp((best+100)/65.f,0.f,1.f),fx::fraction(beat(now)/1600.f)*1.3f);
+    constexpr int GaugeX=Tiny?4:BoxX, Gauge=Tiny?194:Box;
+    fx::gauge(GaugeX,BoxY,Gauge,shown,std::clamp((best+100)/65.f,0.f,1.f),fx::fraction(beat(now)/1600.f)*1.3f);
     int db=lost?0:int(std::lround(level));
+    if (Tiny && fresh) {
+        number=1; feel[0]=0; textAt=0;
+        scope(TraceX,TraceY,TraceW,TraceH);
+    }
+#ifdef HEXDECK_POCKET
+    {                                    // the dial is drawn anew each time, also under the number
+        number=db;
+        char text[12]; snprintf(text,sizeof(text),db?"%d":"--",db);
+        panel.fillRect(GaugeX+42,BoxY+44,Gauge-84,53,black);
+        darkwatch::over(GaugeX+(Gauge-darkwatch::measure(Huge,text))/2,BoxY+38,text,Huge,light);
+    }
+#else
     if (db!=number) {
         number=db;
         char text[12]; snprintf(text,sizeof(text),db?"%d":"--",db);
         fx::bigText(BoxX,BoxY+Box/2+(Small?4:14),Box,text,Title,Small?2.f:Large?2.2f:2.6f,light);
     }
+#endif
     const char *word="Hold steady";
     if (lost) word=now-enteredAt<6000?"Listening...":"Signal lost";
     else if (level>-42) word="Right here";
@@ -340,18 +366,25 @@ void draw(uint32_t now) {
     else if (level-slow<-2.2f) word="Getting colder";
     if (strcmp(word,feel)) {
         snprintf(feel,sizeof(feel),"%s",word);
+        if (Tiny) {
+            // The whole foot of the screen says it in one colour.
+            const uint16_t bg=lost?panelBlack:level>-42?gold:level>slow+2.2f?ruby:wine;
+            darkwatch::bevel(4,134,W-8,36,bg,gold,lost?darkwatch::outline:red);
+            darkwatch::center(8,134,W-16,36,word,Title,level>-42 && !lost?black:light,bg);
+        } else {
         int y=BoxY+Box/2+(Small?46:150);
         panel.fillRect(BoxX,y,Box,Title.height,black);
         darkwatch::center(BoxX,y,Box,Title.height,word,darkwatch::measure(Title,word)<=Box?Title:Body,lost?sand:level>slow?gold:red);
+        }
     }
     if (now-pointAt>=250) {
         pointAt=now;
         if (points==History) memmove(past,past+1,--points);
         past[points++]=lost?-100:int8_t(level);
     }
-    const int tw=ColW-2*Rim;
+    const int tw=TraceW-2*Rim;
     float step=tw/float(History-1);
-    fx::trace(ColX+Rim,ScopeY+Rim,tw,ScopeH-2*Rim,[&](int x) {
+    fx::trace(TraceX+Rim,TraceY+Rim,tw,TraceH-2*Rim,[&](int x) {
         float u=x/step;
         int i=points-History+int(u);
         if (i<0) return 0.f;
@@ -360,8 +393,12 @@ void draw(uint32_t now) {
     },fx::Even{gold,14});
     char text[40];
     snprintf(text,sizeof(text),"Best %d dBm",int(std::lround(best)));
-    if (now-textAt>500) { textAt=now; line(ColX,ScopeY+ScopeH+(Small?6:18),ColW,text,Body,sand); }
-    if ((channel>14 || (client && !sniff::Native)) && !isBle && !dualband::canListen()) say(client?"Connect the C5 scanner":"5 GHz: connect the C5 scanner",red);
+    if (Tiny) snprintf(text,sizeof(text),"Best %d",int(std::lround(best)));
+    if (now-textAt>500) { textAt=now; line(TraceX,TraceY+TraceH+(Tiny?2:Small?6:18),TraceW,text,Tiny?Fine:Body,sand); }
+    if ((channel>14 || (client && !sniff::Native)) && !isBle && !dualband::canListen()) {
+        if (Tiny) { if (strcmp(feel,"!")) { strcpy(feel,"!"); darkwatch::bevel(4,134,W-8,36,wine,gold,red); darkwatch::center(8,134,W-16,36,"Needs C5 scanner",Title,light,wine); } }
+        else say(client?"Connect the C5 scanner":"5 GHz: connect the C5 scanner",red);
+    }
 }
 }
 void stopFinder() {
@@ -631,7 +668,7 @@ const char *who(const uint8_t *mac,bool ap,char *buf,size_t n) {
     return buf;
 }
 void draw(uint32_t now,bool text) {
-    const int x=Small?6:30, w=W-2*x, ty=Small?54:160, th=Small?68:Large?186:220;
+    const int x=Small?6:30, w=W-2*x, ty=Tiny?34:Small?54:160, th=Tiny?62:Small?68:Large?186:220;
     if (fresh) scope(x,ty,w,th);
     const bool off=!running && now-enteredAt>1500;
     const int y=ty+th+(Small?5:Large?16:22), pitch=Small?26:Large?130:72;
@@ -650,6 +687,35 @@ void draw(uint32_t now,bool text) {
         return .13f+.035f*std::sin(px*(Small?.13f:.032f)+drift*3)+.02f*std::sin(px*(Small?.31f:.075f)-drift*5)+hit;
     },fx::Even{busy?gold:darkwatch::brass,uint16_t(busy?15:11)});
     if (!text) return;
+#ifdef HEXDECK_POCKET
+    if (off) empty(noC5()); else warn(busy>=10);
+    {
+        const char *mood=off?"NOT LISTENING":!busy?"ALL QUIET":busy<10?"DEAUTHS HEARD":"LIKELY ATTACK";
+        if (fresh || strcmp(word,mood)) {
+            strcpy(word,mood);
+            const uint16_t bg=off?wine:!busy?panelBlack:busy<10?wine:red;
+            darkwatch::bevel(4,102,W-8,40,bg,gold,busy?red:darkwatch::outline);
+            darkwatch::center(8,102,W-16,40,word,Title,busy<10?gold:light,bg);
+        }
+        if (off) return;
+        char s[60];
+        snprintf(s,sizeof(s),"Channel %u,  %lu so far",unsigned(live::channel),(unsigned long)total);
+        line(6,146,W-12,s,Fine,sand);
+        if (!logged) { empty("No device has been told to leave its network. One or two now and then is normal roaming."); return; }
+        paged(logged);
+        for (int i=0;i<Cards;++i) {
+            if (offset+i>=logged) { card(i,nullptr); continue; }
+            auto &e=events[offset+i]; Card c{}; char who1[30],who2[30];
+            who(e.b.kick.from,!memcmp(e.b.kick.from,e.b.kick.bssid,6),who1,sizeof(who1));
+            who(e.b.kick.to,!memcmp(e.b.kick.to,e.b.kick.bssid,6),who2,sizeof(who2));
+            snprintf(c.title,sizeof(c.title),"%s",who1);
+            snprintf(c.badge,sizeof(c.badge),"%lus",(unsigned long)((now-e.when)/1000));
+            snprintf(c.note,sizeof(c.note),"Sent %s away",who2);
+            card(i,&c);
+        }
+        return;
+    }
+#endif
     if (off) {
         if (word[0]) return;
         strcpy(word,"-");
@@ -699,7 +765,7 @@ void open() {
     for (int i=0;i<16;++i) { dualband::energy[i]={}; frames[i]=0; }
     frame(Page::Zigbee,"ZIGBEE SCAN",Tool::Zigbee);
     controls("Clear list");
-    for (int i=0;i<16;i+=Tight?3:1) {
+    if (!Tiny) for (int i=0;i<16;i+=Tight?3:1) {
         char n[4]; snprintf(n,sizeof(n),"%d",11+i);
         darkwatch::center(BoxX+i*(Box/16),BoxY+Box-(Small?13:Large?46:30),Box/16,Small?12:Large?44:30,n,Fine,sand);
     }
@@ -734,7 +800,8 @@ void draw(uint32_t now,bool text) {
         if (e.frames!=frames[i]) { frames[i]=e.frames; lit[i]=darkwatch::rain::enabled; }
     }
     // Honeycomb columns: height is radio energy, brightness is heard traffic.
-    const int cell=Box/16, h=Box-(Small?16:Large?52:36), row=Small?5:14;
+    const int cell=Box/16, h=Box-(Tiny?26:Small?16:Large?52:36), row=Small?5:14;
+    if (Tiny && fresh) { darkwatch::text(BoxX,BoxY+h+2,"11",Fine,sand); darkwatch::text(BoxX+Box-22,BoxY+h+2,"26",Fine,sand); }
     float shine=fx::fraction(beat(now)/2200.f)*(h+80)-40;
     darkwatch::paint(BoxX,BoxY,cell*16,h,[&](int x,int y)->uint16_t {
         int i=x/cell,u=x%cell,up=h-1-y;
@@ -806,6 +873,11 @@ void open() {
     frame(Page::Security,"SECURITY CHECK",Tool::Security);
     button(0,160,"Home"); button(160,240,"Rescan"); button(400,200,"Prev page"); button(600,200,"Next page");
     const int pitch=Box/5, size=pitch-(Small?4:14);
+#ifdef HEXDECK_POCKET
+}
+void shields() {
+    const int pitch=Box/5, size=pitch-4;
+#endif
     for (int i=0;i<5;++i) {
         // A shield per grade.
         int top=BoxY+i*pitch;
@@ -816,14 +888,18 @@ void open() {
         });
         char s[8]; snprintf(s,sizeof(s),"%c","ABCDF"[i]);
         uint16_t c=ink(i), bg=blend(black,c,tally[i]?3:1);
-        const Face &grade=Large?Body:Title;
+        const Face &grade=Tiny?assets::nav:Large?Body:Title, &number=Tiny?assets::nav:Title;
         darkwatch::text(BoxX+(size-darkwatch::measure(grade,s))/2,top+(size-grade.height)/2-(Small?2:Large?5:6),s,grade,c,bg);
         snprintf(s,sizeof(s),"%d",tally[i]);
-        darkwatch::text(BoxX+Box-(Small?20:64),top+(size-Title.height)/2,s,Title,tally[i]?light:darkwatch::outline);
+        darkwatch::text(BoxX+Box-(Small?20:64),top+(size-number.height)/2,s,number,tally[i]?light:darkwatch::outline);
     }
 }
 void draw(uint32_t now,bool text) {
     const int pitch=Box/5, size=pitch-(Small?4:14), x0=size+(Small?6:22), w=Box-x0-(Small?24:80), h=Small?8:26;
+#ifdef HEXDECK_POCKET
+    if (fresh) shields();
+    entries=count;
+#endif
     int peak=std::max(1,*std::max_element(tally,tally+5));
     float grow=darkwatch::rain::enabled?std::min(1.f,(now-enteredAt)/900.f):1; grow=1-(1-grow)*(1-grow);
     float shine=fx::fraction(beat(now)/2600.f)*1.6f-.3f;
@@ -1416,11 +1492,16 @@ void draw(uint32_t now,bool text) {
     fx::radar(BoxX,BoxY,Box,beam,{b,arp::found},fresh || arp::next<16);
     if (!text) return;
     if (!arp::running && !judged) finish();
+#ifdef HEXDECK_POCKET
+    entries=arp::found;
+    if (!arp::found) empty("Asking every address on this network who it belongs to.");
+#endif
     char s[70];
     int strange=newcomers();
     if (arp::running) snprintf(s,sizeof(s),"%d found, %d%%",arp::found,arp::progress());
     else if (taught) snprintf(s,sizeof(s),Tight?"%d saved as known":"%d devices saved as known",guard::known.count);
     else if (strange) snprintf(s,sizeof(s),Tight?"%d new. Tap to trust":"%d new since last time. Tap to trust",strange);
+    else if (Tiny) snprintf(s,sizeof(s),"%d devices on this network",arp::found);
     else snprintf(s,sizeof(s),"%d devices, %d-%d shown",arp::found,offset+1,std::min(offset+Cards,arp::found));
     say(s,strange && !arp::running?red:sand); if (!arp::running) warn(strange);
     // Newcomers first once the scan is over, then by address.
@@ -1485,9 +1566,30 @@ void draw(uint32_t now,bool text) {
         empty(HEXDECK_GPS_HINT);
         return;
     }
+    bool fix=arsenal::current(g,now);
+#ifdef HEXDECK_POCKET
+    {
+        char t[60];
+        if (fix) snprintf(t,sizeof(t),"%d of %d satellites",g.used,g.inView); else snprintf(t,sizeof(t),"%d satellites in view",g.inView);
+        say(t,fix?gold:sand);
+        if (!fix) { empty("No position yet. Stand where the sky is clear. The first fix can take a few minutes."); return; }
+        static const char *names[]={"Latitude","Longitude","Above sea level","Speed","UTC","Field Logger saves it"};
+        paged(6);
+        for (int i=0;i<Cards;++i) {
+            Card c{}; const int k=offset+i;
+            if (k==0 || k==1) snprintf(c.title,sizeof(c.title),"%.6f",k?g.lon:g.lat);
+            else if (k==2) snprintf(c.title,sizeof(c.title),"%d m",int(g.alt));
+            else if (k==3) snprintf(c.title,sizeof(c.title),"%.1f km/h  %.2s",g.speed,g.speed>2?arsenal::compass(g.course):"");
+            else if (k==4) snprintf(c.title,sizeof(c.title),"%.23s",g.time[0]?g.time:"--");
+            else strcpy(c.title,"Position ready");
+            snprintf(c.note,sizeof(c.note),"%s",names[k]);
+            card(i,&c);
+        }
+        return;
+    }
+#endif
     if (shown[0][0]=='=') { panel.fillRect(ColX,CardY,ColW,Floor-CardY,black); shown[0][0]=0; }
     char s[60];
-    bool fix=arsenal::current(g,now);
     snprintf(s,sizeof(s),fix?"Fix with %d of %d satellites":"Searching, %d used, %d in view",g.used,g.inView);
     say(s,fix?gold:sand);
     snprintf(s,sizeof(s),fix?"%.6f":"Latitude --",g.lat); field(0,s,Title,light);
@@ -1524,12 +1626,18 @@ void tick(uint32_t now) {
     if (moving?!fx::due(now):(drawnAt && now-drawnAt<500)) return;
     if (!moving) fresh=true;
     drawnAt=now?now:1;
+#ifdef HEXDECK_POCKET
+    settle();
+#endif
     bool text=!textAt || now-textAt>=500;
     if (text && page!=Page::Finder) textAt=now?now:1;
     if (moving) {
         fx::ruleTick(now);
         if (darkwatch::markIndex>=0) darkwatch::toolMark(darkwatch::markIndex,0,fx::heartbeat(now,2600));
     }
+#ifdef HEXDECK_POCKET
+    panel.veil=leaf!=0;
+#endif
     switch (page) {
     case Page::Finder: finder::draw(now); break;
     case Page::Tracker: tracker::draw(now,text); break;
@@ -1544,6 +1652,9 @@ void tick(uint32_t now) {
     case Page::Cams: cams::draw(now,text); break;
     default: break;
     }
+#ifdef HEXDECK_POCKET
+    compose();
+#endif
     fresh=false;
 }
 void tap(int x,int y) {

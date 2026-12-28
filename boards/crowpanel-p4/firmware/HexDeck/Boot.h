@@ -7,8 +7,8 @@
 // To stay smooth, the finished picture is prepared once in the panel's own
 // pixels. Each frame then touches only the lit parts that change. The background
 // stays black: the glyph rain starts with the home screen. Positions below are
-// those of the 1280 x 720 artwork; Lite shows it at a quarter of the size, 30 rows
-// down.
+// those of the 1280 x 720 artwork; the small screens show it at a quarter of the
+// size, in the middle.
 #ifndef HEXDECK_STAGE
 // Boards that draw straight to their panel. The Sunton S3 and T-Display-P4 have
 // their own stage, which writes to the frame buffer without the scaled canvas.
@@ -27,7 +27,7 @@ inline PanelStage stage;
 namespace boot {
 using Stage=std::remove_reference_t<decltype(stage)>;
 constexpr int OW=Stage::width, OH=Stage::height;
-constexpr int Unit=fx::Small?4:1, Drop=fx::Small?30:0;
+constexpr int Unit=fx::Small?4:1, Drop=fx::Small?(H-180)/2:0;
 constexpr int Length=3500, Still=1200;
 constexpr int MostPerFrame=50;     // a slow frame stretches time instead of jumping
 constexpr int MottoAt=1500, MottoFor=650, SignAt=1950, SignFor=450;
@@ -112,7 +112,7 @@ inline uint16_t source(int ox,int oy) { return pic?pic[oy*OW+ox]:splashPixel(ox,
 struct Box { int l,t,r,b; };
 inline Box toPanel(int x0,int y0,int x1,int y1) {
     x0=std::max(0,x0); y0=std::max(0,y0); x1=std::min(1280,x1); y1=std::min(720,y1);
-    if (fx::Small) return {x0/Unit,y0/Unit+Drop,(x1+Unit-1)/Unit,(y1+Unit-1)/Unit+Drop};
+    if (fx::Small) return {x0/Unit,std::max(0,y0/Unit+Drop),(x1+Unit-1)/Unit,std::min(OH,(y1+Unit-1)/Unit+Drop)};
     return {x0*OW/1280,y0*OH/720,(x1*OW+1279)/1280,(y1*OH+719)/720};
 }
 // Repaint the artwork inside a rectangle. Runs without artwork are skipped.

@@ -1,0 +1,16 @@
+#pragma once
+#include <Arduino.h>
+#include <Preferences.h>
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include "PocketBoard.h"
+#include "Darkwatch.h"
+using darkwatch::black;
+using darkwatch::gold;
+using darkwatch::red;
+using darkwatch::light;
+using darkwatch::sand;
+using darkwatch::panelBlack;
+using darkwatch::wine;
+using darkwatch::ruby;

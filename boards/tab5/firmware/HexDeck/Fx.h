@@ -10,9 +10,14 @@ constexpr bool Large=true;     // e-paper: larger type, so fewer things per page
 #else
 constexpr bool Large=false;
 #endif
+#ifdef HEXDECK_POCKET
+constexpr bool Tiny=true;      // a very small screen: large type and one thing per page
+#else
+constexpr bool Tiny=false;
+#endif
 // The wording for this board: the short one where type is large.
-constexpr const char *brief(const char *full,const char *compact) { return Large?compact:full; }
-constexpr unsigned frameMs=Small?90:70;
+constexpr const char *brief(const char *full,const char *compact) { return Large || Tiny?compact:full; }
+constexpr unsigned frameMs=Tiny?45:Small?90:70;
 inline uint32_t frame=0;                 // animation frames since boot
 inline uint32_t frameAt=0;
 inline bool due(uint32_t now) {

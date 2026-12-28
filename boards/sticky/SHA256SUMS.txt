@@ -1,1 +1,1 @@
-cab7e0e6de9573ff8e7f133402d24324483d2e63c356192cb8ef8b0b4423bab4  ../../docs/firmware/HexDeck-reTerminal-Sticky-v2.5.0.bin
+dbc455a5d0c7c513c688468f0f9df95408c9a34621d4fa4f42bf92e73654f32e  ../../docs/firmware/HexDeck-reTerminal-Sticky-v2.6.0.bin
