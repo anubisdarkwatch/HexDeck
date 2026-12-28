@@ -194,6 +194,7 @@ void scope(int x,int y,int w,int h) {
     darkwatch::paint(x,y,w,h,[&](int u,int v) { return darkwatch::framePixel(u,v,w,h); });
 }
 void stopFinder();
+namespace spectrum { void drop(); }
 void stopGuard();
 // Ends whatever the open tool was listening to.
 void stop() {
@@ -210,6 +211,7 @@ void stop() {
     if (dualband::mode[0]) dualband::setMode("");
     if (dualband::assist[0]) dualband::setAssist("");
     fx::polar.drop();
+    spectrum::drop();
 }
 // Bluetooth adverts for the open tool. In demo mode demo::feed() makes them.
 bool hearBle(bool (*want)(const live::Advert &)) {
@@ -1681,6 +1683,113 @@ void draw(uint32_t now,bool text) {
 }
 #endif
 
+// ---- Spectrum ----
+// Everything that transmits in a band, not only Wi-Fi: the C5 scanner measures
+// how strong the air is at each frequency. The latest sweep is drawn as a curve
+// and the ones before it fall away below, a line each.
+namespace spectrum {
+constexpr int N=dualband::Levels, Cell=W>=1200?12:W/N, Wide=N*Cell, Left=(W-Wide)/2;
+constexpr int CurveY=Small?48:168, CurveH=Small?42:150, FallY=CurveY+CurveH+(Small?3:8);
+constexpr int Foot=Small?assets::small.height:assets::data.height, Step=Small?2:5, Lines=std::max(8,(Floor-Foot-4-FallY)/Step);
+uint8_t *past=nullptr;               // Lines sweeps, the newest first
+int kept=0;
+bool five=false, held=false, news=false;
+float now_[N], top[N];               // the curve, and the highest level lately
+uint16_t heat[64];
+void drop() { free(past); past=nullptr; kept=0; }
+void colours() {
+    for (int v=0;v<64;++v)
+        heat[v]=v<8?black:v<22?fx::mix(black,wine,(v-7)*256/15):v<36?fx::mix(wine,red,(v-22)*256/14):
+                v<50?fx::mix(red,gold,(v-36)*256/14):fx::mix(gold,light,(v-50)*256/14);
+}
+// The frequency of a level in MHz, and the channel it lies in.
+int channelAt(int i) { return five?dualband::Channels5[i/4]:std::clamp((2402+i*4/5-2407+2)/5,1,13); }
+int mhzAt(int i) { return five?5000+5*channelAt(i)-10+5*(i%4)+2:2402+i*4/5; }
+void buttons() {
+    button(0,267,five?"Show 2.4 GHz":"Show 5 GHz");
+    button(267,266,held?"Go on":"Hold",held);
+    button(533,267,"Home");
+}
+void open() {
+    stop();
+    past=static_cast<uint8_t*>(calloc(Lines,N));
+    kept=0; news=true; held=false;
+    for (int i=0;i<N;++i) now_[i]=top[i]=0;
+    colours();
+    frame(Page::Spectrum,five?"SPECTRUM 5 GHz":"SPECTRUM 2.4 GHz",Tool::Channel);
+    buttons();
+    auto mark=[](float at,int channel) {
+        char s[8]; snprintf(s,sizeof(s),"%d",channel);
+        const Face &f=Small?Fine:Body; const int w=darkwatch::measure(f,s);
+        darkwatch::text(std::clamp(int(Left+at*Cell)-w/2,0,W-w),FallY+Lines*Step+4,s,f,sand);
+    };
+    if (five) { for (int k:{0,4,8,12,16,20,24}) mark(4*k+2,dualband::Channels5[k]); }
+    else for (int ch=1;ch<=13;ch+=Small?5:2) mark((5+ch*5)/.8f,ch);
+}
+void press(int x) {
+    if (x<267) { five=!five; open(); }
+    else if (x<533) { held=!held; buttons(); }
+    else { stop(); home(); }
+}
+void listen(uint32_t) {
+    if (!dualband::canWave()) return;
+    dualband::setMode(five?"WAVE5":"WAVE");
+    dualband::Sweep s;
+    while (dualband::sweeps.take(s)) {
+        if (held || !past || s.five!=five) continue;
+        memmove(past+N,past,(Lines-1)*N);
+        memcpy(past,s.level,N);
+        kept=std::min(kept+1,Lines); news=true;
+        for (int i=0;i<N;++i) top[i]=std::max(top[i]-.35f,float(s.level[i]));
+    }
+}
+void draw(uint32_t now,bool text) {
+    if (past) for (int i=0;i<N;++i) now_[i]+=(past[i]-now_[i])*ease(.45f);
+    // The curve, filled, with a thin line where the peaks have been.
+    auto between=[](const float *v,int x) {
+        const int at=std::max(0,x-Cell/2), i=at/Cell; const float f=(at%Cell)/float(Cell);
+        return v[i]+(v[std::min(i+1,N-1)]-v[i])*f;
+    };
+    static int16_t line1[W],line2[W];
+    for (int x=0;x<Wide;++x) {
+        line1[x]=int16_t(CurveH-1-between(now_,x)*(CurveH-2)/63);
+        line2[x]=int16_t(CurveH-1-between(top,x)*(CurveH-2)/63);
+    }
+    const int glint=darkwatch::rain::enabled?int(now%3400)*(Wide+240)/3400-120:-999;
+    darkwatch::paint(Left,CurveY,Wide,CurveH,[&](int x,int y)->uint16_t {
+        uint16_t c=y%(Small?14:37)==0?panelBlack:black;
+        if (y>=line1[x]) c=darkwatch::blend(black,heat[std::clamp((CurveH-1-y)*63/(CurveH-1),0,63)],y-line1[x]<(Small?1:3)?15:9);
+        else if (abs(y-line2[x])<=(Small?0:1)) c=darkwatch::bronze;
+        const int d=abs(x-glint);
+        return d<90 && y>=line1[x]?fx::mix(c,light,(90-d)*2/3):c;
+    });
+    if (past && (news || fresh)) {
+        news=false;
+        darkwatch::paint(Left,FallY,Wide,Lines*Step,[&](int x,int y)->uint16_t {
+            const uint8_t *v=past+y/Step*N;
+            const int at=std::max(0,x-Cell/2), i=at/Cell, f=at%Cell;
+            return heat[(v[i]*(Cell-f)+v[std::min(i+1,N-1)]*f)/Cell];
+        });
+    }
+    if (!text) return;
+    char s[96]; uint16_t ink=sand;
+    if (!past) { snprintf(s,sizeof(s),"Not enough memory for this screen."); ink=red; }
+    else if (!dualband::canWave()) { snprintf(s,sizeof(s),"%s",Tight?"No scanner with spectrum":"Waiting for a C5 scanner that can do this"); ink=red; }
+    else if (dualband::waveFault) { snprintf(s,sizeof(s),Tight?"No samples, code %d":"The scanner's radio gave no samples, code %d",dualband::waveFault); ink=red; }
+    else if (!kept) snprintf(s,sizeof(s),"%s",Tight?"First sweep...":"Waiting for the first sweep...");
+    else {
+        const int peak=int(std::max_element(top,top+N)-top), over=int(top[peak])-8;
+        int from=peak,to=peak;                       // the middle of the hump, not its highest tooth
+        while (from>0 && top[from-1]>top[peak]-9) --from;
+        while (to<N-1 && top[to+1]>top[peak]-9) ++to;
+        const int i=(from+to)/2;
+        if (over<8) snprintf(s,sizeof(s),"%s",Tight?"The band is quiet":"The band is quiet: nothing stands out");
+        else snprintf(s,sizeof(s),Tight?"Ch %d, %d MHz, +%d dB":"Strongest at channel %d, %d MHz, %d dB above the quiet",channelAt(i),mhzAt(i),over);
+    }
+    line(Left,Top+(Small?0:6),Wide,held?"Held. Tap Go on for live sweeps":s,Body,held?gold:ink);
+}
+}
+
 // ---- dispatch ----
 bool open(Page p) {
 #ifdef HEXDECK_LINK_AIR
@@ -1688,7 +1797,7 @@ bool open(Page p) {
 #endif
     return p==Page::Finder || p==Page::Tracker || p==Page::Drone || p==Page::Deauth ||
            p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake ||
-           p==Page::Cams;
+           p==Page::Cams || p==Page::Spectrum;
 }
 void tick(uint32_t now) {
     if (demo::enabled) demo::feed(now);
@@ -1701,6 +1810,7 @@ void tick(uint32_t now) {
     case Page::Guard: guard::listen(now); break;
     case Page::Fake: fake::listen(now); break;
     case Page::Cams: cams::listen(now); break;
+    case Page::Spectrum: spectrum::listen(now); break;
     case Page::Hosts: if (demo::enabled) demo::hostsTick(now); else if (arp::tick(now) && !arp::running) textAt=0; break;
     default: break;
     }
@@ -1733,6 +1843,7 @@ void tick(uint32_t now) {
     case Page::Guard: guard::draw(now,text); break;
     case Page::Fake: fake::draw(now,text); break;
     case Page::Cams: cams::draw(now,text); break;
+    case Page::Spectrum: spectrum::draw(now,text); break;
 #ifdef HEXDECK_LINK_AIR
     case Page::Pair: pairing::draw(now,text); break;
 #endif
@@ -1744,6 +1855,7 @@ void tick(uint32_t now) {
     fresh=false;
 }
 void tap(int x,int y) {
+    if (page==Page::Spectrum) { if (y>=420) spectrum::press(x); return; }
     if (y<420) {
         int i=cardAt(x,y);
         if (page==Page::Tracker) tracker::pick(i);

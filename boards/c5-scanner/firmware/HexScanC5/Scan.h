@@ -15,7 +15,7 @@ struct Net {
 };
 
 // What the radio is doing. Everything but Scan is asked for by a HEXDECK 2.0.
-enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track, Names, Names5, DronesFar, Cameras };
+enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track, Names, Names5, DronesFar, Cameras, Waves, Waves5 };
 
 struct ScanState {
     Net nets[MaxNets];
@@ -45,6 +45,8 @@ struct ScanState {
     volatile int ended=0;   // why the last one ended, as a NimBLE code
     bool joining=false;
     int reset=0;            // esp_reset_reason_t of this start
+    uint8_t wave[100]{};    // the last spectrum sweep
+    uint32_t waves=0;       // sweeps so far
     bool gps=false;         // a GPS receiver is being relayed
 };
 extern ScanState state;

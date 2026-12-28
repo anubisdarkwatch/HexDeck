@@ -58,6 +58,7 @@ inline uint32_t wiredAt=0;           // last HELLO over a wire: it goes before B
 inline bool modes=false;             // the scanner takes MODE commands
 inline bool names=false;             // MODE NAMES among them
 inline bool cams=false;              // MODE CAMS and long-range Remote ID
+inline bool wave=false;              // MODE WAVE: the spectrum
 inline char helper[24]="";           // a radio module's name from its last RADIO line
 inline uint32_t helperAt=0;
 inline Port helperPort=Port::Slot;
@@ -72,6 +73,15 @@ struct Energy { uint32_t frames=0; int8_t dbm=-100; uint32_t at=0; };
 inline Energy energy[16];            // channels 11-26
 inline int trackRssi=0;
 inline uint32_t trackAt=0;
+
+// One sweep of a band: 100 levels from low to high frequency, 1 dB apart, where
+// 8 is the noise floor and 0 was not heard. 2.4 GHz runs from 2402 to 2482 MHz;
+// 5 GHz has four levels per 20 MHz channel, 36 to 165, without the gaps.
+constexpr int Levels=100;
+constexpr uint8_t Channels5[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+struct Sweep { uint8_t level[Levels]; bool five; };
+inline live::Queue<Sweep,8> sweeps;
+inline int waveFault=0;              // the scanner's radio gave no samples: its reason
 
 // ---- USB host: minimal CDC-ACM reader for the C5's USB-Serial-JTAG ----
 #if defined(HEXDECK_LINK_USB)
@@ -382,6 +392,14 @@ inline bool parseLive(char *s) {
         if (sign<1 || sign>=int(arsenal::Sign::Count) || !parseMac(f[3],s.mac)) return true;
         s.sign=arsenal::Sign(sign); s.channel=atoi(f[1]); s.rssi=atoi(f[2]);
         if (s.channel) live::spots.put(s);
+    } else if (!strcmp(word,"WV")) {            // WV <2|5> <gain> <levels>
+        Sweep w;
+        if (!f[2] || strlen(f[2])!=Levels) return true;
+        for (int i=0;i<Levels;++i) w.level[i]=uint8_t(std::clamp(f[2][i]-'0',0,63));
+        w.five=*f[0]=='5'; waveFault=0;
+        sweeps.put(w);
+    } else if (!strcmp(word,"WVERR")) {         // WVERR <code>
+        waveFault=f[0]?atoi(f[0]):0;
     } else if (!strcmp(word,"TRK")) {           // TRK <rssi>
         if (f[0]) { trackRssi=atoi(f[0]); trackAt=millis(); }
     } else return false;
@@ -420,6 +438,7 @@ inline void handle(char *s,Port port) {
         modes=strstr(name," modes")!=nullptr;
         names=strstr(name," names")!=nullptr;
         cams=strstr(name," cams")!=nullptr;
+        wave=strstr(name," wave")!=nullptr;
         if (state!=State::Waiting) scannerPort=port;
         return;
     }
@@ -501,8 +520,8 @@ inline void setAssist(const char *name) {
 inline void setMode(const char *name) {
     if (!strcmp(mode,name)) return;
     snprintf(mode,sizeof(mode),"%s",name);
-    meshes.clear();
-    trackAt=0;
+    meshes.clear(); sweeps.clear();
+    trackAt=0; waveFault=0;
     repeatMode();
 }
 // Call often: reads the transports and, until a scanner is heard, swaps UART pins.
@@ -531,6 +550,7 @@ inline bool present() { return pretend || (heardAt && millis()-heardAt<(scannerP
 inline bool canListen() { return pretend || (present() && modes); }
 inline bool canName() { return pretend || (present() && names); }
 inline bool canSpot() { return pretend || (present() && cams); }
+inline bool canWave() { return pretend || (present() && wave); }
 inline bool canFar() { return canSpot() && scannerPort!=Port::Air; }    // MODE RIDL
 inline bool helpMesh() { return helping() && helperMesh; }
 inline bool helpFar() { return helping() && helperFar; }

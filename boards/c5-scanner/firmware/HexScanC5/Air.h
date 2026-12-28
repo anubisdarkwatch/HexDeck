@@ -22,6 +22,7 @@
 #include <host/ble_gatt.h>
 #include <atomic>
 #include "Scan.h"
+#include "Capture.h"
 #include "Board.h"
 
 namespace air {
@@ -110,7 +111,9 @@ struct OnLines : BLECharacteristicCallbacks {
 bool linked() { return peer!=None; }
 
 void start() {
-    if (up || !BLEDevice::init(ShortName)) return;
+    if (up) return;
+    capture::Fence fence;
+    if (!BLEDevice::init(ShortName)) return;
     BLEServer *server=BLEDevice::createServer();
     ble_gap_event_listener_unregister(&listener);
     ble_gap_event_listener_register(&listener,ended,nullptr);

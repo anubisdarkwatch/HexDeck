@@ -9,6 +9,7 @@
 #include <esp_wifi.h>
 #include <algorithm>
 #include "Air.h"
+#include "Capture.h"
 #include "Scan.h"
 
 namespace survey {
@@ -54,6 +55,7 @@ void gather(int found) {
     }
 }
 void radioOn() {
+    capture::Fence fence;
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
     WiFi.setBandMode(WIFI_BAND_MODE_AUTO);

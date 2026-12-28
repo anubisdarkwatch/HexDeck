@@ -32,7 +32,7 @@ constexpr int Rows = 2, RowTop = 104, RowStep = 150, RowTall = 140, RowWide = 80
 constexpr int Rows = 5, RowTop = 138, RowStep = 55, RowTall = 50, RowWide = 548;
 #endif
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -585,6 +585,7 @@ void action(int item) {
 }
 void readAp(int i,bool dual,AccessPoint &ap);
 #include "Tools.h"
+void net::spectrum() { tools::spectrum::open(); }
 void net::lanScan() { tools::hosts::open(); }
 
 // One network of a finished scan, from the C5 scanner or this board's radio.
@@ -852,7 +853,7 @@ void tap(int x,int y) {
     } else if (page==Page::Keyboard) { net::editTap(x,y);
     } else if (y>=420 && page==Page::Network) { net::action(x/200);
     } else if (y>=420 && page==Page::Lan) { net::action(x/160);
-    } else if (y>=420 && page==Page::Chart) { net::action(x/400);
+    } else if (y>=420 && page==Page::Chart) { net::action(x*net::chartKeys/800);
     } else if (y>=420 && page==Page::Join) { net::action(0);
     } else if (page==Page::TouchTest) {
         if (y>=420 && x>=400) { settingsScreen(); return; }

@@ -1,5 +1,5 @@
 // 5 GHz primary channels shown on the chart; other channels count toward the nearest.
-constexpr uint8_t channels5[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+constexpr auto &channels5=dualband::Channels5;
 constexpr int slots5=sizeof(channels5);
 int slot5(int ch) {
     int best=0;
@@ -24,6 +24,8 @@ void bandRow(const int *bins,const uint8_t *names,int slots,int left,int step,in
             darkwatch::center(x-4,base,width+8,nameFace.height,val,nameFace,gold);
     }
 }
+constexpr int chartKeys=2;
+void spectrum();
 void chart(bool success) {
     chartPending=false;
     page=Page::Chart;

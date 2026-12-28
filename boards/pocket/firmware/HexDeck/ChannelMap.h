@@ -1,5 +1,5 @@
 // Networks per channel. Counted here and drawn by Deck.h, one band to a page.
-constexpr uint8_t channels5[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+constexpr auto &channels5=dualband::Channels5;
 constexpr int slots5=sizeof(channels5);
 int bins[14]{}, bins5[slots5]{}, heard5=0;
 bool charted=false;
@@ -8,6 +8,8 @@ int slot5(int ch) {
     for (int i=1;i<slots5;++i) if (abs(channels5[i]-ch)<abs(channels5[best]-ch)) best=i;
     return best;
 }
+constexpr int chartKeys=2;
+void spectrum();
 void chart(bool success) {
     chartPending=false; charted=success; heard5=0;
     memset(bins,0,sizeof(bins)); memset(bins5,0,sizeof(bins5));

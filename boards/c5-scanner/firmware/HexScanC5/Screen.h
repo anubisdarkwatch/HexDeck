@@ -349,9 +349,25 @@ void radar(uint32_t now) {
         ring(cx,cy,0,3.5f,Light,int(255*(1-t)));
     }
 }
+// The spectrum above, and the sweeps before it running down below.
+void waterfall() {
+    constexpr int Rows=36, Left=5, Base=40, Tall=27;
+    static uint8_t past[Rows][100];
+    static uint32_t seen=0;
+    static Mode shown=Mode::Scan;
+    if (shown!=state.mode) { shown=state.mode; memset(past,0,sizeof(past)); seen=state.waves; }
+    if (seen!=state.waves) { seen=state.waves; memmove(past[1],past[0],sizeof(past)-100); memcpy(past[0],state.wave,100); }
+    auto heat=[](int v) { return v<12 ? mix(Black,DeepRed,v*3) : v<24 ? mix(Black,Red,36+(v-12)*18) : v<44 ? mix(Red,Gold,(v-24)*12) : mix(Gold,Light,std::min(255,(v-44)*16)); };
+    for (int x=0;x<150;++x) {
+        const int c=x*2/3, h=past[0][c]*Tall/63;
+        for (int j=0;j<h;++j) plot(Left+x,Base-j,heat(j*63/Tall));
+        for (int r=0;r<Rows;++r) plot(Left+x,Base+3+r,heat(past[r][c]));
+    }
+}
 void listening(uint32_t now,uint32_t frame) {
     rain(40,frame);
-    static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH"};
+    static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH",
+                                "DRONE ID","CAMERA FINDER","SPECTRUM 2.4","SPECTRUM 5"};
     char buf[32];
     text(2,0,names[int(state.mode)],assets::tiny,Gold);
     snprintf(buf,sizeof(buf),"CH %u",state.channel);
@@ -373,6 +389,7 @@ void listening(uint32_t now,uint32_t frame) {
         text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
         return;
     }
+    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { waterfall(); return; }
     if (state.mode==Mode::Track) {
         int rssi=state.trackRssi;
         static float needle=0;

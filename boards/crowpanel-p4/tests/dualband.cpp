@@ -77,6 +77,14 @@ int main(){
     Zigbee z; assert(energy[4].frames==42 && energy[4].dbm==-61 && meshes.take(z) && z.pan==0x1a62 && z.source==0x0f3c && !z.thread);
     say("HXS1 NAME 6 -47 02:C0:CA:7E:66:6D 436166c3\nHXS1 NAME 6 -47 02:C0:CA:7E:66:6D -\nHXS1 NAME 6 -47 02:C0:CA:7E:66 41\n");
     live::Called c; assert(live::calls.take(c) && c.channel==6 && c.rssi==-47 && c.mac[5]==0x6D && !strcmp(c.name,"Caf\xc3") && !live::calls.take(c));
+    {   // A spectrum sweep, and what is no sweep.
+        char s[128]="HXS1 WV 5 40 "; int n=strlen(s); for (int i=0;i<100;++i) s[n+i]=char('0'+i%64); strcpy(s+n+100,"\n"); say(s);
+        Sweep w; assert(sweeps.take(w) && w.five && w.level[0]==0 && w.level[63]==63 && w.level[99]==35);
+        say("HXS1 WV 2 40 abc\nHXS1 WV 2\n"); assert(!sweeps.take(w));
+        say("HXS1 WVERR 3\n"); assert(waveFault==3); say("HXS1 WVERR\n"); assert(!waveFault && !canWave());
+        say("HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave\n"); assert(canWave());
+        say("HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes\n"); assert(!canWave());
+    }
     pretend=true; say("HXS1 TRK -99\n"); assert(trackRssi!=-99 && canName()); pretend=false; assert(!canName());
     say("HXS1 TRK -44\n"); assert(trackRssi==-44 && trackAt==now);
     say("HXS1 GPS $GNGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*59\n");

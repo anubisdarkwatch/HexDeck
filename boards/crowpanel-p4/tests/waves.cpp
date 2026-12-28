@@ -1,0 +1,64 @@
+// The C5 scanner's spectrum arithmetic, on made-up radio samples.
+#include "../../c5-scanner/firmware/HexScanC5/Waves.h"
+#include <cassert>
+#include <cstdio>
+#include <random>
+using namespace waves;
+static std::mt19937 dice(7);
+static uint32_t raw[Samples];
+// Noise, an offset, and a tone this many kHz from the centre.
+static void air(float khz,float loud,float noise=2.f,float offset=20) {
+    std::normal_distribution<float> hiss(0,noise);
+    for (int n=0;n<Samples;++n) {
+        const float a=6.2831853f*khz*n/KHz;
+        auto cut=[](float v) { return std::clamp(int(std::lround(v)),-512,511)&1023; };
+        raw[n]=uint32_t(cut(loud*std::cos(a)+hiss(dice)+offset))|uint32_t(cut(loud*std::sin(a)+hiss(dice)-offset))<<10|40u<<20;
+    }
+}
+static void sweep(Sweep &s,int mhz,float loud,float noise=2.f) {
+    for (int k=0;k<stops(s.five);++k) {
+        const int ch=channel(s.five,k), centre=s.five?5000+5*ch:2407+5*ch;
+        const float off=1000.f*(mhz-centre);
+        for (int i=0;i<3;++i) { air(off,std::fabs(off)<12000?loud:0,noise); s.add(k,raw); }
+    }
+    s.finish();
+}
+static int loudest(const Sweep &s) { return int(std::max_element(s.level,s.level+Columns)-s.level); }
+int main() {
+    // The transform agrees with the definition.
+    for (int n=0;n<Fft;++n) { re[n]=int(dice()%4096)-2048; im[n]=int(dice()%4096)-2048; }
+    double r[Fft],q[Fft];
+    for (int k=0;k<Fft;++k) { r[k]=q[k]=0; for (int n=0;n<Fft;++n) { double a=-6.283185307179586*k*n/Fft; r[k]+=re[n]*cos(a)-im[n]*sin(a); q[k]+=re[n]*sin(a)+im[n]*cos(a); } }
+    transform();
+    for (int k=0;k<Fft;++k) assert(std::fabs(re[k]-r[k])<60 && std::fabs(im[k]-q[k])<60);
+    // Every column belongs to a stop and has bins of its own.
+    for (bool five:{false,true}) for (int c=0;c<Columns;++c) {
+        Place p=place(five,c);
+        assert(p.stop>=0 && p.stop<stops(five) && p.from>=-10000 && p.to<=10000 && Sweep::bin(p.to)-Sweep::bin(p.from)>=5);
+    }
+    // A tone shows in its own column and nowhere else, across both bands.
+    Sweep s; s.most=60;
+    for (int mhz=2403;mhz<2482;mhz+=2) {
+        s.open(false); sweep(s,mhz,60);
+        int at=loudest(s), want=int((mhz-2402)/.8f);
+        if (abs(at-want)>1 || s.level[at]<Quiet+15) { printf("%d MHz: column %d, not %d, level %d\n",mhz,at,want,s.level[at]); return 1; }
+        int others=0; for (int c=0;c<Columns;++c) others+=abs(c-at)>2 && s.level[c]>Quiet+8;
+        assert(!others);
+    }
+    for (int ch:{36,64,100,144,149,165}) for (int off:{-7,-2,3,8}) {
+        s.open(true); sweep(s,5000+5*ch+off,60);
+        const int k=int(std::find(stops5,stops5+sizeof(stops5),ch)-stops5);
+        assert(loudest(s)==4*k+(off+10)/5);
+    }
+    // Only noise and the receiver's offset: a flat floor at the quiet level.
+    s.open(false); for (int i=0;i<5;++i) sweep(s,2440,0,3);
+    for (int c=0;c<Columns;++c) assert(s.level[c]>=Quiet-6 && s.level[c]<=Quiet+6);
+    // Full scale does not overflow, and turns the gain down; silence turns it up.
+    s.open(false); const int before=s.gain; sweep(s,2440,700); assert(s.gain<before && s.level[loudest(s)]>50);
+    s.open(false); sweep(s,2440,0,.8f); assert(s.gain>40); for (int i=0;i<40;++i) sweep(s,2440,0,.8f); assert(s.gain==60);
+    // Stops that were refused stay 0, and the line fits the link.
+    s.open(true); air(0,0); s.add(0,raw); s.finish(); assert(s.level[3] && !s.level[4] && !s.level[99]);
+    char text[Columns+1]; s.write(text); assert(strlen(text)==100 && text[99]=='0' && !strchr(text,' '));
+    s.begin(); s.finish(); assert(!s.level[0]);
+    puts("Spectrum arithmetic checks passed.");
+}

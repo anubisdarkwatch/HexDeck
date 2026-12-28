@@ -56,6 +56,8 @@ The listening modes and the relay have not run on hardware yet.
 - **Listening modes:** a radar with a red pulse and a counter for deauths, drones, camera signs or frames read, an energy meter for Zigbee channels, and a large signal reading for Signal Finder.
 - **BOOT button:** tap to switch to the five strongest networks with band tags and signal bars; hold for a second to replay the intro.
 
+**Spectrum (experimental).** `MODE WAVE` and `MODE WAVE5` measure how strong the air is at each frequency, whatever is transmitting. The samples come from a test block in the C5 that Espressif does not document. The [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) project found and described it; `Capture.h` is this project's own code, written from those hardware facts. Levels are relative to the noise floor, not calibrated.
+
 `tools/preview/preview.cpp` renders the screen on a PC with made-up scan data, and `tools/make_assets.py` rebuilds `C5Assets.h` from the site's wordmark and glyph art.
 
 ## Line protocol v1
@@ -70,7 +72,7 @@ scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams   every se
                   HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
                   HXS1 HI <host name>                              keeps a Bluetooth link open
-                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
+                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|WAVE|WAVE5|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
@@ -80,6 +82,8 @@ scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 ZB <channel> <frames> <energy dBm>
                   HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>    Thread or Zigbee
                   HXS1 TRK <rssi>
+                  HXS1 WV <2|5> <gain> <100 levels as characters from '0', 1 dB apart>
+                  HXS1 WVERR <code>
 ```
 
 `<ssid>` is hex-encoded bytes, or `-` for a hidden network. `<auth>` is the ESP-IDF `wifi_auth_mode_t` number. HEXDECK's side is `DualBand.h` in each board folder; `tests/dualband.cpp` checks its parser.

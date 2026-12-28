@@ -8,6 +8,8 @@
 #include "Live.h"
 #include "LongRange.h"
 #include "Mesh154.h"
+#include "Waves.h"
+#include "Capture.h"
 
 namespace modes {
 constexpr uint32_t Patience=10000;     // back to scanning when the host stops asking
@@ -28,6 +30,8 @@ uint32_t statAt=0, seenFrames=0, seenKicks=0;
 uint32_t kickWindow=0; int kickLines=0;
 volatile int trackBest=-128;
 uint32_t forgotAt=0;
+waves::Sweep sweep;                    // Waves
+int stop=0, fault=0;
 uint32_t turnAt=0;                    // DronesFar: when the radio last changed jobs
 
 void IRAM_ATTR onTrack(void *data,wifi_promiscuous_pkt_type_t) {
@@ -50,6 +54,8 @@ void request(char *words,Print &port,uint32_t now,bool wireless=false) {
     else if (!strcmp(name,"RIDL")) m=wireless?Mode::Drones:Mode::DronesFar;
     else if (!strcmp(name,"CAMS")) m=Mode::Cameras;
     else if (!strcmp(name,"ZIGBEE")) m=Mode::Zigbee;
+    else if (!strcmp(name,"WAVE")) m=Mode::Waves;
+    else if (!strcmp(name,"WAVE5")) m=Mode::Waves5;
     else if (!strcmp(name,"TRACK")) {
         unsigned b[6];
         int c=ch?atoi(ch):0;
@@ -91,6 +97,17 @@ void enter(Mode m,uint32_t now) {
         esp_wifi_set_promiscuous(true);
         esp_wifi_set_channel(targetChannel,WIFI_SECOND_CHAN_NONE);
         break; }
+    case Mode::Waves: case Mode::Waves5: {
+        // Monitor mode keeps the receiver on. What it receives is not looked at.
+        wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT};
+        esp_wifi_set_promiscuous_filter(&filter);
+        esp_wifi_set_promiscuous_rx_cb(nullptr);
+        esp_wifi_set_promiscuous(true);
+        fault=capture::begin();
+        sweep.most=capture::mostGain();
+        sweep.open(m==Mode::Waves5); stop=0;
+        live::channel=waves::channel(sweep.five,0);
+        break; }
     case Mode::Zigbee:
         esp_wifi_stop();
         mesh154::begin();
@@ -101,6 +118,7 @@ void enter(Mode m,uint32_t now) {
 void leave() {
     if (state.mode==Mode::Zigbee) { mesh154::end(); esp_wifi_start(); delay(50); }
     else if (state.mode==Mode::Track) esp_wifi_set_promiscuous(false);
+    else if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { esp_wifi_set_promiscuous(false); capture::end(); }
     else {
         sniff::stop(); longrange::stop();
         if (state.mode==Mode::DronesFar) air::start();
@@ -193,6 +211,34 @@ void zigbeeTick(uint32_t now) {
     });
     state.channel=mesh154::channel;
 }
+// A few stops of the sweep at a time, so that the link and the screen get their turn.
+void wavesTick(uint32_t now) {
+    if (fault) { if (now-statAt>=1000) { statAt=now; put("HXS1 WVERR %d\n",fault); } return; }
+    const bool five=sweep.five;
+    const uint32_t began=millis();
+    while (millis()-began<35) {
+        const int ch=waves::channel(five,stop);
+        if (esp_wifi_set_channel(ch,WIFI_SECOND_CHAN_NONE)==ESP_OK) {      // refused where a channel is not allowed
+            live::channel=ch; state.channel=ch;
+            delay(3);
+            for (int i=0;i<3;++i) {
+                const int e=capture::take(sweep.gain);
+                if (e) state.trackRssi=e; else sweep.add(stop,capture::samples);
+                delayMicroseconds(400);
+            }
+        } else state.trackRssi=9;
+        if (++stop<waves::stops(five)) continue;
+        stop=0;
+        if (!sweep.taken) { put("HXS1 WVERR %d\n",state.trackRssi); sweep.begin(); return; }
+        const int gain=sweep.gain;
+        sweep.finish();
+        char text[waves::Columns+1];
+        sweep.write(text);
+        put("HXS1 WV %c %d %s\n",five?'5':'2',gain,text);
+        memcpy(state.wave,sweep.level,sizeof(state.wave)); ++state.waves;
+        return;
+    }
+}
 // Listening keeps the radio busy without a break, so a Bluetooth link gets
 // 120 ms of every second to itself.
 bool breathe(uint32_t now) {
@@ -213,6 +259,7 @@ void tick(uint32_t now) {
     if (breathe(now)) return;
     if (state.mode==Mode::Zigbee) zigbeeTick(now);
     else if (state.mode==Mode::Track) trackTick(now);
+    else if (state.mode==Mode::Waves || state.mode==Mode::Waves5) wavesTick(now);
     else wifiTick(now);
 }
 }
