@@ -8,6 +8,9 @@
 // cannot keep it busy. Nothing private crosses the link: it carries what
 // anyone nearby can hear on the air.
 //
+// The scanner speaks first: its HELLO tells the HEXDECK which characteristic
+// to write to. No lookup and no pairing keys are needed.
+//
 // The C5 has a single radio, and a Bluetooth connection fails unless both
 // sides meet several times within its first quarter second. So Wi-Fi makes way:
 // every few seconds there is a window in which the scanner can be found, and after a HEXDECK connects Wi-Fi waits until it has said HI. While
@@ -25,7 +28,7 @@ namespace air {
 constexpr char Service[]="2ca12ebf-79fb-4129-b7af-2736d84db766";     // HEXDECK scanner link
 constexpr char Lines[]  ="2ca12ec0-79fb-4129-b7af-2736d84db766";
 constexpr uint32_t Window=2000;        // ms on the air, every few seconds of surveying
-constexpr uint32_t Patience=10000;     // for a new link to be completed
+constexpr uint32_t Patience=12000;     // for a new link to be completed
 constexpr uint32_t Silence=20000;      // a HEXDECK greets every 5 seconds
 #if defined(HEXSCAN_XIAO)
 constexpr char ShortName[]="XIAO C5";
@@ -41,6 +44,9 @@ std::atomic<uint32_t> heardAt{0};
 std::atomic<bool> fresh{false};        // a new connection: forget the old one's bytes
 std::atomic<uint32_t> joinedAt{0};
 std::atomic<bool> greeted{false};      // it has said something, so the link is complete
+std::atomic<uint32_t> greetedAt{0};
+std::atomic<bool> wide{false};         // long packets reach it
+int pads=0; uint32_t padAt=0;
 uint32_t windowAt=0;                   // 0: no window open
 bool open=false;                       // and the advert is out
 bool up=false;
@@ -84,15 +90,20 @@ int ended(ble_gap_event *e,void*) {
     return 0;
 }
 ble_gap_event_listener listener;
+void join(uint16_t handle) {
+    if (peer==handle) return;
+    heardAt=joinedAt=millis(); greeted=false; wide=false; fresh=true; peer=handle;
+}
 struct OnServer : BLEServerCallbacks {
-    void onConnect(BLEServer*,ble_gap_conn_desc *desc) override { heardAt=joinedAt=millis(); greeted=false; fresh=true; peer=desc->conn_handle; }
+    void onConnect(BLEServer*,ble_gap_conn_desc *desc) override { join(desc->conn_handle); }
     void onDisconnect(BLEServer*,ble_gap_conn_desc *desc) override { if (peer==desc->conn_handle) peer=None; }
 } onServer;
 struct OnLines : BLECharacteristicCallbacks {
     void onWrite(BLECharacteristic *c,ble_gap_conn_desc*) override {
         String v=c->getValue();
         in.put(reinterpret_cast<const uint8_t*>(v.c_str()),v.length());
-        heardAt=millis(); greeted=true;
+        heardAt=millis();
+        if (!greeted) { greetedAt=millis(); greeted=true; }
     }
 } onLines;
 
@@ -134,7 +145,7 @@ bool hold(uint32_t now,bool busy) {
         if (open && ble_gap_adv_active()) BLEDevice::getAdvertising()->stop();
         windowAt=0; open=false;
         // The connection may be younger than now, which was read before it.
-        return !greeted && int32_t(now-joinedAt)<int32_t(Patience);
+        return greeted?int32_t(now-greetedAt)<1500:int32_t(now-joinedAt)<int32_t(Patience);
     }
     if (busy && !windowAt) return false;
     if (!windowAt) { windowAt=now?now:1; open=false; }
@@ -150,15 +161,27 @@ bool hold(uint32_t now,bool busy) {
 // Call from loop().
 void tick(uint32_t now) {
     if (!up) return;
-    if (fresh.exchange(false)) { in.clear(); out.clear(); }
+    // The stack reports a connection only after some more talk between the two
+    // radios. Look for it, so that Wi-Fi does not cut in on that; and look
+    // whether it is still there.
+    ble_gap_conn_desc desc;
+    if (peer==None) {
+        for (uint16_t h=0;h<8;++h) if (!ble_gap_conn_find(h,&desc) && desc.role==BLE_GAP_ROLE_SLAVE) { join(h); break; }
+    } else if (ble_gap_conn_find(peer,&desc)) peer=None;
+    if (fresh.exchange(false)) { in.clear(); out.clear(); pads=0; padAt=now; }
     const uint16_t to=peer;
     if (to==None) { state.joining=false; return; }
     state.joining=!greeted;
     if (int32_t(now-heardAt)>int32_t(Silence)) { ble_gap_terminate(to,0x13); heardAt=now; return; }
-    if (!greeted) return;                          // it is still finding its way
     // Send what fits in the Bluetooth stack's buffers; the rest waits its turn.
+    // Packets are short until a long one is known to get through.
     uint8_t part[244];
-    const int room=std::min<int>(sizeof(part),int(ble_att_mtu(to))-3);
+    const int most=std::min<int>(sizeof(part),int(ble_att_mtu(to))-3), room=wide?most:std::min(most,20);
+    if (greeted && !wide && most>100 && pads<3 && !out.used() && int32_t(now-padAt)>400) {
+        ++pads; padAt=now;
+        memset(part,'.',most); memcpy(part,"HXS1 PAD ",9); part[most-1]='\n';
+        if (os_mbuf *m=ble_hs_mbuf_from_flat(part,most)) ble_gatts_notify_custom(to,lines->getHandle(),m);
+    }
     for (int k=0;k<12 && room>=20 && out.used() && os_msys_num_free()>10;++k) {
         size_t n=out.peek(part,room);
         os_mbuf *m=ble_hs_mbuf_from_flat(part,n);

@@ -11,6 +11,7 @@
 //                     HXS1 END <seq> <count>   or   HXS1 FAIL <seq>
 //   host -> scanner   HXS1 SCAN <seq> <host name>
 //                     HXS1 HI <host name>      keeps a Bluetooth link open
+//                     HXS1 WIDE                Bluetooth: HXS1 PAD, a long packet, came through
 //                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|TRACK <bssid> <channel>
 // A mode ends 10 seconds after its last MODE line, or at once on a SCAN request.
 // While it runs:
@@ -112,6 +113,7 @@ void handle(Port &p,char *line) {
         return;
     }
     if (p.io!=&air::link && !strncmp(line,"HXS1 ",5)) wiredAt=millis();
+    if (p.io==&air::link && !strcmp(line,"HXS1 WIDE")) { air::wide=true; return; }
     if (!strncmp(line,"HXS1 MODE ",10)) {
         modes::request(line+10,*p.io,millis(),p.io==&air::link);
         if (!state.host[0]) strcpy(state.host,"HEXDECK");

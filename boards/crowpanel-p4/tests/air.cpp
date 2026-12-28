@@ -25,7 +25,7 @@ static void sharedRadio() {
 static void pass(int ms) {
     for (uint32_t end=clockMs+ms;clockMs<end;clockMs+=20) {
         fake::air();
-        while (air::link.available()) got+=char(air::link.read());
+        while (air::link.available()) { got+=char(air::link.read()); if (got.size()>=10 && !got.compare(got.size()-10,10,"HXS1 WIDE\n")) { air::wide=true; got.resize(got.size()-10); } }
         if (answers && clockMs%1000<20 && air::linked()) hello();
         sharedRadio(); air::tick(clockMs);
         if (screenBusy) continue;
@@ -47,6 +47,7 @@ int main() {
     fake::breaks=2; pass(8000); assert(fake::dialled>=2 && da::where=='C' && da::code==574);
     pass(16000); assert(da::link==da::Link::Up && !fake::scanning && !fake::adverts.on);
     assert(got.find("HXS1 HI CrowPanel 5 P4\n")==0 && dualband::present() && dualband::scannerPort==Port::Air && !strcmp(dualband::scanner,"T-Dongle-C5"));
+    assert(air::wide && fake::longest>200);
     da::looking=false;
     // Bluetooth tools listen while the link is up.
     assert(ble::listen(nullptr)); pass(1000); assert(da::link==da::Link::Up); ble::unlisten();
@@ -75,6 +76,10 @@ int main() {
     fake::inRange=true; pass(24000); assert(da::link==da::Link::Up && dualband::present());
     // A scanner that stops talking is dropped, then found again.
     int before=fake::dialled; answers=false; pass(14000); assert(fake::dialled==before); pass(4000); assert(fake::dialled>before); answers=true; pass(24000); assert(da::link==da::Link::Up && dualband::present());
+    // The scanner's stack never reports the connection, and long packets get lost.
+    fake::quiet=fake::shortOnly=true; fake::drop(); pass(24000); assert(da::link==da::Link::Up && dualband::present() && !air::wide);
+    assert(dualband::start("x")); pass(200); air::link.print("HXS1 BEGIN 3\nHXS1 AP a4:2b:b0:11:22:33 36 -50 3 41\nHXS1 END 3 1\n"); pass(500); assert(dualband::poll()==1); dualband::release();
+    fake::drop(); fake::quiet=fake::shortOnly=false; pass(24000); assert(da::link==da::Link::Up);
     // Forgetting the scanner hangs up.
     da::paired=false; pass(500); assert(!fake::joined && da::link==da::Link::Off); auto shows=[] { for (int i=0;i<500;++i) { pass(20); if (fake::adverts.on) return true; } return false; };
     assert(shows()); wired=true; pass(3000); assert(!shows()); wired=false; assert(shows());      // serving a wire: off the air

@@ -24,11 +24,11 @@ inline air::Scanner target{};
 inline uint32_t retryAt=0, greetedAt=0;
 // What went wrong last, for the C5 Link screen. Letters: A the call was refused,
 // B it ended without a connection, C the connection broke before it was
-// complete, D before the scanner answered anything, K after its first answer,
-// E no news about the connection, F no answer in time (code 0) or not enough
-// (1), G no scanner service, H a complete link broke. The code is NimBLE's
-// reason; the time is how long the connection had lasted.
-inline std::atomic<bool> answered{false};
+// complete, D before the scanner said anything, E no news about the
+// connection, F the scanner said nothing in time, H a complete link broke. The
+// code is NimBLE's reason; the time is how long that step had lasted.
+inline std::atomic<bool> padded{false};                  // a long packet came through
+inline bool widened=false;
 inline void failed(char where,int code) { air::lasted=millis()-since; air::where=where; air::code=code; }
 
 inline void go(Step s) { since=millis(); step=s; }
@@ -42,48 +42,40 @@ inline int seen(ble_gap_event *event,void *) {
     air::heard.put(s);
     return 0;
 }
-inline int found(uint16_t conn,const ble_gatt_error *error,const ble_gatt_chr *chr,void *) {
-    if (conn!=handle) return 0;
-    if (error->status==BLE_HS_ENOTCONN) return 0;        // broken: the disconnect event follows and says why
-    answered=true;
-    if (error->status==0 && chr) { lines=chr->val_handle; return 0; }
-    if (lines) { heardAt=millis(); go(Step::Up); }
-    else { failed('G',error->status); hungUp=true; ble_gap_terminate(conn,BLE_ERR_REM_USER_CONN_TERM); }      // not a scanner after all
-    return 0;
+// The scanner speaks first. Its first line tells which characteristic carries
+// the lines, so nothing has to be looked up.
+inline void words(uint16_t conn,uint16_t from,const os_mbuf *m) {
+    if (step==Step::Connecting) handle=conn;             // it was quicker than the connect event
+    if (conn!=handle) return;
+    if (step!=Step::Up) {
+        if (m->om_len<5 || memcmp(m->om_data,"HXS1 ",5)) return;
+        lines=from; padded=false;
+        heardAt=millis();
+        go(Step::Up);
+    }
+    heardAt=millis();
+    if (m->om_len>=9 && !memcmp(m->om_data,"HXS1 PAD ",9)) { padded=true; return; }
+    for (;m;m=SLIST_NEXT(m,om_next)) air::received(m->om_data,m->om_len);
 }
-inline int look(uint16_t conn) {
-    ble_uuid128_t id{};
-    id.u.type=BLE_UUID_TYPE_128;
-    memcpy(id.value,air::Lines,16);
-    return ble_gattc_disc_chrs_by_uuid(conn,1,0xFFFF,&id.u,found,nullptr);
-}
-inline int sized(uint16_t conn,const ble_gatt_error *error,uint16_t,void *) {
-    if (error->status==BLE_HS_ENOTCONN) return 0;
-    if (!error->status) answered=true;
-    if (conn==handle && look(conn)) ble_gap_terminate(conn,BLE_ERR_REM_USER_CONN_TERM);
-    return 0;
-}
+inline int sized(uint16_t,const ble_gatt_error*,uint16_t,void*) { return 0; }
 inline int event(ble_gap_event *e,void *) {
     switch (e->type) {
     case BLE_GAP_EVENT_CONNECT:
         if (e->connect.status) { failed('B',e->connect.status); go(Step::Idle); break; }
-        handle=e->connect.conn_handle; lines=0; answered=false;
+        if (step!=Step::Connecting) break;             // it has already spoken
+        handle=e->connect.conn_handle;
         go(Step::Finding);
-        // Longer lines first; every other try does without.
-        if ((air::tries%2==0 || ble_gattc_exchange_mtu(handle,sized,nullptr)) && look(handle)) ble_gap_terminate(handle,BLE_ERR_REM_USER_CONN_TERM);
         break;
     case BLE_GAP_EVENT_DISCONNECT:
         // A connection can break before it was ever reported.
         if (step!=Step::Connecting && e->disconnect.conn.conn_handle!=handle) break;
-        if (!hungUp) failed(step==Step::Connecting?'C':step==Step::Up?'H':answered?'K':'D',e->disconnect.reason);
+        if (!hungUp) failed(step==Step::Connecting?'C':step==Step::Up?'H':'D',e->disconnect.reason);
         hungUp=false;
         handle=BLE_HS_CONN_HANDLE_NONE; lines=0; broke=true;
         go(Step::Idle);
         break;
     case BLE_GAP_EVENT_NOTIFY_RX:
-        if (e->notify_rx.conn_handle!=handle) break;
-        for (os_mbuf *m=e->notify_rx.om;m;m=SLIST_NEXT(m,om_next)) air::received(m->om_data,m->om_len);
-        heardAt=millis();
+        if (e->notify_rx.om) words(e->notify_rx.conn_handle,e->notify_rx.attr_handle,e->notify_rx.om);
         break;
     default: break;
     }
@@ -133,12 +125,18 @@ inline void tick(uint32_t now,bool free,const char *name) {
             char line[48];
             snprintf(line,sizeof(line),"HXS1 HI %s\n",name);
             send(line);
-            if (!greetedAt) ble_gap_set_data_len(handle,251,2120);     // longer packets, if both radios have them
+            // Longer packets make a survey quicker, but the link works without:
+            // the scanner sends a long one first, and every other try does without.
+            if (!greetedAt) {
+                widened=false;
+                if (air::tries%2) { ble_gap_set_data_len(handle,251,2120); ble_gattc_exchange_mtu(handle,sized,nullptr); }
+            }
             greetedAt=now?now:1;
         }
+        if (padded && !widened) { widened=true; send("HXS1 WIDE\n"); }
         break;
     case Step::Finding:
-        if (int32_t(now-since)>8000) { failed('F',answered); hungUp=true; hangUp(); since=now; }
+        if (int32_t(now-since)>10000) { failed('F',0); hungUp=true; hangUp(); since=now; }
         break;
     case Step::Connecting:
         if (!air::paired || other || int32_t(now-since)>12000) { hangUp(); if (int32_t(now-since)>14000) { failed('E',0); go(Step::Idle); } }
