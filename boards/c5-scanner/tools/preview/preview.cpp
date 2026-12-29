@@ -42,7 +42,7 @@ int main(int argc,char **argv) {
             if (fakeNow/66!=(fakeNow-33)/66) {
                 ++state.waves;
                 const int dice=int(state.waves*2654435761u>>24), at=m==Mode::Waves5?8:44, wide=m==Mode::Waves5?8:12;
-                for (int i=0;i<100;++i) state.wave[i]=dice&3 && abs(i-at)<wide ? 46+(i*7+dice)%6 : dice&4 && abs(i-80)<wide/2 ? 28+(i+dice)%5 : 7+(i*13+dice)%4;
+                for (int i=0;i<100;++i) state.wave[i]=dice&3 && abs(i-at)<wide ? 30+dice%9+(i*7+dice)%6 : dice&4 && abs(i-80)<wide/2 ? 22+(i+dice)%5 : 5+(i*13+dice*i)%9;
             }
             for (int i=0;i<16;++i) state.level[i]=i==4 ? -46 : i==9 ? -58 : -92+i*5%17;
             screen::tick(fakeNow);

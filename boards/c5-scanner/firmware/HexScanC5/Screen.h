@@ -357,7 +357,8 @@ void waterfall() {
     static Mode shown=Mode::Scan;
     if (shown!=state.mode) { shown=state.mode; memset(past,0,sizeof(past)); seen=state.waves; }
     if (seen!=state.waves) { seen=state.waves; memmove(past[1],past[0],sizeof(past)-100); memcpy(past[0],state.wave,100); }
-    auto heat=[](int v) { return v<12 ? mix(Black,DeepRed,v*3) : v<24 ? mix(Black,Red,36+(v-12)*18) : v<44 ? mix(Red,Gold,(v-24)*12) : mix(Gold,Light,std::min(255,(v-44)*16)); };
+    // Noise reaches 14 or so and stays black, so that only signals have a colour.
+    auto heat=[](int v) { return v<14 ? Black : v<24 ? mix(Black,DeepRed,(v-13)*25) : v<34 ? mix(DeepRed,Red,(v-24)*25) : v<48 ? mix(Red,Gold,(v-34)*18) : mix(Gold,Light,std::min(255,(v-48)*17)); };
     for (int x=0;x<150;++x) {
         const int c=x*2/3, h=past[0][c]*Tall/63;
         for (int j=0;j<h;++j) plot(Left+x,Base-j,heat(j*63/Tall));

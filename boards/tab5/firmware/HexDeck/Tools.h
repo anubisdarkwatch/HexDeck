@@ -1700,7 +1700,7 @@ uint16_t heat[64];
 void drop() { free(past); past=nullptr; kept=0; }
 void colours() {
     for (int v=0;v<64;++v)
-        heat[v]=v<8?black:v<22?fx::mix(black,wine,(v-7)*256/15):v<36?fx::mix(wine,red,(v-22)*256/14):
+        heat[v]=v<14?black:v<24?fx::mix(black,wine,(v-13)*256/11):v<36?fx::mix(wine,red,(v-24)*256/12):      // noise reaches 14 or so
                 v<50?fx::mix(red,gold,(v-36)*256/14):fx::mix(gold,light,(v-50)*256/14);
 }
 // The 20 MHz channel with the most going on, not the one with the tallest spike.
