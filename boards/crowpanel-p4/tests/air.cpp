@@ -13,9 +13,10 @@ using dualband::Port;
 
 static std::string got;                                  // the scanner's side: lines it was sent
 static bool wired=false;
-static std::string boxHello="HXS1 HELLO XIAO-ESP32C5 2.9.0 2.4+5 modes names cams wave fpv split\n";
-static void hello() { char s[80]; snprintf(s,sizeof(s),"HXS1 HELLO %s 2.7.0 2.4+5 modes names cams wave fpv split\n",BoardName); air::link.print(s);
-    fake::box.say(boxHello); }
+static std::string boxHello="HXS1 HELLO XIAO-ESP32C5 2.9.0 2.4+5 modes names cams wave fpv share\n";
+static std::string hello3="HXS1 HELLO ESP32-C5-DevKitC-1 2.9.0 2.4+5 modes names cams wave fpv share\n";
+static void hello() { char s[80]; snprintf(s,sizeof(s),"HXS1 HELLO %s 2.7.0 2.4+5 modes names cams wave fpv share\n",BoardName); air::link.print(s);
+    fake::box.say(boxHello); fake::box3.say(hello3); }
 static bool answers=true, screenBusy=false;
 // The scanner's radio, run by the real survey.
 static void sharedRadio() {
@@ -28,7 +29,7 @@ static void pass(int ms) {
     for (uint32_t end=clockMs+ms;clockMs<end;clockMs+=20) {
         fake::air();
         while (air::link.available()) { got+=char(air::link.read()); if (got.size()>=10 && !got.compare(got.size()-10,10,"HXS1 WIDE\n")) { air::wide=true; got.resize(got.size()-10); } }
-        if (answers && clockMs%1000<20) { if (air::linked()) hello(); else fake::box.say(boxHello); }
+        if (answers && clockMs%1000<20) { if (air::linked()) hello(); else { fake::box.say(boxHello); fake::box3.say(hello3); } }
         sharedRadio(); air::tick(clockMs);
         if (screenBusy) continue;
         dualband::service();
@@ -93,7 +94,7 @@ int main() {
     answers=true; da::looking=true; da::slots[0].paired=true; fake::box.there=true; pass(40000);
     assert(da::slots[0].link==da::Link::Up && !dualband::sharing()); da::heard.clear(); da::count=0; pass(1000); da::gather(clockMs);
     assert(da::count==1 && da::near[0].rssi==-61);                // the paired one is not offered again
-    da::slots[1].who=da::near[0].who; da::slots[1].paired=true; pass(12000); da::looking=false;
+    da::slots[1].who=da::near[0].who; da::slots[1].paired=true; pass(12000); da::looking=false; pass(40);
     assert(da::slots[1].link==da::Link::Up && dualband::sharing() && dualband::scannerPort==Port::Air && !fake::scanning);
     assert(fake::box.got.find("HXS1 HI CrowPanel 5 P4\n")!=std::string::npos && !strcmp(dualband::who(),"2 scanners"));
     auto has=[](const std::string &s,const char *w) { return s.find(w)!=std::string::npos; };
@@ -124,17 +125,35 @@ int main() {
     // One with older firmware cannot share: the leading one works alone.
     boxHello="HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave fpv\n"; pass(1500); assert(!dualband::sharing() && dualband::present());
     got.clear(); assert(dualband::start("x")); pass(100); assert(!dualband::both()); dualband::release();
-    boxHello="HXS1 HELLO XIAO-ESP32C5 2.9.0 2.4+5 modes names cams wave fpv split\n"; pass(1500); assert(dualband::sharing());
+    boxHello="HXS1 HELLO XIAO-ESP32C5 2.9.0 2.4+5 modes names cams wave fpv share\n"; pass(1500); assert(dualband::sharing());
     // The updater hangs both up; they come back.
     airlink::pause(); assert(!fake::joined && !fake::box.joined); pass(40); assert(!dualband::present()); pass(60000); assert(dualband::sharing());
     // A Bluetooth tool can listen next to both.
     assert(ble::listen(nullptr)); pass(1000); assert(dualband::sharing()); ble::unlisten();
+    // A third one. One takes 2.4 GHz, the others half of 5 GHz each.
+    fake::box3.there=true; memcpy(da::slots[2].who.mac,fake::box3.mac,6); da::slots[2].paired=true; pass(60000);
+    assert(fake::joined && fake::box.joined && fake::box3.joined && dualband::team()==3 && !strcmp(dualband::who(),"3 scanners"));
+    got.clear(); fake::box.got.clear(); fake::box3.got.clear(); assert(dualband::start("x")); pass(100);
+    assert(has(got,"SHARE 1\nHXS1 SCAN") && has(fake::box.got,"SHARE 3\nHXS1 SCAN") && has(fake::box3.got,"SHARE 4\nHXS1 SCAN"));
+    {   auto part=[&](const char *ap) { static char l[300]; const unsigned q=dualband::seq; snprintf(l,sizeof(l),"HXS1 BEGIN %u\nHXS1 AP %s\nHXS1 END %u 1\n",q,ap,q); return l; };
+        air::link.print(part("a4:2b:b0:11:22:33 6 -50 3 41")); fake::box3.say(part("a4:2b:b0:11:22:35 149 -50 3 41")); pass(300); assert(dualband::poll()==-1);
+        fake::box.say(part("a4:2b:b0:11:22:34 36 -50 3 41")); pass(300); assert(dualband::poll()==3); dualband::release(); }
+    dualband::setMode("TRACK a4:2b:b0:11:22:33 36"); pass(100); assert(has(fake::box3.got,"MODE TRACK a4"));
+    air::link.print("HXS1 TRK -60\n"); fake::box.say("HXS1 TRK -50\n"); pass(50); fake::box3.say("HXS1 TRK -70\n"); pass(50); assert(dualband::trackRssi==-50 && da::slots[2].track==-70);
+    dualband::setMode(""); assert(ble::listen(nullptr)); pass(1000); assert(dualband::team()==3); ble::unlisten();
+    // Losing one: the others share anew. It comes back.
+    fake::box.drop(); fake::box.there=false; pass(300); assert(dualband::team()==2 && dualband::shareOf(0)==1 && dualband::shareOf(2)==2);
+    got.clear(); fake::box3.got.clear(); pass(3500); assert(has(got,"SHARE 1\n") && has(fake::box3.got,"SHARE 2\n"));
+    fake::box.there=true; pass(80000); assert(dualband::team()==3);
+    airlink::pause(); assert(!fake::joined && !fake::box.joined && !fake::box3.joined); pass(90000); assert(dualband::team()==3);
+    da::slots[2].paired=false; fake::box3.there=false; pass(500); assert(!fake::box3.joined && dualband::team()==2);
     da::slots[1].paired=false; pass(500); assert(!fake::box.joined && fake::joined && !dualband::sharing() && dualband::scannerPort==Port::Air);
     da::slots[0].paired=false; fake::box.there=false; pass(500); assert(!fake::joined);
     // Half a survey each, and the whole again.
     {   auto round=[&] { uint32_t s0=state.seq; while (state.seq==s0) survey::tick(clockMs+=20,true); };
         fake::refuse=0; survey::share(1); round(); assert(state.band24==25 && !state.band5); const uint32_t quick=state.lastDuration;
         survey::share(2); round(); assert(!state.band24 && state.band5==50); round(); assert(!state.band24);
+        survey::share(3); round(); assert(!state.band24 && state.band5==26); survey::share(4); round(); assert(!state.band24 && state.band5==24);
         survey::share(0); round(); assert(state.band24==25 && state.band5==50 && state.lastDuration>quick*2); }
     // Surveys: every channel is heard, with and without a wire, a refused one is skipped, a network heard on two channels counts once.
     auto rounds=[](int n,int ms) { uint32_t from=state.seq; for (int t=0;t<ms && state.seq-from<uint32_t(n);t+=20) pass(20); return state.seq-from>=uint32_t(n); };

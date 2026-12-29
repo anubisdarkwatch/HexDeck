@@ -57,13 +57,24 @@ int main(int argc,char **argv) {
     // The second one.
     da::looking=false; tools::pairing::open(); run(1500); shoot("link-room"); near(3); run(1500); assert(da::count==2); shoot("link-add");
     tools::tap(600,200); assert(da::slots[1].paired && !strcmp(da::slots[1].who.name,"XIAO C5") && prefs.kept.count("airlink2"));
-    auto both=[&] { char a[]="HXS1 HELLO T-Dongle-C5 2.9.0 2.4+5 modes names cams wave fpv split", b[]="HXS1 HELLO XIAO-ESP32C5 2.9.0 2.4+5 modes names cams wave fpv split"; dualband::handle(a,dualband::Port::Air); dualband::handle(b,dualband::Port::Air2); };
+    auto both=[&] { char a[]="HXS1 HELLO T-Dongle-C5 2.9.0 2.4+5 modes names cams wave fpv share", b[]="HXS1 HELLO XIAO-ESP32C5 2.9.0 2.4+5 modes names cams wave fpv share"; dualband::handle(a,dualband::Port::Air); dualband::handle(b,dualband::Port::Air2); };
     da::slots[1].link=da::Link::Up; da::slots[0].rssi=-52; da::slots[1].rssi=-68; both(); run(1500); assert(dualband::sharing()); shoot("link-two");
     tools::tap(600,120); run(700); assert(da::slots[0].paired); shoot("link-forget"); run(6000); both(); tools::tap(600,120); assert(da::slots[0].paired); tools::tap(600,120); assert(!da::slots[0].paired && da::slots[1].paired && !prefs.kept.count("airlink"));
     da::slots[0].paired=true; tools::pairing::keep(); both();
     // Signal Finder tells which of the two hears it better.
     tools::finder::target("Pharaoh 5G","A4:2B:B0:11:22:35",false,false,36,-60); run(300);
     { char a[]="HXS1 TRK -48", b[]="HXS1 TRK -71"; dualband::handle(a,dualband::Port::Air); dualband::handle(b,dualband::Port::Air2); } run(1500); assert(dualband::trackRssi==-48); shoot("link-places");
+    // Three: the map between them.
+    da::slots[2].who=da::Scanner{{0x07,0xd3,5,6,7,8},0,"DevKit"}; da::slots[2].paired=true; da::slots[2].link=da::Link::Up;
+    auto third=[&] { both(); char c[]="HXS1 HELLO ESP32-C5-DevKitC-1 2.9.0 2.4+5 modes names cams wave fpv share"; dualband::handle(c,dualband::Port::Air3); };
+    third(); tools::pairing::open(); da::slots[0].rssi=-52; da::slots[1].rssi=-68; da::slots[2].rssi=-57; run(1500); shoot("link-three");
+    auto walk=[&](int a,int b,int c,const char *pic) { for (int i=0;i<30;++i) { third(); int v[]={a,b,c}; for (int k=0;k<3;++k) if (v[k]) { char l[24]; snprintf(l,sizeof(l),"HXS1 TRK %d",v[k]+(i%3-1)); dualband::handle(l,dualband::airPort(k)); } run(200); } shoot(pic); };
+    tools::finder::target("Pharaoh 2G","A4:2B:B0:11:22:33",false,false,6,-60); run(300); assert(!strcmp(dualband::mode,"TRACK A4:2B:B0:11:22:33 6"));
+    walk(-46,-63,-66,"map-one"); assert(tools::finder::mapped && tools::finder::atX<110 && tools::finder::atY>170);
+    walk(-66,-52,-53,"map-two"); assert(tools::finder::atX>170);
+    walk(-60,-60,-60,"map-mid"); assert(std::fabs(tools::finder::atX-150)<12);
+    walk(-50,-60,0,"map-lost"); assert(!tools::finder::placed);
+    da::slots[2].heardAt=0; da::slots[2].paired=false; both(); run(400); assert(!tools::finder::mapped); shoot("map-gone");
     da::slots[0].paired=true; tools::pairing::open(); tools::tap(100,450); assert(!da::slots[0].paired && !prefs.kept.count("airlink"));    // Forget
     tools::pairing::open(); tools::tap(600,450); assert(!da::looking);
     dualband::heardAt=0; tools::deauth::open(); run(2000); shoot("link-needed");

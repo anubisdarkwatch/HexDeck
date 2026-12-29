@@ -290,20 +290,98 @@ void open() {
     else snprintf(text,sizeof(text),"%s  ch %d",address,channel);
     line(ColX,Top+(Small?16:Large?62:52),ColW,text,Fine,sand);
 }
-// Two scanners in different places: which of them the target is closer to.
+// Scanners in different places. Two: which of them the target is closer to.
+// Three that stand in a triangle: roughly where it is between them. Walls and
+// different antennas bend this, so it is a hint and not a position.
 #ifdef HEXDECK_LINK_AIR
+bool mapped=false;                       // the map stands where the trace was
+float strong[3], atX=0, atY=0; uint32_t counted[3]{}; bool placed=false;
+bool several() { return dualband::team()>2 && !isBle && !demo::enabled; }
 void places(uint32_t now) {
     static uint32_t told=0;
     using namespace dualband;
-    auto &a=air::slots[0], &b=air::slots[1];
-    if (now-told<1000 || !sharing() || strncmp(mode,"TRACK",5)) return;
+    if (now-told<1000 || team()!=2 || strncmp(mode,"TRACK",5)) return;
     told=now;
-    char text[60], s[2][8];
-    for (int i=0;i<2;++i) { auto &o=air::slots[i]; if (o.trackAt && now-o.trackAt<4000) snprintf(s[i],sizeof(s[i]),"%d",o.track); else strcpy(s[i],"--"); }
-    snprintf(text,sizeof(text),"%s %s   %s %s",a.who.name,s[0],strcmp(a.who.name,b.who.name)?b.who.name:"other",s[1]);
+    char text[60]; int n=0; const char *first=nullptr;
+    for (int i=0;i<air::Slots;++i) if (member(i)) {
+        auto &o=air::slots[i];
+        char db[8]="--";
+        if (o.trackAt && now-o.trackAt<4000) snprintf(db,sizeof(db),"%d",o.track);
+        n+=snprintf(text+n,sizeof(text)-n,first?"   %s %s":"%s %s",first && !strcmp(first,o.who.name)?"other":o.who.name,db);
+        first=o.who.name;
+    }
     line(ColX,Top+(Large?62:52),ColW,text,Fine,sand);
 }
+// The map: 1 left, 2 right, 3 at the top, as the C5 Link page lists them.
+constexpr int MapW=300, MapH=248, MapX=ColX+44, MapY=ScopeY+38, Inset=14;
+constexpr int NodeX[]={Inset,MapW-Inset,MapW/2}, NodeY[]={MapH-Inset,MapH-Inset,Inset};
+void map(uint32_t now,bool full) {
+    using namespace dualband;
+    float sum=0, x=0, y=0; int heard=0, best=-1;
+    for (int i=0;i<3;++i) {
+        auto &o=air::slots[i];
+        if (!o.trackAt || now-o.trackAt>5000) { counted[i]=0; continue; }
+        if (counted[i]!=o.trackAt) { strong[i]=counted[i]?strong[i]+(o.track-strong[i])*.25f:o.track; counted[i]=o.trackAt; }
+        const float w=std::pow(10.f,strong[i]/20);
+        sum+=w; x+=w*NodeX[i]; y+=w*NodeY[i]; ++heard;
+        if (best<0 || strong[i]>strong[best]) best=i;
+    }
+    const bool sure=heard==3;
+    if (sure) {
+        x/=sum; y/=sum;
+        if (!placed) { atX=x; atY=y; placed=true; }
+        atX+=(x-atX)*ease(.12f); atY+=(y-atY)*ease(.12f);
+    } else placed=false;
+    const float beatR=fx::fraction(beat(now)/1800.f)*46;
+    darkwatch::paint(MapX,MapY,MapW,MapH,[&](int px,int py)->uint16_t {
+        uint16_t c=black;
+        // The triangle: how far outside its nearest side.
+        const float slope=float(MapW/2-Inset)/(MapH-2*Inset);
+        const float reach=(py-Inset)*slope, side=std::fabs(px-MapW/2.f);
+        if (py>=Inset && py<=MapH-Inset && side<=reach+1) {
+            c=darkwatch::blend(black,wine,5);
+            if (reach-side<2 || py>MapH-Inset-2) c=darkwatch::bronze;
+        }
+        for (int i=0;i<3;++i) {
+            const int u=px-NodeX[i], v=py-NodeY[i], d=u*u+v*v;
+            if (d<=100) c=d<=30?(counted[i]?light:darkwatch::bronze):i==best?gold:darkwatch::darkGold;
+        }
+        if (sure) {
+            const float u=px-atX, v=py-atY, d=std::sqrt(u*u+v*v);
+            if (d<46) c=darkwatch::blend(c,red,fx::level((1-d/46)*.8f));
+            if (std::fabs(d-beatR)<1.5f) c=darkwatch::blend(c,gold,fx::level(1-beatR/46));
+            if (d<8) c=d<4?light:gold;
+        }
+        return c;
+    });
+    static uint32_t wroteAt=0;
+    if (!full && now-wroteAt<500) return;
+    wroteAt=now;
+    darkwatch::text(MapX-22,MapY+MapH-Inset-Body.height/2,"1",Body,gold,black);
+    darkwatch::text(MapX+MapW+6,MapY+MapH-Inset-Body.height/2,"2",Body,gold,black);
+    darkwatch::text(MapX+MapW/2-darkwatch::measure(Body,"3")/2,MapY-Body.height,"3",Body,gold,black);
+    const int x0=MapX+MapW+44, w=ColX+ColW-Rim-8-x0;
+    char s[48];
+    for (int i=0;i<3;++i) {
+        if (counted[i]) snprintf(s,sizeof(s),"%d  %s  %d",i+1,air::slots[i].who.name,int(std::lround(strong[i])));
+        else snprintf(s,sizeof(s),"%d  %s  --",i+1,air::slots[i].who.name);
+        line(x0,ScopeY+34+i*46,w,s,Body,i==best?gold:sand);
+    }
+    int next=-1;
+    for (int i=0;i<3;++i) if (i!=best && counted[i] && (next<0 || strong[i]>strong[next])) next=i;
+    if (!sure) snprintf(s,sizeof(s),"%d of 3 hear it",heard);
+    else if (strong[best]-strong[next]>=6) snprintf(s,sizeof(s),"Closest to %d",best+1);
+    else {
+        const int last=3-best-next;
+        if (strong[next]-strong[last]>=6) snprintf(s,sizeof(s),"Between %d and %d",std::min(best,next)+1,std::max(best,next)+1);
+        else snprintf(s,sizeof(s),"In the middle");
+    }
+    line(x0,ScopeY+190,w,s,Body,sure?light:sand);
+    line(x0,ScopeY+236,w,sure?"Rough guess":"Move them closer",Fine,sand);
+}
 #else
+constexpr bool mapped=false;
+bool several() { return false; }
 void places(uint32_t) {}
 #endif
 void target(const char *who,const char *where,bool bt,bool isRandom,int ch,int rssi,bool noAp=false) {
@@ -324,7 +402,7 @@ void listen(uint32_t now) {
         while (live::adverts.take(a)) sample(a.rssi,now);
         return;
     }
-    if (client && sniff::Native && channel<=14) {
+    if (client && sniff::Native && channel<=14 && !several()) {
         if (!sniff::active() && now-enteredAt>200 && openWifi()) {
             static uint8_t only; only=channel;
             memcpy(live::followed,mac,6); live::followRssi=-128; live::follow=true;
@@ -334,8 +412,8 @@ void listen(uint32_t now) {
         if (heard>-128) { live::followRssi=-128; sample(heard,now); }
         return;
     }
-    if (channel>14 || client) {
-        // Only the C5 hears 5 GHz, and only it sniffs for the boards that cannot.
+    if (channel>14 || client || several()) {
+        // Three scanners draw a map. Only the C5 hears 5 GHz, and only it sniffs for the boards that cannot.
         if (!dualband::canListen()) return;
         char mode[40]; snprintf(mode,sizeof(mode),"TRACK %s %d",address,channel);
         dualband::setMode(mode);
@@ -409,7 +487,15 @@ void draw(uint32_t now) {
     }
     const int tw=TraceW-2*Rim;
     float step=tw/float(History-1);
-    fx::trace(TraceX+Rim,TraceY+Rim,tw,TraceH-2*Rim,[&](int x) {
+#ifdef HEXDECK_LINK_AIR
+    if (const bool m=several();m || mapped) {
+        const bool turned=m!=mapped || (fresh && m);
+        mapped=m;
+        if (turned) { scope(ColX,ScopeY,ColW,ScopeH); placed=false; if (m) for (auto &c:counted) c=0; }
+        if (m) map(now,turned);
+    }
+#endif
+    if (!mapped) fx::trace(TraceX+Rim,TraceY+Rim,tw,TraceH-2*Rim,[&](int x) {
         float u=x/step;
         int i=points-History+int(u);
         if (i<0) return 0.f;
@@ -1637,12 +1723,12 @@ void draw(uint32_t now,bool text) {
 }
 
 // ---- C5 Link ----
-// Pairs C5 scanners that sit on USB chargers and talk over Bluetooth, two at
-// most. With two, one takes 2.4 GHz and the other 5 GHz.
+// Pairs C5 scanners that sit on USB chargers and talk over Bluetooth, three at
+// most. One then takes 2.4 GHz and the others 5 GHz.
 #ifdef HEXDECK_LINK_AIR
 namespace pairing {
 using namespace dualband;
-constexpr const char *Keys[]={"airlink","airlink2"};
+constexpr const char *Keys[]={"airlink","airlink2","airlink3"};
 int doomed=-1;                       // tapped once: a second tap forgets it
 uint32_t doomedAt=0;
 void open() {
@@ -1690,7 +1776,7 @@ const char *summary() {
     const int n=air::paired(); int up=0, one=0;
     for (int i=0;i<air::Slots;++i) if (air::slots[i].paired) { one=i; up+=air::slots[i].link==air::Link::Up; }
     if (!n) return "C5 link: none paired. Tap C5 Link to go wireless.";
-    if (n>1) snprintf(s,sizeof(s),"C5 link: %d of 2 scanners linked over Bluetooth.",up);
+    if (n>1) snprintf(s,sizeof(s),"C5 link: %d of %d scanners linked over Bluetooth.",up,n);
     else snprintf(s,sizeof(s),up?"C5 link: %s is linked over Bluetooth.":"C5 link: looking for %s.",air::slots[one].who.name);
     return s;
 }
@@ -1699,9 +1785,14 @@ const char *job(int i,uint32_t now) {
     auto &s=air::slots[i];
     if (!dualband::near(i)) return "Waiting for its first words";
     if (wiredAt && now-wiredAt<4000) return "Standing by. The wired scanner goes first";
-    if (sharing()) return !strncmp(mode,"WAVE",4) || !strcmp(mode,"FPV")?"Standing by":i?"Takes 5 GHz":"Takes 2.4 GHz";
-    if (scannerPort==airPort(i)) return !s.can[5] && dualband::near(!i)?"Works alone. Needs newer firmware to share":"2.4 + 5 GHz tools use it now";
-    return s.can[5]?"Standing by. The other needs newer firmware":"Standing by. Needs newer firmware to share";
+    bool other=false;
+    for (int k=0;k<air::Slots;++k) other|=k!=i && dualband::near(k);
+    if (const int part=shareOf(i)) {
+        const char *const parts[]={"Takes 2.4 GHz","Takes 5 GHz","Takes lower 5 GHz","Takes upper 5 GHz"};
+        return !strncmp(mode,"WAVE",4) || !strcmp(mode,"FPV")?"Standing by":parts[part-1];
+    }
+    if (scannerPort==airPort(i)) return !s.can[5] && other?"Works alone. Needs newer firmware to share":"2.4 + 5 GHz tools use it now";
+    return s.can[5]?"Standing by. The first needs newer firmware":"Standing by. Needs newer firmware to share";
 }
 void draw(uint32_t now,bool text) {
     air::gather(now);
@@ -1722,8 +1813,13 @@ void draw(uint32_t now,bool text) {
     const bool hint=own && room && !air::count;
     paged(own+(room?air::count:0)+hint);
     if (!own) say(air::count==1?"Found one. Tap it to pair":"Tap yours to pair. Closest first");
-    else if (own>1) say(up>1?sharing()?"Two scanners share the work":"Two scanners linked":up?"One linked, looking for the other":"Looking for your scanners",up>1?gold:sand);
-    else say(up?"Linked. There is room for a second":"Looking for your scanner",up?gold:sand);
+    else if (own==1) say(up?"Linked. There is room for two more":"Looking for your scanner",up?gold:sand);
+    else {
+        char s[48];
+        if (up<own) snprintf(s,sizeof(s),"%d of %d linked, looking for more",up,own);
+        else snprintf(s,sizeof(s),sharing()?"%s scanners share the work":"%s scanners linked",own>2?"Three":"Two");
+        say(s,up==own?gold:sand);
+    }
     for (int i=0;i<Cards;++i) {
         Card c{};
         int k=offset+i;
@@ -1743,7 +1839,7 @@ void draw(uint32_t now,bool text) {
             snprintf(c.badge,sizeof(c.badge),"%d",s.rssi);
             snprintf(c.note,sizeof(c.note),own?"%s. Tap to add it":"%s. Tap to pair",s.rssi>-50?"Very close":s.rssi>-70?"In this room":"Further away");
         } else if (hint && !k) {
-            snprintf(c.title,sizeof(c.title),"Add a second?");
+            snprintf(c.title,sizeof(c.title),own>1?"Add a third?":"Add a second?");
             snprintf(c.note,sizeof(c.note),"Plug in another C5. It shows up here");
         } else { card(i,nullptr); continue; }
         card(i,&c);

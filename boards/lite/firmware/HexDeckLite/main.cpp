@@ -869,7 +869,7 @@ void settingsScreen() {
     button(200,100,"Motion",darkwatch::rain::enabled);
     button(300,100,"Demo",demo::enabled);
     button(400,100,"Touch");
-    button(500,100,"C5 Link",dualband::air::paired);
+    button(500,100,"C5 Link",dualband::air::paired()>0);
     button(600,100,"Update");
     button(700,100,"Home");
 #else

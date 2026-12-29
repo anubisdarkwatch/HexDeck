@@ -20,7 +20,7 @@
 namespace survey {
 constexpr uint8_t channels[]={1,2,3,4,5,6,7,8,9,10,11,12,13,36,40,44,48,52,56,60,64,
                               100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
-constexpr int Channels=sizeof(channels), Two=13;       // the first 13 are 2.4 GHz
+constexpr int Channels=sizeof(channels), Two=13, Half=13;     // the first 13 are 2.4 GHz
 constexpr uint32_t Listen=150;         // ms per channel, passive
 constexpr uint32_t Shared=250;         // the same while Bluetooth serves a HEXDECK: two beacons and a half
 constexpr uint32_t Recent=60000;       // a survey older than this says nothing about now
@@ -42,7 +42,9 @@ Net draft[MaxNets];                    // the survey so far
 int drafted=0, heard=0;
 
 void begin(uint32_t now) {
-    from=state.share==2?Two:0; many=state.share==1?Two:Channels-from; stale=false;
+    // 2.4 GHz, 5 GHz, or the lower or upper half of 5 GHz
+    from=state.share<2?0:state.share<4?Two:Two+Half;
+    many=state.share==1?Two:state.share==3?Half:Channels-from; stale=false;
     step=agains=drafted=heard=0;
     state.scanning=true;
     state.startedAt=now;
@@ -106,11 +108,11 @@ bool halt(uint32_t now) {
     state.scanning=false;
     return true;
 }
-// A HEXDECK with two scanners gives each a half. What the last survey knew
-// about the other half says nothing any more.
-void share(uint8_t half) {
-    if (half==state.share) return;
-    state.share=half; state.finishedAt=0; stale=true;
+// A HEXDECK with several scanners gives each a part. What the last survey knew
+// about the other channels says nothing any more.
+void share(uint8_t part) {
+    if (part==state.share) return;
+    state.share=part; state.finishedAt=0; stale=true;
 }
 // Call from loop(). wired: a HEXDECK on a wire is being served. True when a
 // survey has just ended; heard is 0 if no channel could be heard.

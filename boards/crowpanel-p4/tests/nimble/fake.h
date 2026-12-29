@@ -97,28 +97,33 @@ inline void drop() {
     ble_gap_conn_desc d{7}; if (!quiet) server.callbacks->onDisconnect(&server,&d);
     ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.conn.conn_handle=7; link(&e,whose);
 }
-// A second scanner: it takes a call at once, keeps what it is sent, and says what it is told to.
+// The second and third scanner: each takes a call at once, keeps what it is sent, and says what it is told to.
 struct Box {
-    uint8_t mac[6]={0x9c,0x41,1,2,3,4}; bool there=false, joined=false, calling=false; std::string got;
+    uint8_t mac[6]; uint16_t handle; int rssi; bool there=false, joined=false, calling=false; std::string got;
     ble_gap_event_fn *link=nullptr; void *whose=nullptr;
     void say(const std::string &text) {
         for (size_t i=0;joined && i<text.size();i+=20) {
             std::string part=text.substr(i,20); os_mbuf m{reinterpret_cast<uint8_t*>(&part[0]),uint16_t(part.size()),nullptr};
-            ble_gap_event e{}; e.type=BLE_GAP_EVENT_NOTIFY_RX; e.notify_rx.om=&m; e.notify_rx.conn_handle=8; e.notify_rx.attr_handle=43; link(&e,whose);
+            ble_gap_event e{}; e.type=BLE_GAP_EVENT_NOTIFY_RX; e.notify_rx.om=&m; e.notify_rx.conn_handle=handle; e.notify_rx.attr_handle=43; link(&e,whose);
         }
     }
-    void drop() { if (!joined) return; joined=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.conn.conn_handle=8; link(&e,whose); }
-} inline box;
+    void drop() { if (!joined) return; joined=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.conn.conn_handle=handle; link(&e,whose); }
+};
+inline Box box{{0x9c,0x41,1,2,3,4},8,-61}, box3{{0x07,0xd3,5,6,7,8},9,-70};
+inline Box *boxes[]={&box,&box3};
+inline Box *boxOf(uint16_t h) { for (auto b:boxes) if (b->handle==h) return b; return nullptr; }
 // What the radios do between two passes of the loops.
 inline void air() {
     blocks=24;
-    if (scanning && box.there && !box.joined) {
-        ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISC; memcpy(e.disc.addr.val,box.mac,6); e.disc.rssi=-61; e.disc.data=adverts.raw.data(); e.disc.length_data=adverts.raw.size();
+    for (auto b:boxes) {
+    if (scanning && b->there && !b->joined) {
+        ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISC; memcpy(e.disc.addr.val,b->mac,6); e.disc.rssi=b->rssi; e.disc.data=adverts.raw.data(); e.disc.length_data=adverts.raw.size();
         listener(&e,nullptr);
     }
-    if (box.calling && box.there) {
-        box.calling=false; box.joined=true;
-        ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.conn_handle=8; box.link(&e,box.whose);
+    if (b->calling && b->there) {
+        b->calling=false; b->joined=true;
+        ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.conn_handle=b->handle; b->link(&e,b->whose);
+    }
     }
     if (scanning && adverts.on && inRange) {
         ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISC; memcpy(e.disc.addr.val,Mac,6); e.disc.rssi=-44; e.disc.data=adverts.raw.data(); e.disc.length_data=adverts.raw.size();
@@ -147,28 +152,28 @@ inline int ble_gap_event_listener_unregister(ble_gap_event_listener*) { return 0
 inline bool ble_hs_synced() { return true; }
 inline int ble_hs_id_infer_auto(int,uint8_t *t) { *t=0; return 0; }
 inline int ble_gap_disc_active() { return fake::scanning; }
-inline int ble_gap_conn_active() { return fake::calling || fake::box.calling; }
-inline int ble_gap_conn_rssi(uint16_t h,int8_t *r) { *r=h==8?-61:-44; return 0; }
+inline int ble_gap_conn_active() { return fake::calling || fake::box.calling || fake::box3.calling; }
+inline int ble_gap_conn_rssi(uint16_t h,int8_t *r) { auto b=fake::boxOf(h); *r=b?b->rssi:-44; return 0; }
 inline int ble_gap_conn_find(uint16_t h,ble_gap_conn_desc *d) { if (!fake::joined || h!=7) return 7; *d={h}; return 0; }
 inline int ble_gap_adv_active() { return fake::adverts.on; }
 inline int ble_gap_disc(uint8_t,int,ble_gap_disc_params*,ble_gap_event_fn *f,void*) { if (fake::scanning || fake::calling) return 15; fake::scanning=true; fake::listener=f; return 0; }
 inline int ble_gap_disc_cancel() { fake::scanning=false; return 0; }
 inline int ble_gap_connect(uint8_t,const ble_addr_t *a,int,ble_gap_conn_params*,ble_gap_event_fn *f,void *arg) {
     if (fake::scanning || ble_gap_conn_active()) return 15;
-    if (!memcmp(a->val,fake::box.mac,6)) { assert(!fake::box.joined); fake::box.link=f; fake::box.whose=arg; fake::box.calling=true; return 0; }
+    for (auto b:fake::boxes) if (!memcmp(a->val,b->mac,6)) { assert(!b->joined); b->link=f; b->whose=arg; b->calling=true; return 0; }
     if (fake::joined) return 15;
     fake::whose=arg;
     ++fake::dialled; fake::link=f; fake::calling=!memcmp(a->val,fake::Mac,6); return 0; }
-inline int ble_gap_conn_cancel() { if (fake::box.calling) { fake::box.calling=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.status=9; fake::box.link(&e,fake::box.whose); return 0; }
+inline int ble_gap_conn_cancel() { for (auto b:fake::boxes) if (b->calling) { b->calling=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.status=9; b->link(&e,b->whose); return 0; }
     if (!fake::calling) return 2; fake::calling=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.status=9; fake::link(&e,fake::whose); return 0; }
-inline int ble_gap_terminate(uint16_t h,int) { if (h==8) fake::box.drop(); else fake::drop(); return 0; }
+inline int ble_gap_terminate(uint16_t h,int) { if (auto b=fake::boxOf(h)) b->drop(); else fake::drop(); return 0; }
 inline int ble_gap_set_data_len(uint16_t,int,int) { return 0; }
-inline int ble_att_mtu(uint16_t h) { if (h==8) return 256;
+inline int ble_att_mtu(uint16_t h) { if (fake::boxOf(h)) return 256;
     return fake::mtu; }
 inline int os_msys_num_free() { return fake::blocks; }
-inline int ble_gattc_exchange_mtu(uint16_t h,ble_gatt_mtu_fn *f,void*) { if (h==8) return 0; fake::onMtu=f; return 0; }
+inline int ble_gattc_exchange_mtu(uint16_t h,ble_gatt_mtu_fn *f,void*) { if (fake::boxOf(h)) return 0; fake::onMtu=f; return 0; }
 inline int ble_gattc_write_no_rsp_flat(uint16_t h,uint16_t to,const void *p,uint16_t n) {
-    if (h==8) { assert(to==43 && fake::box.joined); fake::box.got.append(static_cast<const char*>(p),n); return 0; }
+    if (auto b=fake::boxOf(h)) { assert(to==43 && b->joined); b->got.append(static_cast<const char*>(p),n); return 0; }
     assert(to==42 && n<=fake::mtu-3);
     if (!fake::joined) return 7;
     auto &c=fake::server.service.chr; c.value.assign(static_cast<const char*>(p),n); ble_gap_conn_desc d{7}; c.callbacks->onWrite(&c,&d); return 0; }

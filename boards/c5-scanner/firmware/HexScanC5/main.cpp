@@ -5,14 +5,15 @@
 // Between surveys a HEXDECK 2.0 can ask it to listen instead; see Modes.h.
 //
 // Line protocol v1, 115200 baud 8N1, one message per line:
-//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv split   (every second)
+//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv share   (every second)
 //                     HXS1 STEP <channels done> <of>    (while a request waits)
 //                     HXS1 BEGIN <seq>
 //                     HXS1 AP <bssid> <channel> <rssi> <auth> <ssid as hex, or -> [w]   w: WPS on
 //                     HXS1 END <seq> <count>   or   HXS1 FAIL <seq>
 //   host -> scanner   HXS1 SCAN <seq> <host name>
 //                     HXS1 HI <host name>      keeps a Bluetooth link open
-//                     HXS1 SHARE <0|1|2>       two scanners serve it: 1 this one takes 2.4 GHz, 2 it takes 5 GHz, 0 all
+//                     HXS1 SHARE <0-4>         several scanners serve it. This one takes 1 2.4 GHz, 2 5 GHz,
+//                                              3 lower half of 5 GHz, 4 upper half, 0 everything
 //                     HXS1 WIDE                Bluetooth: HXS1 PAD, a long packet, came through
 //                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|WAVE|WAVE5|FPV|TRACK <bssid> <channel>
 // A mode ends 10 seconds after its last MODE line, or at once on a SCAN request.
@@ -95,7 +96,7 @@ void ledTick(uint32_t now) {
 
 // ---- protocol ----
 void hello(Stream &io) {
-    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams wave fpv split\n",BoardName,Version);
+    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams wave fpv share\n",BoardName,Version);
 }
 
 void send(Stream &io,uint32_t seq) {
@@ -123,7 +124,7 @@ void handle(Port &p,char *line) {
     if (p.io==&air::link && !strcmp(line,"HXS1 WIDE")) { air::wide=true; return; }
     if (!strncmp(line,"HXS1 SHARE ",11)) {
         const int half=atoi(line+11);
-        if (half>=0 && half<=2) { survey::share(half); sharedAt=millis(); }
+        if (half>=0 && half<=4) { survey::share(half); sharedAt=millis(); }
         return;
     }
     if (!strncmp(line,"HXS1 MODE ",10)) {

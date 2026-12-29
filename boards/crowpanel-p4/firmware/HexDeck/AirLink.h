@@ -1,5 +1,5 @@
 #pragma once
-// The radio side of the Bluetooth links to C5 scanners, two at most.
+// The radio side of the Bluetooth links to C5 scanners, three at most.
 // DualBand.h keeps the scanner list, the pairing and the bytes, and shares the
 // work out; boards/c5-scanner's Air.h is the other end. Included by main.cpp
 // after Radio.h and DualBand.h.
@@ -8,7 +8,7 @@
 // on the Bluetooth task and only record what happened. The BLE tools share
 // the radio: connections may stay up while they listen, but looking for a
 // scanner makes way for them. The radio can look for one scanner at a time, so
-// the two and the pairing screen's search take turns.
+// they and the pairing screen's search take turns.
 #include <host/ble_gap.h>
 #include <host/ble_gatt.h>
 #include <atomic>
@@ -127,7 +127,7 @@ inline void pause() {
 }
 inline bool due(uint32_t now,uint32_t at) { return int32_t(now-at)>=0; }
 // Starts to connect. It tries for 10 s, which spans a survey, then rests, longer
-// when there is a second scanner: its link should not suffer.
+// when there are other scanners: their links should not suffer.
 inline bool dial(Peer &p,uint32_t now,uint8_t own) {
     auto &s=p.slot();
     p.target=s.who;

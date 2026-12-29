@@ -45,17 +45,18 @@ The scanner also talks over Bluetooth LE, so it can sit on any USB charger with 
 
 A T-Dongle-C5 and a CrowPanel run this link on real hardware, reconnect by themselves and held it for 30 minutes with the spectrum running. Longer runs, and the XIAO and DevKit, are not confirmed.
 
-### Two scanners (prototype)
+### Several scanners (prototype)
 
-A CrowPanel can link two scanners over Bluetooth. Pair the first, then tap the second on the same screen. If both know `SHARE` (their HELLO says `split`), they divide the work: the first takes 2.4 GHz and the second 5 GHz.
+A CrowPanel can link up to three scanners over Bluetooth. Pair the first, then tap the others on the same screen. If they know `SHARE` (their HELLO says `share`), they divide the work: the first takes 2.4 GHz and the others 5 GHz, half of it each when there are three.
 
-- Wi-Fi Survey, Security Check, Home Guard and the rest get one merged list once both halves are in. Deauth Alarm, Fake AP and Drone ID split their channels too, and Zigbee Scan gives each eight channels. Camera Finder overlaps on 2.4 GHz.
-- Signal Finder has both follow a 5 GHz network and shows how strong each hears it, so you can tell which is closer.
-- Spectrum and FPV Video use the first linked one only.
-- If one drops out, a survey that was running ends with what came in, and the other scanner takes over all channels.
-- An older scanner can be paired as the second but only stands by.
+- Wi-Fi Survey, Security Check, Home Guard and the rest get one merged list once all parts are in. Deauth Alarm, Fake AP, Drone ID and Zigbee Scan split their channels too. Camera Finder overlaps on 2.4 GHz.
+- Signal Finder shows how strong each of two scanners hears the network. With three it draws a map: put the scanners in a triangle around the area, 1 at the left, 2 at the right and 3 at the far end, in the order the C5 Link screen lists them. A dot shows roughly where the Wi-Fi network is between them.
+- The map compares signal strengths, so walls, antennas and different boards bend it. It cannot place anything outside the triangle, and it does not work for Bluetooth targets.
+- Spectrum and FPV Video use one scanner only.
+- If one drops out, a survey that was running ends with what came in, and the others take over its channels.
+- An older scanner can be paired but only stands by.
 
-A CrowPanel has linked a T-Dongle-C5 and a Waveshare ESP32-C5-Zero (DevKit firmware) at once. How long both links hold, and the merged survey, are not confirmed on hardware.
+A CrowPanel has linked a T-Dongle-C5 and a Waveshare ESP32-C5-Zero (DevKit firmware) at once. Three links, the map, how long the links hold and the merged survey are not confirmed on hardware.
 
 ### GPS relay (2.0)
 
@@ -95,7 +96,7 @@ scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv  
                   HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
                   HXS1 HI <host name>                              keeps a Bluetooth link open
-                  HXS1 SHARE <0|1|2>                               of two scanners: 1 takes 2.4 GHz, 2 takes 5 GHz, 0 all; holds for 15 s
+                  HXS1 SHARE <0-4>                                 of several scanners: 1 takes 2.4 GHz, 2 5 GHz, 3 and 4 its lower and upper half, 0 all; holds for 15 s
                   HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|WAVE|WAVE5|FPV|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
