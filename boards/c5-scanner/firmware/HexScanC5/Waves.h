@@ -69,12 +69,47 @@ inline void transform() {
     }
 }
 
+// Which way of setting the gain does the receiver follow? Its noise is measured
+// at some gains for each way, in dB; the noise has to rise with the gain.
+struct Trial {
+    static constexpr int Ways=4, Steps=4, Looks=8;
+    static constexpr int8_t gains[Steps]={10,25,40,55};
+    int8_t db[Ways][Steps]{};
+    uint32_t quiet[Looks*4]; int n=0;
+    void add(const uint32_t *raw) {
+        for (int part=0;part<4;++part,raw+=Fft) {
+            int32_t mi=0,mq=0; uint32_t sum=0;
+            for (int i=0;i<Fft;++i) { mi+=int32_t(raw[i]<<22)>>22; mq+=int32_t(raw[i]<<12)>>22; }
+            mi/=Fft; mq/=Fft;
+            for (int i=0;i<Fft;++i) { const int32_t a=(int32_t(raw[i]<<22)>>22)-mi, b=(int32_t(raw[i]<<12)>>22)-mq; sum+=a*a+b*b; }
+            if (n<Looks*4) quiet[n++]=sum;
+        }
+    }
+    void step(int way,int k) {
+        std::sort(quiet,quiet+n);
+        db[way][k]=n?int8_t(std::lround(10*std::log10(quiet[n/4]/float(Fft)+.1f))):-99;       // traffic is louder than the noise
+        n=0;
+    }
+    // The way with the widest rise, or 0 (automatic) if none is followed.
+    int best() const {
+        int way=0,most=11;
+        for (int w=1;w<Ways;++w) {
+            bool rises=true;
+            for (int k=0;k<Steps;++k) rises&=db[w][k]>-99 && (!k || db[w][k]>=db[w][k-1]-2);
+            const int rise=db[w][Steps-1]-db[w][0];
+            if (rises && rise>most) { most=rise; way=w; }
+        }
+        return way;
+    }
+};
+
 // One sweep in the making, and what is remembered from one to the next.
 struct Sweep {
     bool five=false;
     uint64_t power[Columns];           // at this stop: the strongest seen, averaged over the column's bins
     uint64_t rough[Columns];           // the weakest seen in parts with a jump, for want of better
     int clipped=0, taken=0;
+    bool steer=true;                   // false when the receiver sets its gain by itself
     int gain=40, most=60, wait=0;
     // The receiver is not equally sensitive at every stop, so each has its own noise floor.
     static constexpr float None=-99;
@@ -216,7 +251,7 @@ struct Sweep {
         else if (noise<14) { if (!wait) next+=2; }
         else if (noise>120) next-=2;
         next=std::clamp(next,4,std::max(4,most));
-        if (next!=gain) { gain=next; forget(); }
+        if (steer && next!=gain) { gain=next; forget(); }
         begin();
     }
     // One character per level, from '0' up.

@@ -144,19 +144,29 @@ inline int begin() {
     return Fine;
 }
 inline int mostGain() { const int n=reg(Gain)>>8&127; return n && n<90?n:60; }
+// Ways to set the gain. Automatic leaves it to the receiver, whose own control
+// (Agc, bit 29 switches it off) may otherwise change it back at any time.
+enum Way { Automatic, Forced, AgcOff, AgcOffSlow, Ways };
+constexpr uint32_t Agc=0x600a7030;
 // One snapshot at this gain into samples.
-inline int take(int gain) {
+inline int take(int gain,int way) {
     if (!worker) return NoMemory;
-    const uint32_t before=reg(Gain);
-    // The receiver takes the gain over in its own time. Written twice in a row it
-    // may keep the old one, although the register shows the new one. So the switch
-    // is left off for a while, and then the gain is changed once more while it is on.
-    const uint32_t rest=before&0x007FFFFFu, on=1u<<23;
-    reg(Gain)=rest|uint32_t(gain)<<24;                      delayMicroseconds(3);
-    reg(Gain)=rest|uint32_t(gain?gain-1:1)<<24|on;          delayMicroseconds(3);
-    reg(Gain)=rest|uint32_t(gain)<<24|on;                   delayMicroseconds(20);
+    const uint32_t before=reg(Gain), agc=reg(Agc), on=1u<<23;
+    if (way!=Automatic) {
+        if (way!=Forced) { reg(Agc)=agc|1u<<29; delayMicroseconds(3); }
+        // The receiver takes the gain over in its own time. Written twice in a row it
+        // may keep the old one, although the register shows the new one. So the switch
+        // is left off for a while, and then the gain is changed once more while it is on.
+        const uint32_t rest=before&0x007FFFFFu;
+        reg(Gain)=rest|uint32_t(gain)<<24;                      delayMicroseconds(3);
+        reg(Gain)=rest|uint32_t(gain?gain-1:1)<<24|on;          delayMicroseconds(3);
+        reg(Gain)=rest|uint32_t(gain)<<24|on;                   delayMicroseconds(way==AgcOffSlow?300:20);
+    }
     xTaskNotifyGive(worker);
-    reg(Gain)=before;
+    if (way!=Automatic) {
+        reg(Agc)=agc;
+        reg(Gain)=before|on; reg(Gain)=before;          // the control starts afresh
+    }
     int left=samples[Words-1]==Mark, alike=0;
     for (int i=0;i<Words;i+=Words/Marks) left+=samples[i]==Mark;
     if (left) return NoSamples;

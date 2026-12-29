@@ -36,6 +36,21 @@ int main() {
         Place p=place(five,c);
         assert(p.stop>=0 && p.stop<stops(five) && p.from>=-10000 && p.to<=10000 && Sweep::bin(p.to)-Sweep::bin(p.from)>=5);
     }
+    // A receiver that sets its own gain is not steered.
+    {
+        Sweep q; q.steer=false; const int was=q.gain;
+        for (int r=0;r<5;++r) { for (int k=0;k<stops(false);++k) { air(4000,0,.3f); q.add(k,raw); } q.finish(); }
+        assert(q.gain==was);
+        q.steer=true; for (int k=0;k<stops(false);++k) { air(4000,0,.3f); q.add(k,raw); } q.finish(); assert(q.gain!=was);
+    }
+    // The way of setting the gain that the receiver follows, or none.
+    {
+        Trial t; assert(t.best()==0);
+        auto noise=[&](int way,std::initializer_list<float> v) { int k=0; for (float x:v) { for (int i=0;i<Trial::Looks;++i) { air(5000,i==3?200:0,x); t.add(raw); } t.step(way,k++); } };
+        noise(0,{12,12,12,12}); noise(1,{12,9,14,12}); assert(t.best()==0);
+        noise(2,{1,4,20,90}); noise(3,{2,4,20,60}); assert(t.best()==2 && t.db[2][3]-t.db[2][0]>30 && std::abs(t.db[0][0]-t.db[0][3])<=1);
+        noise(2,{1,30,20,90}); assert(t.best()==2 || t.best()==3); noise(2,{1,60,4,90}); assert(t.best()==3);
+    }
     // A tone shows in its own column and nowhere else, across both bands.
     Sweep s; s.most=60;
     for (int mhz=2403;mhz<2482;mhz+=2) {

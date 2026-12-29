@@ -31,6 +31,7 @@ uint32_t kickWindow=0; int kickLines=0;
 volatile int trackBest=-128;
 uint32_t forgotAt=0;
 waves::Sweep sweep;                    // Waves
+int way=-1;                            // of setting the gain, once it was tried out
 int stop=0, fault=0;
 uint32_t turnAt=0;                    // DronesFar: when the radio last changed jobs
 
@@ -105,7 +106,7 @@ void enter(Mode m,uint32_t now) {
         esp_wifi_set_promiscuous(true);
         fault=capture::begin();
         sweep.most=capture::mostGain();
-        sweep.open(m==Mode::Waves5); stop=0;
+        sweep.open(m==Mode::Waves5); stop=0; way=-1;
         live::channel=waves::channel(sweep.five,0);
         break; }
     case Mode::Zigbee:
@@ -211,9 +212,27 @@ void zigbeeTick(uint32_t now) {
     });
     state.channel=mesh154::channel;
 }
+// On the first channel, which any country allows. Takes about a tenth of a second.
+void tryGains() {
+    static waves::Trial trial;
+    trial=waves::Trial();
+    esp_wifi_set_channel(waves::channel(sweep.five,0),WIFI_SECOND_CHAN_NONE);
+    delay(5);
+    for (int w=0;w<waves::Trial::Ways;++w) for (int k=0;k<waves::Trial::Steps;++k) {
+        for (int i=0;i<waves::Trial::Looks;++i) {
+            if (!capture::take(std::min<int>(waves::Trial::gains[k],sweep.most),w)) trial.add(capture::samples);
+            delayMicroseconds(300);
+        }
+        trial.step(w,k);
+    }
+    way=trial.best(); sweep.steer=way!=capture::Automatic;
+    memcpy(state.trial,trial.db,sizeof(state.trial)); state.way=way;
+    for (int w=0;w<waves::Trial::Ways;++w) put("HXS1 WVTRY %d %d %d %d %d\n",w,trial.db[w][0],trial.db[w][1],trial.db[w][2],trial.db[w][3]);
+}
 // A few stops of the sweep at a time, so that the link and the screen get their turn.
 void wavesTick(uint32_t now) {
     if (fault) { if (now-statAt>=1000) { statAt=now; put("HXS1 WVERR %d\n",fault); } return; }
+    if (way<0) { tryGains(); return; }
     const bool five=sweep.five;
     const uint32_t began=millis();
     while (millis()-began<35) {
@@ -224,7 +243,7 @@ void wavesTick(uint32_t now) {
             // Snapshots with a jump of the receiver are made up for, within reason.
             const int want=4*waves::shots(five);
             for (int i=0,good=0;good<want && i<2*waves::shots(five);++i) {
-                const int e=capture::take(sweep.gain);
+                const int e=capture::take(sweep.gain,way);
                 if (e) state.trackRssi=e; else good+=sweep.add(stop,capture::samples);
                 delayMicroseconds(400);
             }
