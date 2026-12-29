@@ -3,7 +3,7 @@
 // are in the 800 x 480 logical space, so drawing and touch share one layout.
 #include <cstdint>
 enum class Tool : uint8_t { Wifi, Ble, Network, Watch, Logger, Settings, Channel, Finder, Drone,
-                            Zigbee, Security, Tracker, Deauth, Lan, Gps, Guard, Fake, Camera, None };   // order of ToolIcons.h
+                            Zigbee, Security, Tracker, Deauth, Lan, Gps, Guard, Fake, Camera, Fpv, None };   // order of ToolIcons.h
 namespace pages {
 struct Entry { Tool tool; const char *title, *note1, *note2; };
 struct Group { const char *name; int count; Entry tools[6]; };
@@ -15,9 +15,9 @@ constexpr Group groups[Groups]={
     {"DEFENSE",6,{{Tool::Security,"SECURITY CHECK","",""},{Tool::Guard,"HOME GUARD","",""},
                   {Tool::Fake,"FAKE AP","",""},{Tool::Tracker,"TRACKER FINDER","",""},
                   {Tool::Deauth,"DEAUTH ALARM","",""},{Tool::Watch,"WATCH MODE","",""}}},
-    {"FIELD",5,{{Tool::Network,"NETWORK TOOLS","",""},{Tool::Lan,"LAN SCAN","",""},{Tool::Camera,"CAMERA FINDER","",""},
+    {"FIELD",6,{{Tool::Network,"NETWORK TOOLS","",""},{Tool::Lan,"LAN SCAN","",""},{Tool::Camera,"CAMERA FINDER","",""},
                 {Tool::Logger,"FIELD LOGGER","Saves survey rounds","to microSD"},
-                {Tool::Gps,"GPS","Satellites, position","and log tagging"}}}
+                {Tool::Gps,"GPS","Satellites, position","and log tagging"},{Tool::Fpv,"FPV VIDEO","",""}}}
 };
 struct Box { int x,y,w,h; };
 // Three small tiles in a row, or two wide ones with a line of explanation.

@@ -19,29 +19,34 @@ constexpr int Quiet=8, Loudest=63;     // the level of the noise floor, and the 
 constexpr uint8_t stops2[]={1,3,5,7,9,11,13};
 constexpr uint8_t stops5[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
 
-inline int stops(bool five) { return five?sizeof(stops5):sizeof(stops2); }
-inline int channel(bool five,int stop) { return five?stops5[stop]:stops2[stop]; }
+// Where analog video cameras transmit. The chip hears no further up than this.
+constexpr uint8_t stopsVideo[]={100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165,169,173,177};
+
+// Which stops: 0 for 2.4 GHz, 1 for 5 GHz, 2 for video.
+inline int stops(int band) { return band==2?sizeof(stopsVideo):band?sizeof(stops5):sizeof(stops2); }
+inline int channel(int band,int stop) { return band==2?stopsVideo[stop]:band?stops5[stop]:stops2[stop]; }
 // Where a column lies: at which stop, and its edges in kHz from that stop's centre.
-// 2.4 GHz: 2402 to 2482 MHz without a gap. 5 GHz: four columns per channel.
+// 2.4 GHz: 2402 to 2482 MHz without a gap. Else four columns per channel;
+// the video stops leave the last twenty empty.
 struct Place { int stop,from,to; };
-inline Place place(bool five,int column) {
-    if (five) return {column/4,-10000+5000*(column%4),-5000+5000*(column%4)};
+inline Place place(int band,int column) {
+    if (band) return {column/4,-10000+5000*(column%4),-5000+5000*(column%4)};
     const int from=800*column, stop=std::clamp((from+400-5000)/10000,0,int(sizeof(stops2))-1);
     return {stop,from-10000-10000*stop,from-9200-10000*stop};
 }
 
 // The same column seen from another stop. At 2.4 GHz neighbouring stops overlap,
 // so a burst caught at one of them does not end at a seam. False: out of its reach.
-inline bool seen(bool five,int column,int stop,Place &p) {
-    p=place(five,column);
+inline bool seen(int band,int column,int stop,Place &p) {
+    p=place(band,column);
     if (p.stop==stop) return true;
-    if (five) return false;
+    if (band) return false;
     const int shift=10000*(p.stop-stop);
     p={stop,p.from+shift,p.to+shift};
     return p.from>=-10000 && p.to<=10000;
 }
 // Wi-Fi comes in bursts: more snapshots per stop miss fewer. 5 GHz has too many stops for that.
-inline int shots(bool five) { return five?3:6; }
+inline int shots(int band) { return band?3:6; }
 
 struct Tables {
     int16_t cosine[Fft], hann[Fft]; uint8_t mirror[Fft];
@@ -79,7 +84,8 @@ struct Sweep {
     static constexpr float None=-99;
     static constexpr float Step=.75f;  // dB per step of the gain, at the least
     static constexpr float Least=26;   // rounding alone makes this much noise
-    bool five=false, told=true;        // told: the samples do carry their gain
+    int five=0;                        // the band, as above
+    bool told=true;                    // told: the samples do carry their gain
     int even=0, odd=0;                 // parts at one gain, and parts across a change
     int taken=0;
     float noise[256];                  // per gain, in dB; None: not known
@@ -91,7 +97,7 @@ struct Sweep {
     int from=255, to=0;
     uint8_t level[Columns];            // the finished sweep
 
-    void open(bool upper) { five=upper; told=true; even=odd=sweeps=0; forget(); begin(); }
+    void open(int band) { five=band; told=true; even=odd=sweeps=0; forget(); begin(); }
     // The first sweeps only teach the noise.
     bool ready() const { return sweeps>(five?1:2); }
     void forget() { std::fill(noise,noise+256,None); memset(heardAt,0,sizeof(heardAt)); }

@@ -16,7 +16,7 @@ struct Net {
 };
 
 // What the radio is doing. Everything but Scan is asked for by a HEXDECK 2.0.
-enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track, Names, Names5, DronesFar, Cameras, Waves, Waves5 };
+enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track, Names, Names5, DronesFar, Cameras, Waves, Waves5, Video };
 
 struct ScanState {
     Net nets[MaxNets];
@@ -45,6 +45,8 @@ struct ScanState {
     bool joining=false;
     uint8_t wave[100]{};    // the last spectrum sweep
     uint32_t waves=0;       // sweeps so far
+    uint16_t videoMhz=0;    // analog video: the best of the last round, 0 for none
+    uint8_t videoDb=0, videoSure=0, videoLines=0;    // its strength, 1 possible or 2 certain, and 52 or 62: 525 or 625 lines
     bool gps=false;         // a GPS receiver is being relayed
 };
 extern ScanState state;

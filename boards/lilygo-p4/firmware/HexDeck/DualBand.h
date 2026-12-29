@@ -59,6 +59,7 @@ inline bool modes=false;             // the scanner takes MODE commands
 inline bool names=false;             // MODE NAMES among them
 inline bool cams=false;              // MODE CAMS and long-range Remote ID
 inline bool wave=false;              // MODE WAVE: the spectrum
+inline bool fpv=false;               // MODE FPV: analog video
 inline char helper[24]="";           // a radio module's name from its last RADIO line
 inline uint32_t helperAt=0;
 inline Port helperPort=Port::Slot;
@@ -79,7 +80,13 @@ inline uint32_t trackAt=0;
 // 5 GHz has four levels per 20 MHz channel, 36 to 165, without the gaps.
 constexpr int Levels=100;
 constexpr uint8_t Channels5[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
-struct Sweep { uint8_t level[Levels]; bool five; };
+// For the video search the channels are those below, and the last 20 levels are empty.
+constexpr uint8_t ChannelsVideo[]={100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165,169,173,177};
+struct Sweep { uint8_t level[Levels]; bool five, video; };
+// An analog video transmitter: dB above the quiet; sure: its picture lines were
+// found, 525 or 625 of them. Otherwise it only sounds like one.
+struct Video { uint16_t mhz, lines; uint8_t db; bool sure; };
+inline live::Queue<Video,16> videos;
 inline live::Queue<Sweep,8> sweeps;
 inline int waveFault=0;              // the scanner's radio gave no samples: its reason
 
@@ -396,8 +403,12 @@ inline bool parseLive(char *s) {
         Sweep w;
         if (!f[2] || strlen(f[2])!=Levels) return true;
         for (int i=0;i<Levels;++i) w.level[i]=uint8_t(std::clamp(f[2][i]-'0',0,63));
-        w.five=*f[0]=='5'; waveFault=0;
+        w.five=*f[0]=='5'; w.video=*f[0]=='V'; waveFault=0;
         sweeps.put(w);
+    } else if (!strcmp(word,"FPV")) {           // FPV <MHz> <dB> <1|2> <0|525|625>
+        const int mhz=f[3]?atoi(f[0]):0;
+        if (mhz<5000 || mhz>6100) return true;
+        videos.put({uint16_t(mhz),uint16_t(atoi(f[3])),uint8_t(std::clamp(atoi(f[1]),0,63)),*f[2]=='2'});
     } else if (!strcmp(word,"WVERR")) {         // WVERR <code>
         waveFault=f[0]?atoi(f[0]):0;
     } else if (!strcmp(word,"TRK")) {           // TRK <rssi>
@@ -444,6 +455,7 @@ inline void handle(char *s,Port port) {
         names=strstr(name," names")!=nullptr;
         cams=strstr(name," cams")!=nullptr;
         wave=strstr(name," wave")!=nullptr;
+        fpv=strstr(name," fpv")!=nullptr;
         if (state!=State::Waiting) scannerPort=port;
         return;
     }
@@ -527,7 +539,7 @@ inline void setAssist(const char *name) {
 inline void setMode(const char *name) {
     if (!strcmp(mode,name)) return;
     snprintf(mode,sizeof(mode),"%s",name);
-    meshes.clear(); sweeps.clear();
+    meshes.clear(); sweeps.clear(); videos.clear();
     trackAt=0; waveFault=0;
     repeatMode();
 }
@@ -558,6 +570,7 @@ inline bool canListen() { return pretend || (present() && modes); }
 inline bool canName() { return pretend || (present() && names); }
 inline bool canSpot() { return pretend || (present() && cams); }
 inline bool canWave() { return pretend || (present() && wave); }
+inline bool canFpv() { return pretend || (present() && fpv); }
 inline bool canFar() { return canSpot() && scannerPort!=Port::Air; }    // MODE RIDL
 inline bool helpMesh() { return helping() && helperMesh; }
 inline bool helpFar() { return helping() && helperFar; }

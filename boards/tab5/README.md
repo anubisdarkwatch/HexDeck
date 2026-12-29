@@ -71,7 +71,7 @@ Open firmware/HexDeck/HexDeck.ino with Arduino-ESP32 3.3.7. Install [M5Unified](
 arduino-cli compile -b esp32:esp32:m5stack_tab5:ChipVariant=prev3,PSRAM=enabled --build-path build-tab firmware/HexDeck
 ~~~
 
-The source includes the eighteen icons in ToolIcons.h (drawn by `tools/art/icons.py`, packed by `tools/art/pack.py`) and packed artwork and font masks in DarkwatchAssets.h. Darkwatch.h draws the screens. GlyphRain.h animates 48 signs from Noto Sans Egyptian Hieroglyphs. The software targets an 80 ms frame interval and updates only changed cells. Each column has its own timing. Actual frame rate depends on hardware.
+The source includes the nineteen icons in ToolIcons.h (drawn by `tools/art/icons.py`, packed by `tools/art/pack.py`) and packed artwork and font masks in DarkwatchAssets.h. Darkwatch.h draws the screens. GlyphRain.h animates 48 signs from Noto Sans Egyptian Hieroglyphs. The software targets an 80 ms frame interval and updates only changed cells. Each column has its own timing. Actual frame rate depends on hardware.
 
 `bash build.sh` compiles the sketch and runs `package.py`, which checks the bootloader, partition table and app against the merged image and writes both release files and SHA256SUMS.txt. `bash tests/run.sh` runs the host tests.
 

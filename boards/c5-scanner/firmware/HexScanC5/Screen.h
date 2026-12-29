@@ -358,10 +358,45 @@ void waterfall() {
         for (int r=0;r<Rows;++r) plot(Left+x,Base+3+r,heat(past[r][c]));
     }
 }
+// Analog video: an obelisk for every stop, as tall as the signal there. Where video
+// was found it burns red to gold, and picture lines run over it.
+void obelisks(uint32_t now) {
+    constexpr int Stops=20, Base=63, Tall=34;
+    static float tall[Stops];
+    const bool sure=state.videoSure==2;
+    char buf[32];
+    if (state.videoMhz) {
+        snprintf(buf,sizeof(buf),"%u",state.videoMhz);
+        const int x=text(4,14,buf,assets::big,sure?Gold:Light);
+        text(x+3,14,"MHz",assets::tiny,Dim);
+        snprintf(buf,sizeof(buf),"+%u dB",state.videoDb);
+        text(x+3,25,buf,assets::tiny,Light);
+    } else text(4,18,state.waves?"No video heard":"First sweep...",assets::tiny,Light);
+    for (int i=0;i<Stops;++i) {
+        const int mhz=i<12?5500+20*i:5745+20*(i-12);
+        const uint8_t *v=state.wave+4*i;
+        const int most=std::max(std::max(v[0],v[1]),std::max(v[2],v[3]));
+        const bool here=state.videoMhz && abs(mhz-int(state.videoMhz))<=10;
+        tall[i]+=(std::clamp((most-6)*Tall/40,2,Tall)-tall[i])*.2f;
+        const int h=int(tall[i]), x=1+i*8;
+        for (int j=0;j<h;++j) {
+            const int half=j>h-3?h-1-j:3-(j*2)/std::max(h,1)/2, y=Base-j;      // a slim shaft with a point
+            for (int d=-half;d<=half;++d) {
+                uint16_t c=here?mix(Red,Gold,std::min(255,j*300/std::max(h,1))):mix(DeepRed,DarkGold,j*200/Tall);
+                if (here && sure && (y+int(now/60))%4==0) c=mix(c,Black,150);
+                if (d==-half) c=mix(c,Light,here?110:50);
+                plot(x+3+d,y,c);
+            }
+        }
+    }
+    fill(0,Base+1,W,1,DarkGold);
+    if (state.videoMhz) text(2,68,sure?(state.videoLines==52?"ANALOG VIDEO, NTSC":"ANALOG VIDEO, PAL"):"Steady wide signal",assets::tiny,sure?Red:Dim);
+    else { text(2,68,"5500",assets::tiny,Dim); text(W-2-width(assets::tiny,"5885 MHz"),68,"5885 MHz",assets::tiny,Dim); }
+}
 void listening(uint32_t now,uint32_t frame) {
     rain(40,frame);
     static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH",
-                                "DRONE ID","CAMERA FINDER","SPECTRUM 2.4","SPECTRUM 5"};
+                                "DRONE ID","CAMERA FINDER","SPECTRUM 2.4","SPECTRUM 5","FPV VIDEO"};
     char buf[32];
     text(2,0,names[int(state.mode)],assets::tiny,Gold);
     snprintf(buf,sizeof(buf),"CH %u",state.channel);
@@ -384,6 +419,7 @@ void listening(uint32_t now,uint32_t frame) {
         return;
     }
     if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { waterfall(); return; }
+    if (state.mode==Mode::Video) { obelisks(now); return; }
     if (state.mode==Mode::Track) {
         int rssi=state.trackRssi;
         static float needle=0;

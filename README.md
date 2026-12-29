@@ -4,6 +4,8 @@
 
 HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5, Elecrow CrowPanel Advanced 5″, Seeed reTerminal Sticky (e-paper), the pocket-size Seeed 1.47″ Touch Display with XIAO ESP32-S3 Plus, and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers, drones and plate cameras, grade Wi-Fi security, watch for deauth attacks, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
 
+**New in 2.8:** [FPV Video](#fpv-video) finds analog 5.8 GHz video from drones and wireless cameras with a C5 scanner. It passes host tests with made-up signals and has not met a real transmitter yet.
+
 **New in 2.7:** the CrowPanel uses a C5 scanner over Bluetooth, so a T-Dongle-C5 on any USB charger adds 5 GHz with no wires. Channel Map gains a live [spectrum waterfall](#channel-map) for 2.4 and 5 GHz. Both work on real hardware with that pair. Every board now says why joining Wi-Fi failed, and the CrowPanel can update its Wi-Fi chip.
 
 **New in 2.6:** a pocket HEXDECK for the Seeed Studio 1.47″ Touch Display powered by XIAO ESP32-S3 Plus. Its screen is only 33 × 18 mm, so it shows one thing at a time in large type: swipe or press a button for the next tool or page. It works on a real board; not every tool and add-on has been confirmed one by one. Nothing visible changes on the other boards.
@@ -49,7 +51,7 @@ Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, se
 
 ## Dual-band Wi-Fi: the C5 scanner add-on
 
-HEXDECK's own radios hear 2.4 GHz only. Add an ESP32-C5 board running the **HEXDECK C5 scanner** firmware and Wi-Fi Survey, the channel map, Watch Mode and Field Logger cover **2.4 and 5 GHz**. The scanner sweeps both bands without pause; HEXDECK asks it for each scan and shows “2.4 + 5 GHz” on the survey screen when it is connected. Unplug it and HEXDECK goes back to its own radio. Scanner firmware 2.0 also listens for deauths on both bands, drone Remote ID, Zigbee and Thread networks, and single 5 GHz access points for Signal Finder. Fake AP needs scanner firmware 2.2. Version 2.3 adds Camera Finder and long-range Bluetooth drones. Version 2.7 adds the Bluetooth link and Spectrum. 6 GHz (Wi-Fi 6E/7) is not possible: no ESP32 radio receives it.
+HEXDECK's own radios hear 2.4 GHz only. Add an ESP32-C5 board running the **HEXDECK C5 scanner** firmware and Wi-Fi Survey, the channel map, Watch Mode and Field Logger cover **2.4 and 5 GHz**. The scanner sweeps both bands without pause; HEXDECK asks it for each scan and shows “2.4 + 5 GHz” on the survey screen when it is connected. Unplug it and HEXDECK goes back to its own radio. Scanner firmware 2.0 also listens for deauths on both bands, drone Remote ID, Zigbee and Thread networks, and single 5 GHz access points for Signal Finder. Fake AP needs scanner firmware 2.2. Version 2.3 adds Camera Finder and long-range Bluetooth drones. Version 2.7 adds the Bluetooth link and Spectrum, and 2.8 FPV Video. 6 GHz (Wi-Fi 6E/7) is not possible: no ESP32 radio receives it.
 
 | Scanner board | Connects by | Download |
 | --- | --- | --- |
@@ -227,6 +229,14 @@ See your position and the satellites overhead.
 - A sky map places each satellite where it is, brighter with a stronger signal. Beside it: position, altitude, speed, direction and UTC time.
 - The LILYGO uses its built-in GPS. Other boards take a 3.3 V serial GPS on the link pins, or on a XIAO or DevKit C5 scanner.
 - The position feeds Field Logger, Drone ID and Tracker Finder.
+
+#### FPV Video
+Find analog 5.8 GHz video, as many FPV drones and wireless cameras send it. Needs a C5 scanner with version 2.8.
+- Sweeps 5490 to 5895 MHz. An obelisk stands for each 20 MHz, as tall as the signal there, in dB above the quiet.
+- A steady signal that moves over several MHz is listed as possible. Once its picture lines are found it turns red as analog video, NTSC or PAL, and boards with a speaker sound their alarm.
+- Each entry shows the frequency, within a few MHz, and the FPV channels near it, such as R5, A4 and B5.
+- It finds the transmitter, and does not show its picture.
+- Digital video (DJI, Walksnail, HDZero) looks like Wi-Fi to it and is not found; [Drone ID](#drone-id) covers drones that broadcast their identity. Channels outside the range, such as R8, E6 to E8 and L1 to L3, are out of the C5's reach.
 
 ### Settings
 

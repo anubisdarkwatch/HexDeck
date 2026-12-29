@@ -424,9 +424,29 @@ def camera():
     return ic
 
 
+def fpv():
+    # A watching screen with two aerials: a pyramid under a ruby sun, drawn in picture lines.
+    ic = Icon()
+    for s in (-1, 1):
+        ic.gold(ic.mask(lambda d: line(d, [(99 + s * 6, 66), (99 + s * 48, 20)], 7)), 3.2, dome=True)
+    ic.gold(ic.mask(lambda d: oval(d, 99, 62, 25, 13)), 5, dome=True)
+    for s in (-1, 1): ic.ruby(99 + s * 50, 18, 9, 4)
+    ic.gold(ic.mask(lambda d: (poly(d, [(56, 164), (76, 164), (66, 190), (40, 190)]), poly(d, [(142, 164), (122, 164), (132, 190), (158, 190)]))), 4)
+    box = lambda x, y, r: (lambda d: d.rounded_rectangle([x * S, y * S, (198 - x) * S, (234 - y) * S], r * S, fill=255))
+    ic.gold(ic.mask(box(12, 62, 22)), 8)
+    ic.enamel(ic.mask(box(26, 76, 13)))
+    ic.gold(ic.mask(lambda d: (box(30, 80, 10)(d), d.rounded_rectangle([32.6 * S, 82.6 * S, 165.4 * S, 151.4 * S], 8 * S, fill=0))), 1.3)
+    yy = np.mgrid[0:N, 0:N][0] / S
+    lines = (yy % 6.4) < 4.1
+    ic.gold(ic.mask(lambda d: poly(d, [(99, 92), (145, 147), (53, 147)])) & lines, 1.8)
+    ic.glow(ic.mask(lambda d: (line(d, [(40, 147), (50, 147)], 2.2), line(d, [(148, 147), (158, 147)], 2.2))), 4, .8)
+    ic.ruby(99, 104, 11, 4)
+    return ic
+
+
 ICONS = [('channel', channel), ('finder', finder), ('drone', drone), ('zigbee', bee), ('security', shield),
          ('tracker', scarab), ('deauth', alarm), ('lan', lan), ('gps', gps), ('guard', guard), ('fakeap', fakeap),
-         ('camera', camera)]
+         ('camera', camera), ('fpv', fpv)]
 if __name__ == '__main__':
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     only = sys.argv[2:]

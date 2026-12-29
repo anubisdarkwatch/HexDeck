@@ -161,5 +161,9 @@ int main() {
         assert(pages::hit(p,b.x+b.w/2,b.y+b.h/2)==pages::groups[p].tools[i].tool);
     }
     assert(pages::hit(0,2,2)==Tool::None);
+    char names[16];
+    assert(arsenal::videoNames(5806,names,sizeof(names)) && !strcmp(names,"R5 A4 B5"));
+    assert(arsenal::videoNames(5880,names,sizeof(names)) && !strncmp(names,"R7 F8 E5",8) && arsenal::videoNames(5665,names,sizeof(names)) && !strcmp(names,"E3"));
+    assert(!arsenal::videoNames(5630,names,sizeof(names)) && !names[0]);
     puts("Tracker, Remote ID, deauth, 802.15.4, GPS and layout tests passed.");
 }

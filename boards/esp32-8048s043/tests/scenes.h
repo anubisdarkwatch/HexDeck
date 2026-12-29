@@ -171,6 +171,26 @@ static void scenes(std::function<void(const char*)> shoot) {
     tools::tap(400,440); tools::tap(100,440); waving(); run(200); assert(!strcmp(dualband::mode,"WAVE5") && !tools::spectrum::kept && !tools::spectrum::held);
     tools::stop(); assert(!tools::spectrum::past && !dualband::mode[0]);
 
+    // FPV video: no scanner, one that cannot do it, a quiet band, then a drone and something unsure
+    dualband::heardAt=0; tools::fpv::open(); run(1500); shoot("fpv-noc5");
+    waving(); run(600); assert(!dualband::mode[0]); shoot("fpv-old");
+    auto seeing=[&] { char s[]="HXS1 HELLO T-Dongle-C5 2.8.0 2.4+5 modes names cams wave fpv"; dualband::handle(s,dualband::Port::Uart); };
+    seeing(); run(200); assert(!strcmp(dualband::mode,"FPV"));
+    auto video=[&](int drone,int other) {
+        char s[128]; int n=snprintf(s,sizeof(s),"HXS1 WV V 40 ");
+        for (int i=0;i<100;++i) s[n++]=char('0'+(i>=80?0:std::max({6+(i*7+int(clockMs/200))%5,drone?8+drone-6*std::max(0,abs(i-61)-3):0,other?8+other-6*std::max(0,abs(i-33)-2):0})));
+        s[n]=0; dualband::handle(s,dualband::Port::Uart);
+        if (drone) { snprintf(s,sizeof(s),"HXS1 FPV %d %d 2 525",5805+int(clockMs/200)%3,drone); dualband::handle(s,dualband::Port::Uart); }
+        if (other) { snprintf(s,sizeof(s),"HXS1 FPV 5665 %d 1 0",other); dualband::handle(s,dualband::Port::Uart); }
+        run(400);
+    };
+    for (int t=0;t<8;++t) { seeing(); video(0,0); } assert(tools::fpv::swept && !tools::fpv::count); shoot("fpv-quiet");
+    for (int t=0;t<4;++t) { seeing(); video(0,14); } assert(tools::fpv::count==1 && !tools::warnings); shoot("fpv-possible");
+    for (int t=0;t<12;++t) { seeing(); video(36,14); } assert(tools::fpv::count==2 && tools::warnings==1 && tools::fpv::list[0].v.lines==525); shoot("fpv");
+    { char s[]="HXS1 FPV 9999 20 2 525"; dualband::handle(s,dualband::Port::Uart); char u[]="HXS1 FPV 5800 20"; dualband::handle(u,dualband::Port::Uart); run(200); assert(tools::fpv::count==2); }
+    for (int t=0;t<45;++t) { seeing(); video(0,14); } assert(tools::fpv::count==2 && !tools::fpv::list[0].v.sure && tools::fpv::list[1].v.sure); shoot("fpv-gone");
+    tools::tap(100,440); assert(!tools::fpv::count); tools::stop(); assert(!dualband::mode[0]);
+
     // Security grades, with a copy-cat network
     struct { const char *n; int a; bool w; } nets[]={{"HomeNet",6,false},{"Office Mesh",7,false},{"Cafe Guest",0,false},{"Cafe Guest",3,false},
         {"NETGEAR-5G-ext",3,true},{"Printer",4,false},{"OldRouter",2,false},{"Lab",3,false},{"Upstairs",3,false},{"IoT",3,false},{"Tower",5,false},{"[Hidden]",3,false}};
