@@ -85,13 +85,6 @@ struct Link : Stream {
     int peek() override { uint8_t c; return in.peek(&c,1)?c:-1; }
 } link;
 
-// Remembers why the last connection ended, for the screen.
-int ended(ble_gap_event *e,void*) {
-    if (e->type==BLE_GAP_EVENT_CONNECT) ++state.joins;
-    if (e->type==BLE_GAP_EVENT_DISCONNECT) state.ended=e->disconnect.reason;
-    return 0;
-}
-ble_gap_event_listener listener;
 void join(uint16_t handle) {
     if (peer==handle) return;
     heardAt=joinedAt=millis(); greeted=false; wide=false; fresh=true; peer=handle;
@@ -116,8 +109,6 @@ void start() {
     capture::Fence fence;
     if (!BLEDevice::init(ShortName)) return;
     BLEServer *server=BLEDevice::createServer();
-    ble_gap_event_listener_unregister(&listener);
-    ble_gap_event_listener_register(&listener,ended,nullptr);
     server->setCallbacks(&onServer);
     server->advertiseOnDisconnect(false);          // hold() decides
     BLEService *service=server->createService(Service);

@@ -232,20 +232,10 @@ void wavesTick(uint32_t now) {
         stop=0;
         if (!sweep.taken) { put("HXS1 WVERR %d\n",state.trackRssi); sweep.begin(); return; }
         sweep.finish();
+        if (!sweep.ready()) return;
         char text[waves::Columns+1];
         sweep.write(text);
         put("HXS1 WV %c %d %s\n",five?'5':'2',sweep.highest,text);
-        state.waveLow=sweep.lowest; state.waveHigh=sweep.highest; state.waveTold=sweep.told;
-        {   // for now: the noise at eight of the gains heard so far, for the scanner's screen
-            int known[256], n=0;
-            for (int g=0;g<256;++g) if (sweep.noise[g]>waves::Sweep::None) known[n++]=g;
-            state.gainsKnown=n;
-            for (int i=0;i<8;++i) {
-                const bool any=n>=8 || i<n;
-                const int g=any?known[n>8?i*(n-1)/7:i]:0;
-                state.gainAt[i]=g; state.noiseAt[i]=any?int(sweep.noise[g]):0;
-            }
-        }
         memcpy(state.wave,sweep.level,sizeof(state.wave)); ++state.waves;
         return;
     }

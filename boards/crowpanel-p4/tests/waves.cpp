@@ -57,6 +57,15 @@ int main() {
         const int at=loudest(s); assert(abs(at-int((2464-2402)/.8f))<=1 && s.level[at]>Quiet+(slope==1?35:25));
         for (int c=0;c<Columns;++c) if (abs(c-at)>2) { if (s.level[c]<Quiet-6 || s.level[c]>Quiet+6) { printf("slope %d column %d level %d\n",slope,c,s.level[c]); return 1; } }
     }
+    // A few parts are far too quiet for their gain: the band does not light up.
+    {
+        Sweep s; s.open(false); int n=0;
+        for (int round=0;round<30;++round) {
+            for (int k=0;k<stops(false);++k) for (int i=0;i<6;++i) { air(0,0,++n%40==39?2:60); s.add(k,raw); }
+            s.finish(); assert(s.ready()==(round>=2));
+            if (s.ready()) for (int c=0;c<Columns;++c) if (s.level[c]>=14) { printf("round %d column %d level %d\n",round,c,s.level[c]); return 1; }
+        }
+    }
     // Should the samples carry no gain but something that keeps changing, it is not used.
     {
         Sweep s; s.open(false);

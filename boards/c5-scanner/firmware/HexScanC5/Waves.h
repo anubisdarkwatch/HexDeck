@@ -83,31 +83,38 @@ struct Sweep {
     int even=0, odd=0;                 // parts at one gain, and parts across a change
     int taken=0;
     float noise[256];                  // per gain, in dB; None: not known
+    uint8_t heardAt[256];              // how many parts it was learned from, up to 255
+    int sweeps=0;                      // finished since the band was opened
     float best[Columns];               // the strongest at each column, as a ratio to the noise
     float poor[Columns];               // the weakest in parts with a jump, for want of better
     int lowest=0, highest=0;           // the gains of the last sweep
     int from=255, to=0;
     uint8_t level[Columns];            // the finished sweep
 
-    void open(bool upper) { five=upper; told=true; even=odd=0; forget(); begin(); }
-    void forget() { std::fill(noise,noise+256,None); }
+    void open(bool upper) { five=upper; told=true; even=odd=sweeps=0; forget(); begin(); }
+    // The first sweeps only teach the noise.
+    bool ready() const { return sweeps>(five?1:2); }
+    void forget() { std::fill(noise,noise+256,None); memset(heardAt,0,sizeof(heardAt)); }
     void begin() {
         std::fill(best,best+Columns,0.f); std::fill(poor,poor+Columns,0.f);
         taken=0; from=255; to=0;
     }
-    // A little above the least that is heard at this gain. Traffic only ever adds to the noise.
+    // Near the least that is heard at this gain, as traffic only ever adds to the noise.
+    // A few parts are far too quiet, where the gain was just changing. One of them
+    // must not pull the noise down, or the whole band lights up: hence small steps.
     void learn(int gain,float heard) {
-        float &n=noise[gain];
+        float &n=noise[gain]; uint8_t &count=heardAt[gain];
+        const bool early=count<20;
         if (n==None) n=heard;
-        else if (heard<n) n-=std::max(.4f,(n-heard)/8);
-        else n+=.02f;
+        else if (heard<n) n-=early?std::max(.4f,(n-heard)/4):std::min(.4f,n-heard);
+        else n+=early?.2f:.04f;
+        if (count<255) ++count;
     }
     // At a low gain there may always be something on the air. But its noise is no
-    // higher than that of a higher gain, less the difference. A second table of
-    // gains starts at 80, and the two are not compared.
+    // higher than that of a higher gain, less the difference.
     float floor(int gain) const {
         float n=noise[gain];
-        for (int g=gain+1;g<(gain<80?80:256);++g) if (noise[g]!=None) {
+        for (int g=gain+1;g<256;++g) if (heardAt[g]>=20) {
             const float most=std::max(Least,noise[g]-Step*(g-gain));
             if (n==None || most<n) n=most;
         }
@@ -212,7 +219,7 @@ struct Sweep {
         // A chip that does not tell its gain has something else there, which changes all the time.
         const bool tells=even>=odd;
         if (tells!=told) { told=tells; forget(); }
-        even/=2; odd/=2;
+        even/=2; odd/=2; ++sweeps;
         begin();
     }
     // One character per level, from '0' up.

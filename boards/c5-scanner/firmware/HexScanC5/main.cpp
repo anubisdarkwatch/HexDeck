@@ -230,7 +230,6 @@ void setup() {
     screen::begin();
 #endif
     led(0,0,0);
-    state.reset=esp_reset_reason();
     survey::radioOn();
     air::start();
 }

@@ -42,14 +42,9 @@ struct ScanState {
     int meshCount=0;
     uint8_t air=0;          // Bluetooth: 1 can be found, 2 a HEXDECK is joining, 3 linked, 4 no advert
     uint32_t late=0, refused=0, restarts=0;  // channels that hung, channels not allowed, Wi-Fi restarts
-    volatile uint32_t joins=0;               // Bluetooth connections so far
-    volatile int ended=0;   // why the last one ended, as a NimBLE code
     bool joining=false;
-    int reset=0;            // esp_reset_reason_t of this start
     uint8_t wave[100]{};    // the last spectrum sweep
     uint32_t waves=0;       // sweeps so far
-    int waveLow=0, waveHigh=0; bool waveTold=true;          // the receiver's gains during that sweep
-    int gainsKnown=0, gainAt[8]{}, noiseAt[8]{};            // the noise at some of them
     bool gps=false;         // a GPS receiver is being relayed
 };
 extern ScanState state;

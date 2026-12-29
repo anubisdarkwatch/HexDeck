@@ -260,7 +260,7 @@ void ticker(uint32_t now) {
     static char line[400]="";
     static uint32_t built=~0u;
     static int lineWidth=1;
-    const uint32_t news=state.seq+state.late*4099+state.restarts*65537+state.joins*257+uint32_t(state.ended)*17;
+    const uint32_t news=state.seq;
     if (built!=news) {
         built=news;
         int len=0;
@@ -271,13 +271,6 @@ void ticker(uint32_t now) {
             len+=snprintf(line+len,sizeof(line)-len,"%s %s %d   ",n.ssid[0] ? n.ssid : "<hidden>",
                           n.channel>14 ? "5G" : "2.4",n.rssi);
             if (len>=(int)sizeof(line)-1) break;
-        }
-        // Trouble is worth reading out, whoever holds the dongle.
-        const bool crashed=state.reset>=4 && state.reset<=9 && state.reset!=8;       // panic, watchdogs, brownout
-        if (len<300 && (state.late || crashed || state.ended)) {
-            len=strlen(line);
-            snprintf(line+len,sizeof(line)-len,"[late %lu restarts %lu reset %d links %lu end %d]   ",
-                     (unsigned long)state.late,(unsigned long)state.restarts,state.reset,(unsigned long)state.joins,int(state.ended));
         }
         lineWidth=std::max(1,width(assets::tiny,line));
     }
@@ -371,8 +364,7 @@ void listening(uint32_t now,uint32_t frame) {
                                 "DRONE ID","CAMERA FINDER","SPECTRUM 2.4","SPECTRUM 5"};
     char buf[32];
     text(2,0,names[int(state.mode)],assets::tiny,Gold);
-    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) snprintf(buf,sizeof(buf),"%c%d-%d N%d",state.waveTold?'G':'X',state.waveLow,state.waveHigh,state.gainsKnown);
-    else snprintf(buf,sizeof(buf),"CH %u",state.channel);
+    snprintf(buf,sizeof(buf),"CH %u",state.channel);
     text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Red);
     fill(0,11,W,1,DarkGold);
     if (state.mode==Mode::Zigbee) {
@@ -391,14 +383,7 @@ void listening(uint32_t now,uint32_t frame) {
         text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
         return;
     }
-    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) {
-        waterfall();
-        for (int i=0;i<8;++i) {
-            snprintf(buf,sizeof(buf),"%d:%d",state.gainAt[i],state.noiseAt[i]);
-            text(2+i%4*40,i<4?12:22,buf,assets::tiny,Light);
-        }
-        return;
-    }
+    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { waterfall(); return; }
     if (state.mode==Mode::Track) {
         int rssi=state.trackRssi;
         static float needle=0;
