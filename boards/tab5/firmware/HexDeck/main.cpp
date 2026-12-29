@@ -11,6 +11,7 @@
 #include <esp_random.h>
 #include "FieldCard.h"
 #include "DualBand.h"
+#include "AirLink.h"
 #ifdef HEXDECK_C6
 #include "C6Radio.h"
 #endif
@@ -26,7 +27,7 @@ namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Spectrum, Fpv, Crowd };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -820,18 +821,21 @@ void settingsScreen() {
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,140,text);
     snprintf(text,sizeof(text),"Motion             %s",darkwatch::rain::enabled?"On: glyph rain and screen effects":"Off"); label(18,190,text);
     snprintf(text,sizeof(text),"Demo               %s",demo::enabled?"On: all data is made up":"Off"); label(18,240,text);
-    label(18,298,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
+    label(18,298,settingsNote.length()?settingsNote.c_str():tools::pairing::summary());
     label(18,348,"HEXDECK " HEXDECK_VERSION "   /   Tab5   /   Anubis Darkwatch");
-    button(0,114,"Logger");
-    button(114,114,"Watch");
-    button(228,114,"Motion",darkwatch::rain::enabled);
-    button(342,116,"Demo",demo::enabled);
-    button(458,114,"Touch");
-    button(572,114,"Update");
-    button(686,114,"Home");
+    button(0,100,"Logger");
+    button(100,100,"Watch");
+    button(200,100,"Motion",darkwatch::rain::enabled);
+    button(300,100,"Demo",demo::enabled);
+    button(400,100,"Touch");
+    button(500,100,"C5 Link",dualband::air::paired()>0);
+    button(600,100,"Update");
+    button(700,100,"Home");
 }
 #include "Updater.h"
 void settingsAction(int i) {
+    if (i==5) { settingsNote=""; tools::pairing::open(); return; }
+    if (i>5) --i;
     if (i>=6) { home(); return; }
     if (i==5) { updater::open(); return; }
     if (i==4) { openTest(); return; }
@@ -904,7 +908,7 @@ void tap(int x,int y) {
         watch::target();
     } else if (y>=420 && (page==Page::Settings || page==Page::Watch || page==Page::Services)) {
         int item=x/200;
-        if (page==Page::Settings) settingsAction(x*7/800);
+        if (page==Page::Settings) settingsAction(x*8/800);
         else if (page==Page::Watch) watch::action(item);
         else net::action(item);
     } else if (y>=420 && page==Page::Update) { updater::tap(x);
@@ -959,6 +963,8 @@ void setup() {
         darkwatch::rain::enabled=prefs.getBool("glyphRain",true);
     }
     tools::guard::load();
+    tools::pairing::load();
+    airlink::begin();
     darkwatch::boot::begin();
     touchReady=beginTouch();
     // Reading touch takes a moment on some panels, so it only gets some of the passes.
@@ -979,6 +985,7 @@ void loop() {
     if (ready) {
         ota::settle(millis());
         dualband::service();
+        airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update,BoardName);
         input();
         if (page==Page::Home) darkwatch::homeTick(homePage,millis());
         else if (tools::open(page)) tools::tick(millis());
