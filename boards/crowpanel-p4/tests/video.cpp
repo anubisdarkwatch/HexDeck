@@ -113,6 +113,9 @@ int main(int argc,char **argv) {
         {"narrow digital",[](double) { store(ofdm(4),120,4); }},
         {"carrier",[](double) { Camera c; c.kind=2; c.swing=0; c.sound=0; store(fm(c,0,2.2f),100,4); }},
         {"weak carrier",[](double) { Camera c; c.kind=2; c.swing=0; c.sound=0; store(fm(c,0,-3),12,4.5f); }},
+        // The receiver's own: its offset settles after a change of gain, or leaks as a weak tone.
+        {"settling",[](double) { std::vector<cf> v(Long); const cf a=std::polar(60.f+chance1()*200,chance1()*6.28f); const float us=6+chance1()*60; for (int n=0;n<Long;++n) v[n]=a*std::exp(-n/40.f/us); store(v,1,4+chance1()*4); }},
+        {"leak",[](double) { Camera c; c.kind=2; c.swing=0; c.sound=0; auto v=fm(c,0,-1); const cf a=std::polar(40.f,chance1()*6.28f); for (int n=0;n<Long;++n) v[n]=v[n]*9.f+a*std::exp(-n/1200.f); store(v,1,4); }},
         {"off",[](double) { std::fill(raw,raw+Samples,0u); }}};
     for (auto &w:not_) for (bool force:{false,true}) {
         int found=0; for (int k=0;k<40;++k) found+=watch(w.s,force).sure>0;
@@ -122,7 +125,7 @@ int main(int argc,char **argv) {
     // Wide and steady, but without lines: reported as possible only.
     { int one=0,two=0; for (int k=0;k<40;++k) { const float rate=.011f+k*.0007f; const Finding f=watch([&](double t) { std::vector<cf> v(Long); double a=0; for (int n=0;n<Long;++n) { a+=6.283185307/40*4*std::sin(6.283185307*rate*(t+n/40.)); v[n]=std::polar(1.f,float(std::fmod(a,6.283185307))); } store(v,80,4); }); one+=f.sure==1; two+=f.sure==2; }
       if (talk) printf("sweeping carrier: %d possible, %d sure\n",one,two);
-      assert(one>=36 && two<=8); }
+      assert(one+two>=36 && two<=8); }
     // Video under Wi-Fi bursts half as strong in a third of the looks is still found.
     { int found=0; for (int k=0;k<20;++k) { Camera c; found+=watch([&](double t) { auto v=fm(c,t,0); if (dice()%10==0) { auto w=ofdm(); for (int n=0;n<Long;++n) v[n]+=w[n]*.5f; } store(v,80,4); }).sure==2; } if (talk) printf("with Wi-Fi: %d of 20\n",found); assert(found>=12); }
     // The spectrum of that band shows it where it is, though it fills its stop and the

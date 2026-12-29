@@ -35,6 +35,8 @@ struct Look {
     float at[Looks];                   // us, when the snapshot began
     bool good[Looks];
     uint32_t began=0;
+    int16_t x[Samples], y[Samples];    // room to work in
+    float all[Looks*Slices];
 
     void begin() { taken=steady=0; }
     // cycles: the processor's clock when the snapshot began.
@@ -43,7 +45,6 @@ struct Look {
         if (!taken) began=cycles;
         const int me=taken++;
         at[me]=float(cycles-began)/perMicrosecond;
-        static int16_t x[Samples], y[Samples];
         // I in bits 0-9 and Q, negated, in bits 10-19, less the receiver's offset. That is
         // taken from the whole snapshot: an even part of a picture can stay at the
         // centre for a while, and would go with it.
@@ -114,18 +115,20 @@ struct Look {
         }
         return n && square/n-(all/n)*(all/n)>.75f*step/steps;
     }
-    Finding finish() const {
+    Finding finish() {
         Finding f;
         if (steady<taken*3/5 || steady<First) return f;
-        static float all[Looks*Slices]; int n=0;
+        int n=0;
         for (int k=0;k<taken;++k) if (good[k]) for (float v:freq[k]) all[n++]=v;
         auto at=[&](int i) { std::nth_element(all,all+i,all+n); return all[i]; };
-        const float low=at(n/20), high=at(n-1-n/20);
+        const float low=at(n/20), high=at(n-1-n/20), inner=at(n*4/5)-at(n/5);
         if (high-low<1.f) return f;    // a plain carrier
         f.mhz=(low+high)/2;
         const float ntsc=repeats(Line525), pal=repeats(Line625), by=chance(), best=std::max(ntsc,pal);
         if (best>.3f && best>by*1.4f) { f.sure=2; f.lines=ntsc>pal?525:625; }
-        else if (steady>=taken*4/5 && moves()) f.sure=1;
+        // Without lines it must really be wide most of the time. The receiver's own offset
+        // and weak tones stay close to one place, with a few stray values.
+        else if (steady>=taken*4/5 && inner>2.f && moves()) f.sure=1;
         return f;
     }
 };

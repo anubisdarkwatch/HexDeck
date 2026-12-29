@@ -233,7 +233,7 @@ See your position and the satellites overhead.
 #### FPV Video
 Find analog 5.8 GHz video, as many FPV drones and wireless cameras send it. Needs a C5 scanner with version 2.8.
 - Sweeps 5490 to 5895 MHz. An obelisk stands for each 20 MHz, as tall as the signal there, in dB above the quiet.
-- A steady signal that moves over several MHz is listed as possible. Once its picture lines are found it turns red as analog video, NTSC or PAL, and boards with a speaker sound their alarm.
+- A steady signal that moves over several MHz is listed as possible once it has stayed for three sweeps. Once its picture lines are found it turns red as analog video, NTSC or PAL, and boards with a speaker sound their alarm.
 - Each entry shows the frequency, within a few MHz, and the FPV channels near it, such as R5, A4 and B5.
 - It finds the transmitter, and does not show its picture.
 - Digital video (DJI, Walksnail, HDZero) looks like Wi-Fi to it and is not found; [Drone ID](#drone-id) covers drones that broadcast their identity. Channels outside the range, such as R8, E6 to E8 and L1 to L3, are out of the C5's reach.
