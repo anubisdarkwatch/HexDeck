@@ -81,7 +81,7 @@ int main(int argc,char **) {
     openTile(Tool::Wifi); run(3000); assert(page==Page::List);
     touch(160,60); assert(page==Page::Detail && focus==0); pagesOf("ap");
     for (int i=1;i<deck::leaves();++i) nextPage();
-    hit("Find signal"); assert(page==Page::Finder); run(9000); pagesOf("finding"); toHome();
+    hit("Find"); assert(page==Page::Finder); run(9000); pagesOf("finding"); toHome();
     openTile(Tool::Wifi); run(3000); touch(160,60); for (int i=1;i<deck::leaves();++i) nextPage();
     hit("Watch"); assert(page==Page::Watch); run(1000); pagesOf("watching"); toHome();
     openTile(Tool::Ble); run(3000); touch(160,60); assert(page==Page::Detail); pagesOf("advert"); touch(12,14); assert(page==Page::List); toHome();
@@ -100,6 +100,22 @@ int main(int argc,char **) {
     auto low=[](int i) { auto a=deck::keyAt(10+i); touch(a.x+a.w/2,a.y+a.h/2); };
     low(2); low(1); assert(!strcmp(net::typedSSID,"qu4y ")); low(0); sign('N'); assert(!strcmp(net::typedSSID,"qu4y N")); shoot("keys-typed");
     low(3); assert(net::passwordStep); touch(12,14); assert(page==Page::Network); toHome();
+
+    // Joining from the survey, and what is said when it fails.
+    AccessPoint ap{}; snprintf(ap.name,sizeof(ap.name),"Nile"); ap.security=WIFI_AUTH_WPA2_PSK; ap.channel=40;
+    auto dropped=[](int reason) { arduino_event_info_t e{}; e.wifi_sta_disconnected.reason=reason; WiFi.told(ARDUINO_EVENT_WIFI_STA_DISCONNECTED,e); };
+    auto join=[&] { net::joinAp(ap); assert(page==Page::Keyboard && net::passwordStep && !strcmp(net::typedSSID,"Nile")); strcpy(net::typedPass,"papyrus1"); run(100); shoot("join-password"); low(3); assert(page==Page::Join); };
+    bluetooth=false; count=0;
+    join(); dropped(8); run(500); assert(!net::joinTries);           // that was this side
+    dropped(15); run(500); assert(page==Page::Join); shoot("join-again"); dropped(15); dropped(15); run(7000);
+    assert(page==Page::Network && strstr(net::note.c_str(),"password") && strstr(net::note.c_str(),"(15)")); pagesOf("join-password-wrong"); toHome();
+    count=1; aps[0]=ap; join(); assert(!net::joinTries && net::joinOnly5); dropped(201); run(26000);
+    assert(page==Page::Network && strstr(net::note.c_str(),"5 GHz")); toHome();
+    aps[0].channel=6; join(); assert(!net::joinOnly5); WiFi.told(ARDUINO_EVENT_WIFI_STA_CONNECTED,{}); run(26000);
+    assert(page==Page::Network && strstr(net::note.c_str(),"IP address")); toHome();
+    join(); WiFi.link=0; run(26000); assert(strstr(net::note.c_str(),"No answer")); toHome();
+    snprintf(ap.name,sizeof(ap.name),"[Hidden]"); net::joinAp(ap); assert(page==Page::Keyboard && !net::passwordStep && !net::typedSSID[0]);
+    touch(12,14); toHome(); count=0;
 
     // Updating.
     tools::setDemo(true); WiFi.link=WL_CONNECTED;

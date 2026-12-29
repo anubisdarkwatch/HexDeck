@@ -40,7 +40,7 @@ unsigned esp_random() { static unsigned i=0; return ++i; }
 char folder[32]{};
 '''
 code += function('bool prepareFolder()', 'void readClock()')
-code += function('bool readProfile(', 'void connectProfile(')
+code += function('bool readProfile(', '// What the radio reports')
 code += r'''
 int main() {
     char ssid[33]{}, pass[64]{};

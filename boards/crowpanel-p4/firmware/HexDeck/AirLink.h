@@ -102,12 +102,20 @@ inline void hangUp() {
     if (step==Step::Connecting) ble_gap_conn_cancel();
     else if (handle!=BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(handle,BLE_ERR_REM_USER_CONN_TERM);
 }
+// Drops the link so that Wi-Fi has the radio to itself. tick() brings it back.
+inline void pause() {
+    if (step==Step::Up || step==Step::Finding) {
+        hungUp=true; hangUp();
+        for (int i=0;i<80 && step!=Step::Idle;++i) delay(10);
+    } else yield();
+    retryAt=millis()+3000;
+}
 // Call from loop(). free: no survey, download or network login is using the radio.
 inline void tick(uint32_t now,bool free,const char *name) {
     if (broke.exchange(false)) {
         dualband::airLine.length=0;
         dualband::lost(dualband::Port::Air);
-        retryAt=now+200;
+        if (int32_t(retryAt-now)<200) retryAt=now+200;     // unless it was put off on purpose
     }
     const Step at=step;
     const bool other=air::paired && memcmp(&target,&air::mine,sizeof(target));   // paired anew meanwhile

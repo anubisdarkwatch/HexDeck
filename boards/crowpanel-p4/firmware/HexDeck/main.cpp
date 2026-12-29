@@ -15,6 +15,7 @@
 #include "AirLink.h"
 #endif
 #include "Ota.h"
+#include "Join.h"
 #include "Makers.h"
 #include "Ward.h"
 #include <cstdarg>
@@ -194,7 +195,7 @@ void details() {
     snprintf(line,sizeof(line),"Signal    %d dBm",ap.rssi); label(18,304,line);
     snprintf(line,sizeof(line),"Security  %s",security(ap.security)); label(18,354,line);
     auto verb=tools::guard::verb(ap);
-    button(0,200,"Results"); button(200,200,"Find signal"); button(400,200,verb,!strcmp(verb,"Guarded")); button(600,200,"Home");
+    button(0,160,"Results"); button(160,160,brief("Find signal","Find")); button(320,160,verb,!strcmp(verb,"Guarded")); button(480,160,"Join"); button(640,160,"Home");
 
 }
 void scan();
@@ -389,7 +390,7 @@ void tick() {
 namespace net {
 bool mdns=false,chartPending=false;
 uint32_t since=0;
-String note;
+String note, joinNote;                  // joinNote: a second line, after a failed join
 int serviceType=0,serviceCount=0,serviceFirst=0;
 const char *types[]={"http","ipp","airplay"};
 void disconnect() {
@@ -403,7 +404,9 @@ void menu() {
     label(18,145,brief("For LAN tools, type Wi-Fi or use an SD profile.","LAN tools need a Wi-Fi login."));
     label(18,198,"On microSD: /HEXDECK/WIFI.TXT");
     label(18,238,brief("Line 1: exact SSID   Line 2: Wi-Fi password","Line 1: name, line 2: password"));
-    label(18,313,note.c_str());
+    label(18,joinNote.length()?290:313,note.c_str());
+    if (joinNote.length()) label(18,336,joinNote.c_str());
+    joinNote="";
     button(0,200,brief("Channel map","Channels")); button(200,200,"Type Wi-Fi"); button(400,200,"SD profile"); button(600,200,"Home");
 }
 #include "ChannelMap.h"
@@ -445,10 +448,39 @@ bool readProfile(char *ssid,char *pass) {
     if (!buf[0] || strlen(buf)>32 || size>63 || (size && size<8)) return false;
     strcpy(ssid,buf); strcpy(pass,second); return true;
 }
+// What the radio reports while joining. Written by the network task.
+std::atomic<int> joinReason{0},joinTries{0};
+std::atomic<bool> joinLinked{false};
+std::atomic<uint32_t> joinBroke{0};
+bool joinOnly5=false;
+int joinShown=0;
+void watchJoin() {
+    static bool watching=false;
+    if (watching) return;
+    watching=true;
+    WiFi.onEvent([](arduino_event_id_t id,arduino_event_info_t info) {
+        if (id==ARDUINO_EVENT_WIFI_STA_CONNECTED) { joinLinked=true; return; }
+        if (id!=ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
+        const int reason=info.wifi_sta_disconnected.reason;
+        if (reason==joining::Left) return;
+        joinLinked=false; joinReason=reason; joinBroke=millis(); joinTries=joinTries+1;
+    });
+}
 void connectProfile(const char *ssid,const char *pass) {
     page=Page::Join; header("JOIN WI-FI"); label(18,124,ssid,3);
     label(18,202,"Waiting for an IPv4 address..."); button(0,800,"Cancel");
+    present();
+    // This radio is 2.4 GHz only. Did the last survey hear the name there?
+    bool low=false,high=false;
+    if (!bluetooth) for (int i=0;i<count;++i) if (!strcmp(aps[i].name,ssid)) (aps[i].channel>14?high:low)=true;
+    joinOnly5=high && !low;
     if (!radio::station()) { note="Wi-Fi initialization failed."; menu(); return; }
+#ifdef HEXDECK_LINK_AIR
+    airlink::pause();                    // the link to the C5 scanner shares the radio
+#endif
+    watchJoin();
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);       // the strongest access point, not the first
+    joinReason=joinTries=joinShown=0; joinLinked=false; joinBroke=0; joinNote="";
     WiFi.setMinSecurity(pass[0]?WIFI_AUTH_WPA2_PSK:WIFI_AUTH_OPEN);
     WiFi.begin(ssid,pass[0]?pass:nullptr);
     since=millis();
@@ -461,7 +493,7 @@ void join() {
     memset(pass,0,sizeof(pass));
 }
 char typedSSID[33]{},typedPass[64]{};
-bool passwordStep=false;
+bool passwordStep=false,showPass=false;
 unsigned layout=0;
 const char *keys[] = {
     "1234567890qwertyuiopasdfghjkl-zxcvbnm.,_",
@@ -469,12 +501,18 @@ const char *keys[] = {
     "1234567890!@#$%^&*()[]{}<>;:'\",.?/\\|+=~`"
 };
 void wipeInput() {
-    memset(typedPass,0,sizeof(typedPass)); memset(typedSSID,0,sizeof(typedSSID));
+    showPass=false; memset(typedPass,0,sizeof(typedPass)); memset(typedSSID,0,sizeof(typedSSID));
 }
 void editLine() {
     display.fillRect(0,60,800,74,black);
     if (passwordStep) {
-        char text[80]; snprintf(text,sizeof(text),"Password: %u characters",(unsigned)strlen(typedPass));
+        // Tap the line to see the password. A long one shows its end.
+#ifdef HEXDECK_POCKET
+        showPass=true;                   // no line to tap, and typing is slow there
+#endif
+        char text[80]; const size_t n=strlen(typedPass), most=darkwatch::fx::Tiny?22:40;
+        if (showPass && n) snprintf(text,sizeof(text),"%s%s",n>most?"...":"",typedPass+(n>most?n-most:0));
+        else snprintf(text,sizeof(text),n?brief("Password: %u characters. Tap here to show","%u characters. Tap to show"):"Type the password",(unsigned)n);
         label(16,81,text);
     } else label(16,81,typedSSID[0]?typedSSID:"Type the network name",2);
 }
@@ -495,6 +533,7 @@ void editTap(int x,int y) {
     char *value=passwordStep?typedPass:typedSSID;
     size_t n=strlen(value),limit=passwordStep?63:32;
     char add=0;
+    if (passwordStep && y>=60 && y<134) { showPass=!showPass; editLine(); return; }
     if (y>=138 && y<398) {
         size_t i=(y-138)/65*10+x/80;
         if (i<strlen(keys[layout])) add=keys[layout][i];
@@ -517,11 +556,41 @@ void editTap(int x,int y) {
     editLine();
 }
 void tickJoin() {
+    const uint32_t now=millis();
+    const int tries=joinTries, reason=joinReason;
+    const auto kind=joining::kind(reason,joinLinked,joinOnly5);
     if (WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0) {
         note="Connected"; lan();
-    } else if (millis()-since>=18000) {
-        disconnect(); note="Join timed out. Check SSID, password and signal."; menu();
+    } else if (now-since>=25000 || (tries>=3 && now-since>=6000 && kind==joining::Kind::Password)) {
+        disconnect();
+        char line[64];
+        if (reason) snprintf(line,sizeof(line),"%s (%d)",joining::what(kind),reason);
+        else snprintf(line,sizeof(line),"%s",joining::what(kind));
+        note=line; joinNote=joining::advice(kind);
+#ifdef HEXDECK_POCKET
+        note=String(line)+" "+joining::advice(kind); joinNote="";       // text flows there
+#endif
+        menu();
+    } else {
+        if (tries!=joinShown) {
+            joinShown=tries;
+            char line[64]; snprintf(line,sizeof(line),"%s (%d)",joining::what(kind),reason);
+            display.fillRect(0,250,800,110,black);
+            label(18,262,line); label(18,306,"Trying again...");
+        }
+        // Some failures are not retried by the radio itself.
+        if (tries && !joinLinked && now-joinBroke>4000) { joinBroke=now; WiFi.reconnect(); }
     }
+}
+// From the survey: the name is known, only the password is left to type.
+void joinAp(const AccessPoint &ap) {
+    wipeInput(); note=joinNote="";
+    snprintf(typedSSID,sizeof(typedSSID),"%s",ap.name);
+    if (!strcmp(ap.name,"[Hidden]") || strchr(ap.name,'?')) {          // to be typed: "?" may stand for another sign
+        if (ap.name[0]=='[') typedSSID[0]=0;
+        passwordStep=false; layout=0; keyboard();
+    } else if (ap.security==WIFI_AUTH_OPEN) connectProfile(typedSSID,"");
+    else { passwordStep=true; layout=0; keyboard(); }
 }
 std::atomic<bool> pingBusy{false};
 std::atomic<int> pingMs{-1};
@@ -869,11 +938,12 @@ void tap(int x,int y) {
         if (y>=420 && x>=400) { settingsScreen(); return; }
         ++touchCount; testScreen(x,y);
     } else if (page == Page::Detail && y >= 420) {
-        int item=bluetooth?x/160:x<200?0:x<400?3:x<600?5:4;
+        int item=bluetooth?x/160:x<160?0:x<320?3:x<480?5:x<640?6:4;
         if (item==0) showList();
         else if (item==5) { tools::guard::press(aps[focus]); if (page==Page::Detail) details(); }
         else if (item==3) tools::findSelected();
         else if (item==4) home();
+        else if (item==6) net::joinAp(aps[focus]);
         else {
             int next=fieldPage+(item==1?-1:1);
             if (next>=0 && next<fieldPages) { fieldPage=next; details(); }

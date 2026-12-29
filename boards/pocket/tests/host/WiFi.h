@@ -7,6 +7,9 @@ constexpr int WIFI_SCAN_RUNNING=-1, WIFI_SCAN_FAILED=-2, WL_CONNECTED=3;
 struct wifi_ap_record_t { bool wps; };
 struct Address { uint32_t v=0; operator uint32_t() const { return v; } String toString() const { return "0.0.0.0"; } };
 inline uint32_t ntohl(uint32_t v) { return __builtin_bswap32(v); }
+enum arduino_event_id_t { ARDUINO_EVENT_WIFI_STA_CONNECTED, ARDUINO_EVENT_WIFI_STA_DISCONNECTED };
+struct arduino_event_info_t { struct { uint8_t reason; } wifi_sta_disconnected; };
+constexpr int WIFI_ALL_CHANNEL_SCAN=1;
 // Nothing on the air: every scan ends after a second without a result.
 struct FakeWifi {
     uint32_t began=0; int link=0;
@@ -24,6 +27,9 @@ struct FakeWifi {
     Address localIP() { return {}; } Address gatewayIP() { return {}; } Address subnetMask() { return {}; } Address dnsIP() { return {}; }
     void disconnect(bool,bool) { link=0; }
     void begin(const char*,const char*) {}
+    void (*told)(arduino_event_id_t,arduino_event_info_t)=nullptr;
+    void onEvent(void (*f)(arduino_event_id_t,arduino_event_info_t)) { told=f; }
+    void setScanMethod(int) {} bool reconnect() { return true; }
     void setMinSecurity(int) {} void persistent(bool) {} void setAutoReconnect(bool) {} void setScanTimeout(int) {}
 };
 inline FakeWifi WiFi;
