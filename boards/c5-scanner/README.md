@@ -41,13 +41,13 @@ The scanner also talks over Bluetooth LE, so it can sit on any USB charger with 
 - Wi-Fi and Bluetooth share the C5's single radio, so Deauth Alarm and Fake AP may miss some frames.
 - `RIDL` works as `RID` over Bluetooth, because long range needs the Bluetooth radio to itself.
 
-The link has passed a simulated test of both ends (`boards/crowpanel-p4/tests/air.cpp`) and has not run on hardware yet.
+A T-Dongle-C5 and a CrowPanel run this link on real hardware, reconnect by themselves and held it for 30 minutes with the spectrum running. Longer runs, and the XIAO and DevKit, are not confirmed.
 
 ### GPS relay (2.0)
 
 The XIAO and DevKit pass on a 3.3 V serial GPS (9600 baud), so a HEXDECK with one link port can have both. Connect the GPS module's TX to either pin: XIAO D4 / D5 (GPIO23 / GPIO24), DevKitC-1 v1.2 header J3 GPIO23 / GPIO24. The scanner only listens on them. The T-Dongle has no spare pins.
 
-The listening modes and the relay have not run on hardware yet.
+Of the listening modes, only the spectrum is confirmed on hardware. The relay has not run on hardware yet.
 
 ## T-Dongle-C5 screen
 
@@ -56,7 +56,9 @@ The listening modes and the relay have not run on hardware yet.
 - **Listening modes:** a radar with a red pulse and a counter for deauths, drones, camera signs or frames read, an energy meter for Zigbee channels, and a large signal reading for Signal Finder.
 - **BOOT button:** tap to switch to the five strongest networks with band tags and signal bars; hold for a second to replay the intro.
 
-**Spectrum (experimental).** `MODE WAVE` and `MODE WAVE5` measure how strong the air is at each frequency, whatever is transmitting. The samples come from a test block in the C5 that Espressif does not document. The [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) project found and described it; `Capture.h` is this project's own code, written from those hardware facts. Levels are relative to the noise floor, not calibrated.
+## Spectrum (2.7)
+
+`MODE WAVE` and `MODE WAVE5` measure how strong the air is at each frequency, whatever is transmitting. The samples come from a test block in the C5 that Espressif does not document. The [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) project found and described it; `Capture.h` is this project's own code, written from those hardware facts. The receiver always sets its own gain, so the scanner learns the noise at each gain and reports dB above it. The first two or three sweeps only teach it. Levels are not calibrated. Neighbouring stops are caught at different moments, so a burst can leave a small step between them. Both bands work on a T-Dongle-C5.
 
 `tools/preview/preview.cpp` renders the screen on a PC with made-up scan data, and `tools/make_assets.py` rebuilds `C5Assets.h` from the site's wordmark and glyph art.
 
@@ -65,7 +67,7 @@ The listening modes and the relay have not run on hardware yet.
 One message per line, `\n` terminated:
 
 ```
-scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams   every second
+scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave   every second
                   HXS1 STEP <channels done> <of>    (while a request waits)
                   HXS1 BEGIN <seq>
                   HXS1 AP <bssid> <channel> <rssi> <auth> <ssid> [w]   one per network; w: WPS on
@@ -83,7 +85,7 @@ scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 ZB <channel> <frames> <energy dBm>
                   HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>    Thread or Zigbee
                   HXS1 TRK <rssi>
-                  HXS1 WV <2|5> <gain> <100 levels as characters from '0', 1 dB apart>
+                  HXS1 WV <2|5> <highest gain met> <100 levels as characters from '0', 1 dB apart>
                   HXS1 WVERR <code>
 ```
 

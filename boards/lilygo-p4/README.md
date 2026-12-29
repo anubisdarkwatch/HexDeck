@@ -1,6 +1,6 @@
-# HEXDECK 2.6.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.7.0 · LILYGO T-Display-P4 AMOLED
 
-**2.6.0** changes nothing you can see on this board. It keeps the version in step with the others.
+**2.7.0** explains a failed Wi-Fi join: name not found, 5 GHz only, password not accepted, security type or no address. A network in Wi-Fi Survey has a **Join** button, and the typed password can be shown.
 
 2.4.0 changed nothing on this board. It kept the version in step with the others.
 
