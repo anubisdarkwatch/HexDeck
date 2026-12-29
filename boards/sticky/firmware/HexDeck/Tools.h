@@ -295,7 +295,19 @@ void open() {
 // different antennas bend this, so it is a hint and not a position.
 #ifdef HEXDECK_LINK_AIR
 bool mapped=false;                       // the map stands where the trace was
-float strong[3], atX=0, atY=0; uint32_t counted[3]{}; bool placed=false;
+float strong[3], atX=0, atY=0, goX=0, goY=0; uint32_t counted[3]{}; bool placed=false;
+// Readings swing by several dB while nothing moves. The middle one of the last
+// few drops the outliers, and the mean of those over some seconds stands still.
+constexpr int Kept=15;
+int8_t kept[3][Kept]; int keeps[3]{};
+void steady(int i,int rssi) {
+    if (!counted[i]) keeps[i]=0;
+    kept[i][keeps[i]++%Kept]=int8_t(rssi);
+    const int n=std::min(keeps[i],Kept);
+    int8_t sorted[Kept]; std::copy(kept[i],kept[i]+n,sorted); std::sort(sorted,sorted+n);
+    const float off=sorted[n/2]-strong[i];
+    strong[i]=n==1?rssi:strong[i]+off*std::max(std::fabs(off)>3?.3f:.05f,1.f/keeps[i]);      // far off: it has moved
+}
 bool several() { return dualband::team()>2 && !isBle && !demo::enabled; }
 void places(uint32_t now) {
     static uint32_t told=0;
@@ -321,7 +333,7 @@ void map(uint32_t now,bool full) {
     for (int i=0;i<3;++i) {
         auto &o=air::slots[i];
         if (!o.trackAt || now-o.trackAt>5000) { counted[i]=0; continue; }
-        if (counted[i]!=o.trackAt) { strong[i]=counted[i]?strong[i]+(o.track-strong[i])*.25f:o.track; counted[i]=o.trackAt; }
+        if (counted[i]!=o.trackAt) { steady(i,o.track); counted[i]=o.trackAt; }
         const float w=std::pow(10.f,strong[i]/20);
         sum+=w; x+=w*NodeX[i]; y+=w*NodeY[i]; ++heard;
         if (best<0 || strong[i]>strong[best]) best=i;
@@ -329,8 +341,10 @@ void map(uint32_t now,bool full) {
     const bool sure=heard==3;
     if (sure) {
         x/=sum; y/=sum;
-        if (!placed) { atX=x; atY=y; placed=true; }
-        atX+=(x-atX)*ease(.12f); atY+=(y-atY)*ease(.12f);
+        if (!placed) { atX=goX=x; atY=goY=y; placed=true; }
+        // It rests until the place has really changed, then glides there.
+        if (std::hypot(x-goX,y-goY)>14) { goX=x; goY=y; }
+        atX+=(goX-atX)*ease(.06f); atY+=(goY-atY)*ease(.06f);
     } else placed=false;
     const float beatR=fx::fraction(beat(now)/1800.f)*46;
     darkwatch::paint(MapX,MapY,MapW,MapH,[&](int px,int py)->uint16_t {
@@ -477,7 +491,7 @@ void draw(uint32_t now) {
         } else {
         int y=BoxY+Box/2+(Small?46:150);
         panel.fillRect(BoxX,y,Box,Title.height,black);
-        darkwatch::center(BoxX,y,Box,Title.height,word,darkwatch::measure(Title,word)<=Box?Title:Body,lost?sand:level>slow?gold:red);
+        darkwatch::center(BoxX,y,Box,Title.height,word,darkwatch::measure(Title,word)<=Box?Title:Body,lost?sand:level>slow || level>-42?gold:red);
         }
     }
     if (now-pointAt>=250) {

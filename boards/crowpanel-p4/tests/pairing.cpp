@@ -72,7 +72,17 @@ int main(int argc,char **argv) {
     tools::finder::target("Pharaoh 2G","A4:2B:B0:11:22:33",false,false,6,-60); run(300); assert(!strcmp(dualband::mode,"TRACK A4:2B:B0:11:22:33 6"));
     walk(-46,-63,-66,"map-one"); assert(tools::finder::mapped && tools::finder::atX<110 && tools::finder::atY>170);
     walk(-66,-52,-53,"map-two"); assert(tools::finder::atX>170);
-    walk(-60,-60,-60,"map-mid"); assert(std::fabs(tools::finder::atX-150)<12);
+    walk(-60,-60,-60,"map-mid"); walk(-60,-60,-60,"map-mid"); assert(std::fabs(tools::finder::atX-150)<16);
+    // Readings that swing by 5 dB leave the dot where it is. A real move does not take long.
+    tools::finder::target("Pharaoh 2G","A4:2B:B0:11:22:33",false,false,6,-60); run(300);
+    {   unsigned dice=7; auto swing=[&](int v) { dice=dice*1103515245+12345; return v+int(dice>>16)%11-5; };
+        auto feed=[&](int a,int b,int c) { third(); int v[]={a,b,c}; for (int k=0;k<3;++k) { char l[24]; snprintf(l,sizeof(l),"HXS1 TRK %d",swing(v[k])); dualband::handle(l,dualband::airPort(k)); } run(200); };
+        for (int i=0;i<60;++i) feed(-60,-48,-52);
+        float x0=1e9,x1=0,y0=1e9,y1=0;
+        for (int i=0;i<200;++i) { feed(-60,-48,-52); x0=std::min(x0,tools::finder::atX); x1=std::max(x1,tools::finder::atX); y0=std::min(y0,tools::finder::atY); y1=std::max(y1,tools::finder::atY); }
+        printf("The dot wandered %.0f x %.0f of 272.\n",x1-x0,y1-y0); fflush(stdout); assert(x1-x0<20 && y1-y0<20);
+        int took=0; while (tools::finder::atX>100 && took<200) { feed(-48,-60,-60); ++took; }
+        printf("It followed a real move after %.0f s.\n",took*.2); fflush(stdout); assert(took<50); }
     walk(-50,-60,0,"map-lost"); assert(!tools::finder::placed);
     da::slots[2].heardAt=0; da::slots[2].paired=false; both(); run(400); assert(!tools::finder::mapped); shoot("map-gone");
     da::slots[0].paired=true; tools::pairing::open(); tools::tap(100,450); assert(!da::slots[0].paired && !prefs.kept.count("airlink"));    // Forget

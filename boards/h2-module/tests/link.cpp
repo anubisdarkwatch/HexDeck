@@ -1,7 +1,7 @@
 // Runs the module's firmware against the host's link code, wired together.
 #include "stubs/Arduino.h"
 #include "../firmware/HexRadioH2/main.cpp"
-#include "../../crowpanel-p4/firmware/HexDeck/DualBand.h"
+#include "DualBand.h"
 #include <cassert>
 uint32_t clockMs=5000;
 int radioOn=0, radioChannel=0;
