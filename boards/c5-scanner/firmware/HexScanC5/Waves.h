@@ -69,70 +69,49 @@ inline void transform() {
     }
 }
 
-// Which way of setting the gain does the receiver follow? Its noise is measured
-// at some gains for each way, in dB; the noise has to rise with the gain.
-struct Trial {
-    static constexpr int Ways=4, Steps=4, Looks=8;
-    static constexpr int8_t gains[Steps]={10,25,40,55};
-    int8_t db[Ways][Steps]{};
-    uint32_t quiet[Looks*4]; int n=0;
-    void add(const uint32_t *raw) {
-        for (int part=0;part<4;++part,raw+=Fft) {
-            int32_t mi=0,mq=0; uint32_t sum=0;
-            for (int i=0;i<Fft;++i) { mi+=int32_t(raw[i]<<22)>>22; mq+=int32_t(raw[i]<<12)>>22; }
-            mi/=Fft; mq/=Fft;
-            for (int i=0;i<Fft;++i) { const int32_t a=(int32_t(raw[i]<<22)>>22)-mi, b=(int32_t(raw[i]<<12)>>22)-mq; sum+=a*a+b*b; }
-            if (n<Looks*4) quiet[n++]=sum;
-        }
-    }
-    void step(int way,int k) {
-        std::sort(quiet,quiet+n);
-        db[way][k]=n?int8_t(std::lround(10*std::log10(quiet[n/4]/float(Fft)+.1f))):-99;       // traffic is louder than the noise
-        n=0;
-    }
-    // The way with the widest rise, or 0 (automatic) if none is followed.
-    int best() const {
-        int way=0,most=11;
-        for (int w=1;w<Ways;++w) {
-            bool rises=true;
-            for (int k=0;k<Steps;++k) rises&=db[w][k]>-99 && (!k || db[w][k]>=db[w][k-1]-2);
-            const int rise=db[w][Steps-1]-db[w][0];
-            if (rises && rise>most) { most=rise; way=w; }
-        }
-        return way;
-    }
-};
-
 // One sweep in the making, and what is remembered from one to the next.
+//
+// The receiver sets its gain by itself, and none of the ways tried here changes
+// that: high in silence, low while something strong is on the air. But each sample
+// tells the gain it was taken at. So the noise is learned for every gain, and what
+// is heard counts by how far it lies above the noise of its own gain.
 struct Sweep {
-    bool five=false;
-    uint64_t power[Columns];           // at this stop: the strongest seen, averaged over the column's bins
-    uint64_t rough[Columns];           // the weakest seen in parts with a jump, for want of better
-    int clipped=0, taken=0;
-    bool steer=true;                   // false when the receiver sets its gain by itself
-    int gain=40, most=60, wait=0;
-    // The receiver is not equally sensitive at every stop, so each has its own noise floor.
     static constexpr float None=-99;
-    static constexpr int Most=64;
-    float base[sizeof(stops5)];        // per stop, in dB; None: not known
-    float best[Columns], poor[Columns];     // dB above the floor, from the stops so far
-    uint64_t quiet[2][Most]; int quiets[2];     // the floor of each part, without and with a jump
-    int at=-1;                         // the stop being listened to
-    uint32_t loud[256]; int levels=0;  // power per sample of the parts of this sweep
-    // How even the receiver is: the lowest and highest floor of the stops, and the
-    // widest range of floors at one of them, in dB. For the scanner's own screen.
-    float low=None, high=None, spread=0; int shownLow=0, shownHigh=0, shownSpread=0;
+    static constexpr float Step=.75f;  // dB per step of the gain, at the least
+    static constexpr float Least=26;   // rounding alone makes this much noise
+    bool five=false, told=true;        // told: the samples do carry their gain
+    int even=0, odd=0;                 // parts at one gain, and parts across a change
+    int taken=0;
+    float noise[256];                  // per gain, in dB; None: not known
+    float best[Columns];               // the strongest at each column, as a ratio to the noise
+    float poor[Columns];               // the weakest in parts with a jump, for want of better
+    int lowest=0, highest=0;           // the gains of the last sweep
+    int from=255, to=0;
     uint8_t level[Columns];            // the finished sweep
 
-    void open(bool upper) { five=upper; gain=std::min(40,most); wait=0; forget(); begin(); }
-    void forget() { std::fill(base,base+sizeof(stops5),None); }
+    void open(bool upper) { five=upper; told=true; even=odd=0; forget(); begin(); }
+    void forget() { std::fill(noise,noise+256,None); }
     void begin() {
-        std::fill(best,best+Columns,None); std::fill(poor,poor+Columns,None);
-        clipped=taken=levels=0; low=high=None; spread=0; at=-1;
+        std::fill(best,best+Columns,0.f); std::fill(poor,poor+Columns,0.f);
+        taken=0; from=255; to=0;
     }
-    void arrive(int stop) {
-        leave(); at=stop; quiets[0]=quiets[1]=0;
-        memset(power,0,sizeof(power)); memset(rough,0,sizeof(rough));
+    // A little above the least that is heard at this gain. Traffic only ever adds to the noise.
+    void learn(int gain,float heard) {
+        float &n=noise[gain];
+        if (n==None) n=heard;
+        else if (heard<n) n-=std::max(.4f,(n-heard)/8);
+        else n+=.02f;
+    }
+    // At a low gain there may always be something on the air. But its noise is no
+    // higher than that of a higher gain, less the difference. A second table of
+    // gains starts at 80, and the two are not compared.
+    float floor(int gain) const {
+        float n=noise[gain];
+        for (int g=gain+1;g<(gain<80?80:256);++g) if (noise[g]!=None) {
+            const float most=std::max(Least,noise[g]-Step*(g-gain));
+            if (n==None || most<n) n=most;
+        }
+        return n;
     }
     // The noise in one part: most of the band around a stop may be busy, but hardly all of it.
     static uint64_t hush() {
@@ -144,31 +123,6 @@ struct Sweep {
         }
         std::nth_element(some,some+7,some+n);
         return some[7];
-    }
-    // Turns what was heard at a stop into dB above the floor there.
-    void leave() {
-        if (at<0) return;
-        const int kind=quiets[0]?0:1, n=quiets[kind];
-        if (!n) { at=-1; return; }
-        uint64_t *const q=quiet[kind];
-        // The middle one: a few parts taken at another gain must not set the floor.
-        std::sort(q,q+n);
-        auto dB=[](uint64_t p) { return 10*std::log10(float(p)); };
-        const float now=dB(q[n/2]);
-        low=low==None?now:std::min(low,now); high=std::max(high,now);
-        spread=std::max(spread,dB(q[n*9/10])-dB(q[n/10]));
-        float &b=base[at];
-        b=b==None?now:b+std::clamp(now-b,-2.f,.3f);
-        float least=b;
-        for (float other:base) if (other!=None) least=std::min(least,other);
-        b=std::min(b,least+10);                 // a stop that never falls quiet does not become its own floor
-        const float lift=five?3.2f:5.9f;       // the strongest of many looks at noise lies this far above it
-        auto db=[&](uint64_t p) { return 10*std::log10(float(p))-b-lift; };
-        for (int c=0;c<Columns;++c) {
-            if (power[c]) best[c]=std::max(best[c],db(power[c]));
-            else if (rough[c]) poor[c]=poor[c]==None?db(rough[c]):std::min(poor[c],db(rough[c]));
-        }
-        at=-1;
     }
     // Samples as the radio delivers them: I in bits 0-9 and Q in bits 10-19, signed.
     // Its Q is negated. Taken as it is, every stop would come out mirrored.
@@ -182,12 +136,14 @@ struct Sweep {
     int add(int stop,const uint32_t *raw) {
         const Tables &t=tables();
         int good=0;
-        if (stop!=at) arrive(stop);
         for (int part=0;part<Samples/Fft;++part,raw+=Fft) {
             int32_t mi=0,mq=0;
+            int clipped=0; bool mixed=false;
+            int gain=raw[Fft/2]>>20&255;
             for (int n=0;n<Fft;++n) {
                 re[n]=int32_t(raw[n]<<22)>>22; im[n]=-(int32_t(raw[n]<<12)>>22);
                 clipped+=abs(re[n])>=510 || abs(im[n])>=510;
+                mixed|=int(raw[n]>>20&255)!=gain;
                 mi+=re[n]; mq+=im[n];
             }
             mi/=Fft; mq/=Fft;
@@ -204,11 +160,17 @@ struct Sweep {
                 re[n]=re[n]*t.hann[n]>>10; im[n]=im[n]*t.hann[n]>>10;
             }
             if (sum<2*Fft) continue;            // the receiver was off
-            if (levels<256) loud[levels++]=sum/Fft;
-            const bool jump=slow>sum/6;
+            ++(mixed?odd:even);
+            from=std::min(from,gain); to=std::max(to,gain);
+            if (!told) { gain=0; mixed=false; }
+            const bool jump=mixed || slow>sum/6;
             good+=!jump;
             transform();
-            if (quiets[jump]<Most) quiet[jump][quiets[jump]++]=hush();
+            const float heard=10*std::log10(float(hush()));
+            if (!jump && clipped<Fft/16) learn(gain,heard);
+            float under=floor(gain);
+            if (under==None) under=heard;
+            const float scale=std::pow(10.f,-under/10);
             for (int c=0;c<Columns;++c) {
                 Place p;
                 if (!seen(five,c,stop,p)) continue;
@@ -221,19 +183,23 @@ struct Sweep {
                 if (!bins) continue;
                 all=all/bins+1;
                 const int near=p.from>0?bin(p.from):p.to<0?-bin(p.to):0;       // the bin next to the centre
-                if (!jump || (near && all>4*415ull*slow/(near*near))) power[c]=std::max(power[c],all);
-                else if (!rough[c] || all<rough[c]) rough[c]=all;
+                const float ratio=float(all)*scale;
+                if (!jump || (!mixed && near && all>4*415ull*slow/(near*near))) best[c]=std::max(best[c],ratio);
+                else if (poor[c]==0 || ratio<poor[c]) poor[c]=ratio;
             }
         }
         ++taken;
         return good;
     }
     static int bin(int khz) { return int(std::floor(khz*float(Fft)/KHz+.5f)); }
-    // Turns the sweep into levels above the noise floor and sets the gain for the next.
+    // Turns the sweep into levels above the noise.
     void finish() {
-        leave();
+        const float lift=five?4.7f:7.4f;       // the strongest of many looks at noise lies this far above it
         float db[Columns];
-        for (int c=0;c<Columns;++c) db[c]=best[c]>None?best[c]:poor[c];
+        for (int c=0;c<Columns;++c) {
+            const float r=best[c]>0?best[c]:poor[c];
+            db[c]=r>0?10*std::log10(r)-lift:None;
+        }
         // What was left out at a stop's centre: loud on both sides means loud between.
         for (int c=0;c<Columns;++c) {
             const Place p=place(five,c);
@@ -242,16 +208,11 @@ struct Sweep {
             db[c]=std::max(db[c],std::min(db[left],db[right]));
         }
         for (int c=0;c<Columns;++c) level[c]=db[c]>None?uint8_t(std::clamp(int(std::lround(db[c]))+Quiet,1,Loudest)):0;
-        shownLow=int(low); shownHigh=int(high); shownSpread=int(spread+.5f);
-        std::nth_element(loud,loud+levels/4,loud+levels);
-        const uint32_t noise=levels?loud[levels/4]:0;
-        if (wait) --wait;
-        int next=gain;
-        if (clipped>taken*4) { next-=4; wait=20; }          // too loud: back off, and stay there a while
-        else if (noise<14) { if (!wait) next+=2; }
-        else if (noise>120) next-=2;
-        next=std::clamp(next,4,std::max(4,most));
-        if (steer && next!=gain) { gain=next; forget(); }
+        lowest=std::min(from,to); highest=to;
+        // A chip that does not tell its gain has something else there, which changes all the time.
+        const bool tells=even>=odd;
+        if (tells!=told) { told=tells; forget(); }
+        even/=2; odd/=2;
         begin();
     }
     // One character per level, from '0' up.

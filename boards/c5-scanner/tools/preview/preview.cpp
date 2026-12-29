@@ -40,7 +40,7 @@ int main(int argc,char **argv) {
             state.channel=m==Mode::Zigbee ? 11+fakeNow/220%16 : m==Mode::Track ? 40 : 6;
             state.alertAt=fakeNow-fakeNow%1700; state.trackRssi=-47;
             if (fakeNow/66!=(fakeNow-33)/66) {
-                ++state.waves; state.waveGain=40; state.way=2; { const int8_t t[4][4]={{33,33,34,33},{31,35,33,34},{2,12,27,42},{2,12,27,41}}; memcpy(state.trial,t,sizeof(t)); } state.waveLow=31; state.waveHigh=33; state.waveSpread=12;
+                ++state.waves; state.waveLow=22; state.waveHigh=62; state.gainsKnown=17; for (int i=0;i<8;++i) { state.gainAt[i]=22+i*40/7; state.noiseAt[i]=36+i*40/7; }
                 const int dice=int(state.waves*2654435761u>>24), at=m==Mode::Waves5?8:44, wide=m==Mode::Waves5?8:12;
                 for (int i=0;i<100;++i) state.wave[i]=dice&3 && abs(i-at)<wide ? 30+dice%9+(i*7+dice)%6 : dice&4 && abs(i-80)<wide/2 ? 22+(i+dice)%5 : 5+(i*13+dice*i)%9;
             }

@@ -36,23 +36,35 @@ int main() {
         Place p=place(five,c);
         assert(p.stop>=0 && p.stop<stops(five) && p.from>=-10000 && p.to<=10000 && Sweep::bin(p.to)-Sweep::bin(p.from)>=5);
     }
-    // A receiver that sets its own gain is not steered.
-    {
-        Sweep q; q.steer=false; const int was=q.gain;
-        for (int r=0;r<5;++r) { for (int k=0;k<stops(false);++k) { air(4000,0,.3f); q.add(k,raw); } q.finish(); }
-        assert(q.gain==was);
-        q.steer=true; for (int k=0;k<stops(false);++k) { air(4000,0,.3f); q.add(k,raw); } q.finish(); assert(q.gain!=was);
+    // The receiver turns its gain down while something strong is on the air. The noise
+    // keeps its place, and a signal is as far above it as it really is. Now and then
+    // the gain changes within a snapshot.
+    for (int slope:{1,2}) {
+        Sweep s; s.open(false);
+        for (int round=0;round<6;++round) {
+            for (int k=0;k<stops(false);++k) for (int i=0;i<6;++i) {
+                const float off=2464-2407-5*channel(false,k);
+                const bool near=std::fabs(off)<10, on=near && i%3;
+                const int gain=on?30:60-int(dice()%3);
+                const float g=std::pow(10.f,-(60-gain)*slope/20.f)*100;
+                air(1000*off,on?g*30:0,std::max(g,.3f),20);           // 30 dB above the noise's amplitude
+                for (int n=0;n<Samples;++n) raw[n]=(raw[n]&0xFFFFF)|uint32_t(i==4 && n<100?60:gain)<<20;
+                s.add(k,raw);
+            }
+            s.finish();
+        }
+        assert(s.told && s.lowest==30 && s.highest==60);
+        const int at=loudest(s); assert(abs(at-int((2464-2402)/.8f))<=1 && s.level[at]>Quiet+(slope==1?35:25));
+        for (int c=0;c<Columns;++c) if (abs(c-at)>2) { if (s.level[c]<Quiet-6 || s.level[c]>Quiet+6) { printf("slope %d column %d level %d\n",slope,c,s.level[c]); return 1; } }
     }
-    // The way of setting the gain that the receiver follows, or none.
+    // Should the samples carry no gain but something that keeps changing, it is not used.
     {
-        Trial t; assert(t.best()==0);
-        auto noise=[&](int way,std::initializer_list<float> v) { int k=0; for (float x:v) { for (int i=0;i<Trial::Looks;++i) { air(5000,i==3?200:0,x); t.add(raw); } t.step(way,k++); } };
-        noise(0,{12,12,12,12}); noise(1,{12,9,14,12}); assert(t.best()==0);
-        noise(2,{1,4,20,90}); noise(3,{2,4,20,60}); assert(t.best()==2 && t.db[2][3]-t.db[2][0]>30 && std::abs(t.db[0][0]-t.db[0][3])<=1);
-        noise(2,{1,30,20,90}); assert(t.best()==2 || t.best()==3); noise(2,{1,60,4,90}); assert(t.best()==3);
+        Sweep s; s.open(false);
+        for (int round=0;round<3;++round) { for (int k=0;k<stops(false);++k) { air(4000,k==5?200:0,5); for (auto &w:raw) w=(w&0xFFFFF)|(dice()&255)<<20; s.add(k,raw); } s.finish(); }
+        assert(!s.told && abs(loudest(s)-int((2466-2402)/.8f))<=1);
     }
     // A tone shows in its own column and nowhere else, across both bands.
-    Sweep s; s.most=60;
+    Sweep s;
     for (int mhz=2403;mhz<2482;mhz+=2) {
         s.open(false); sweep(s,mhz,60);
         int at=loudest(s), want=int((mhz-2402)/.8f);
@@ -79,7 +91,7 @@ int main() {
     for (int c=0;c<Columns;++c) { const float mhz=2402.4f+.8f*c; if (mhz<2450 || mhz>2474) assert(s.level[c]<Quiet+10); }
     for (int mhz=2453;mhz<2472;mhz+=2) assert(s.level[int((mhz-2402)/.8f)]>Quiet+15);
     // The receiver's offset jumps in some snapshots at every stop: nothing shows at the centres.
-    auto jumpy=[](int at,int by) { for (int n=at;n<Samples;++n) { auto up=[&](int s) { int v=int(raw[n]<<(22-s))>>22; return uint32_t(std::clamp(v+by,-512,511)&1023)<<s; }; raw[n]=up(0)|up(10)|40u<<20; } };
+    auto jumpy=[](int at,int by) { for (int n=at;n<Samples;++n) { auto up=[&](int s) { int v=int(raw[n]<<(22-s))>>22; return uint32_t(std::clamp(v+by,-512,511)&1023)<<s; }; raw[n]=up(0)|up(10)|(raw[n]&0xFF00000); } };
     for (bool all:{false,true}) {
         s.open(false);
         for (int k=0;k<stops(false);++k) for (int i=0;i<8;++i) { air(0,0,3); if (all || i<4) jumpy(100+97*i,40); const int good=s.add(k,raw); assert(all || i<4?good==3:good==4); }
@@ -108,19 +120,13 @@ int main() {
         if (mhz<2450 || mhz>2474) assert(s.level[c]<Quiet+10);
         if (mhz>2454 && mhz<2470) assert(s.level[c]>Quiet+12);
     }
-    // A receiver that is more sensitive at some stops than at others: no steps in the picture.
-    s.open(false);
-    for (int k=0;k<stops(false);++k) for (int i=0;i<6;++i) { air(4000,k==5 && i>3?100:0,k<4?12:3); s.add(k,raw); }
-    s.finish();
-    for (int c=0;c<Columns;++c) if (abs(c-int((2466-2402)/.8f))>2) assert(s.level[c]>=Quiet-5 && s.level[c]<=Quiet+5);
-    assert(abs(loudest(s)-int((2466-2402)/.8f))<=1 && s.level[loudest(s)]>Quiet+20);
-    // The gain did not take in some snapshots, or the receiver was off: the picture stays as it is.
+    // The receiver was off in one snapshot: the picture stays as it is.
     s.open(false);
     for (int round=0;round<3;++round) {
-        for (int k=0;k<stops(false);++k) for (int i=0;i<10;++i) { air(4000,k==5 && i==5?200:0,i%4==0?1.2f:i==7?0:12); if (i==7) std::fill(raw,raw+Samples,0u); s.add(k,raw); }
-        s.finish(); s.gain=40;
+        for (int k=0;k<stops(false);++k) for (int i=0;i<10;++i) { air(4000,k==5 && i==5?200:0,12); if (i==7) std::fill(raw,raw+Samples,0u); s.add(k,raw); }
+        s.finish();
         for (int c=0;c<Columns;++c) if (abs(c-int((2466-2402)/.8f))>2) assert(s.level[c]>=Quiet-5 && s.level[c]<=Quiet+6);
-        assert(s.level[loudest(s)]>Quiet+20 && s.shownSpread>=15);
+        assert(s.level[loudest(s)]>Quiet+20);
     }
     // Where every part has one, the weakest still stands in.
     s.open(true); air(0,0,3); for (int n:{100,356,612,868}) jumpy(n,40); assert(s.add(0,raw)==0); s.finish(); assert(s.level[0] && s.level[3]);
@@ -131,9 +137,8 @@ int main() {
     // Only noise and the receiver's offset: a flat floor at the quiet level.
     s.open(false); for (int i=0;i<5;++i) sweep(s,2440,0,3);
     for (int c=0;c<Columns;++c) assert(s.level[c]>=Quiet-6 && s.level[c]<=Quiet+6);
-    // Full scale does not overflow, and turns the gain down; silence turns it up.
-    s.open(false); const int before=s.gain; sweep(s,2440,700); assert(s.gain<before && s.level[loudest(s)]>50);
-    s.open(false); sweep(s,2440,0,.8f); assert(s.gain>40); for (int i=0;i<40;++i) sweep(s,2440,0,.8f); assert(s.gain==60);
+    // Full scale does not overflow.
+    s.open(false); sweep(s,2440,700); sweep(s,2440,700); assert(s.level[loudest(s)]>50);
     // Stops that were refused stay 0, and the line fits the link.
     s.open(true); air(0,0); s.add(0,raw); s.finish(); assert(s.level[3] && !s.level[4] && !s.level[99]);
     char text[Columns+1]; s.write(text); assert(strlen(text)==100 && text[99]=='0' && !strchr(text,' '));

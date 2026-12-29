@@ -48,8 +48,8 @@ struct ScanState {
     int reset=0;            // esp_reset_reason_t of this start
     uint8_t wave[100]{};    // the last spectrum sweep
     uint32_t waves=0;       // sweeps so far
-    int waveGain=0, waveLow=0, waveHigh=0, waveSpread=0;    // the receiver during that sweep
-    int8_t trial[4][4]{}; int way=0;        // noise at four gains for each way of setting them, and the way chosen
+    int waveLow=0, waveHigh=0; bool waveTold=true;          // the receiver's gains during that sweep
+    int gainsKnown=0, gainAt[8]{}, noiseAt[8]{};            // the noise at some of them
     bool gps=false;         // a GPS receiver is being relayed
 };
 extern ScanState state;

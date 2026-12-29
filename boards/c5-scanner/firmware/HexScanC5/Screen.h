@@ -371,7 +371,7 @@ void listening(uint32_t now,uint32_t frame) {
                                 "DRONE ID","CAMERA FINDER","SPECTRUM 2.4","SPECTRUM 5"};
     char buf[32];
     text(2,0,names[int(state.mode)],assets::tiny,Gold);
-    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) snprintf(buf,sizeof(buf),"%c%d F%d-%d S%d","ABCD"[state.way&3],state.waveGain,state.waveLow,state.waveHigh,state.waveSpread);
+    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) snprintf(buf,sizeof(buf),"%c%d-%d N%d",state.waveTold?'G':'X',state.waveLow,state.waveHigh,state.gainsKnown);
     else snprintf(buf,sizeof(buf),"CH %u",state.channel);
     text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Red);
     fill(0,11,W,1,DarkGold);
@@ -393,10 +393,9 @@ void listening(uint32_t now,uint32_t frame) {
     }
     if (state.mode==Mode::Waves || state.mode==Mode::Waves5) {
         waterfall();
-        for (int w=0;w<4;++w) {
-            const int8_t *v=state.trial[w];
-            snprintf(buf,sizeof(buf),"%c%d %d %d %d","ABCD"[w],v[0],v[1],v[2],v[3]);
-            text(w&1?82:2,w<2?12:22,buf,assets::tiny,w==state.way?Gold:Light);
+        for (int i=0;i<8;++i) {
+            snprintf(buf,sizeof(buf),"%d:%d",state.gainAt[i],state.noiseAt[i]);
+            text(2+i%4*40,i<4?12:22,buf,assets::tiny,Light);
         }
         return;
     }
