@@ -1694,7 +1694,8 @@ constexpr int Foot=Small?assets::small.height:assets::data.height, Step=Small?2:
 uint8_t *past=nullptr;               // Lines sweeps, the newest first
 int kept=0;
 bool five=false, held=false, news=false;
-float now_[N], top[N], busy[N];      // the curve, the highest level lately, and the average
+float now_[N], top[N];               // the curve, and the highest level lately
+float calm[N], busy[N];              // the level between bursts, and how far above it on average (above 18 if that is lower)
 uint16_t heat[64];
 void drop() { free(past); past=nullptr; kept=0; }
 void colours() {
@@ -1703,7 +1704,7 @@ void colours() {
                 v<50?fx::mix(red,gold,(v-36)*256/14):fx::mix(gold,light,(v-50)*256/14);
 }
 // The 20 MHz channel with the most going on, not the one with the tallest spike.
-// The last answer stays until another is clearly ahead.
+// Steady noise is no traffic. The last answer stays until another is clearly ahead.
 int named=0;
 int busiest() {
     int best=0; float most=-1, held=-1;
@@ -1714,7 +1715,7 @@ int busiest() {
         if (ch==named) held=sum;
         if (sum>most) { most=sum; best=ch; }
     }
-    if (held<0 || most>held+1.5f) named=best;
+    if (held<0 || most>held+1) named=best;
     return named;
 }
 void buttons() {
@@ -1726,7 +1727,7 @@ void open() {
     stop();
     past=static_cast<uint8_t*>(calloc(Lines,N));
     kept=named=0; news=true; held=false;
-    for (int i=0;i<N;++i) now_[i]=top[i]=busy[i]=0;
+    for (int i=0;i<N;++i) { now_[i]=top[i]=busy[i]=0; calm[i]=99; }
     colours();
     frame(Page::Spectrum,five?"SPECTRUM 5 GHz":"SPECTRUM 2.4 GHz",Tool::Channel);
     buttons();
@@ -1752,7 +1753,7 @@ void listen(uint32_t) {
         memmove(past+N,past,(Lines-1)*N);
         memcpy(past,s.level,N);
         kept=std::min(kept+1,Lines); news=true;
-        for (int i=0;i<N;++i) { top[i]=std::max(top[i]-.35f,float(s.level[i])); busy[i]+=(s.level[i]-busy[i])*.06f; }
+        for (int i=0;i<N;++i) { top[i]=std::max(top[i]-.35f,float(s.level[i])); calm[i]=std::min(calm[i]+.03f,float(s.level[i])); busy[i]+=(s.level[i]-std::min(calm[i],18.f)-busy[i])*.06f; }
     }
 }
 void draw(uint32_t now,bool text) {

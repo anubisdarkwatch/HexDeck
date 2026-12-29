@@ -71,6 +71,28 @@ int main() {
         s.finish();
         for (int c=0;c<Columns;++c) assert(s.level[c] && s.level[c]<=Quiet+6);
     }
+    // Strong bursts on channel 11 that make the receiver jump each time are still seen, with
+    // no spike beside them and no gap at the centre of a stop. The other half of the time is quiet.
+    s.open(false);
+    for (int k=0;k<stops(false);++k) for (int i=0;i<6;++i) {
+        std::fill(raw,raw+Samples,0u); std::normal_distribution<float> hiss(0,3); float x[Samples],y[Samples];
+        for (int n=0;n<Samples;++n) { x[n]=hiss(dice); y[n]=hiss(dice); }
+        bool heard=false;
+        if (i%2) for (int f=-28;f<=28;++f) {
+            const float off=2462-2407-5*channel(false,k)+f*.3125f; if (std::fabs(off)>11) continue;
+            heard=true; const float turn=float(dice()%628)/100;
+            for (int n=0;n<Samples;++n) { const float a=6.2831853f*off*n/40+turn; x[n]+=12*std::cos(a); y[n]-=12*std::sin(a); }
+        }
+        for (int n=0;n<Samples;++n) raw[n]=uint32_t(std::clamp(int(x[n]),-512,511)&1023)|uint32_t(std::clamp(int(y[n]),-512,511)&1023)<<10;
+        if (heard) for (int n:{100,356,612,868}) jumpy(n,n%512==100?120:-120);
+        s.add(k,raw);
+    }
+    s.finish();
+    for (int c=0;c<Columns;++c) {
+        const float mhz=2402.4f+.8f*c;
+        if (mhz<2450 || mhz>2474) assert(s.level[c]<Quiet+10);
+        if (mhz>2454 && mhz<2470) assert(s.level[c]>Quiet+12);
+    }
     // Where every part has one, the weakest still stands in.
     s.open(true); air(0,0,3); for (int n:{100,356,612,868}) jumpy(n,40); assert(s.add(0,raw)==0); s.finish(); assert(s.level[0] && s.level[3]);
     // A wide signal around the centre of a stop is no jump.

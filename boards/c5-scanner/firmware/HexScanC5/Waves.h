@@ -89,6 +89,8 @@ struct Sweep {
     // When the receiver changes its gain, its offset jumps. Such a jump looks like
     // a signal at the centre of the stop, several MHz wide. It gives itself away by
     // power in the averages of 0.8 us, where a Wi-Fi signal has next to none.
+    // Strong bursts cause these jumps, so what stands well above the jump's own
+    // spectrum, which falls with the square of the frequency, still counts.
     int add(int stop,const uint32_t *raw) {
         const Tables &t=tables();
         int good=0;
@@ -127,7 +129,8 @@ struct Sweep {
                 }
                 if (!bins) continue;
                 all=all/bins+1;
-                if (!jump) power[c]=std::max(power[c],all);
+                const int near=p.from>0?bin(p.from):p.to<0?-bin(p.to):0;       // the bin next to the centre
+                if (!jump || (near && all>4*415ull*slow/(near*near))) power[c]=std::max(power[c],all);
                 else if (!rough[c] || all<rough[c]) rough[c]=all;
             }
         }
@@ -138,6 +141,13 @@ struct Sweep {
     // Turns the sweep into levels above the noise floor and sets the gain for the next.
     void finish() {
         for (int c=0;c<Columns;++c) if (!power[c]) power[c]=rough[c];
+        // What was left out at a stop's centre: loud on both sides means loud between.
+        for (int c=0;c<Columns;++c) {
+            const Place p=place(five,c);
+            if (p.from>0 || p.to<0) continue;
+            const int left=five?c/4*4:std::max(c-1,0), right=five?c/4*4+3:std::min(c+1,Columns-1);
+            power[c]=std::max(power[c],std::min(power[left],power[right]));
+        }
         float db[Columns], sorted[Columns]; int heard=0;
         for (int c=0;c<Columns;++c) if (power[c]) sorted[heard++]=db[c]=10*std::log10(float(power[c]));
         if (heard) {
