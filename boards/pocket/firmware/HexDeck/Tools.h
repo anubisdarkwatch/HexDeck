@@ -1731,8 +1731,10 @@ void draw(uint32_t now,bool text) {
             auto &s=air::slots[me];
             const bool on=s.link==air::Link::Up;
             snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);
-            if (on && s.rssi) snprintf(c.badge,sizeof(c.badge),"%d",int(s.rssi)); else snprintf(c.badge,sizeof(c.badge),"%s",on?"LINKED":"...");
-            snprintf(c.note,sizeof(c.note),"%s",on?job(me,now):"Is it powered and near? It links by itself");
+            snprintf(c.badge,sizeof(c.badge),"%s",on?"LINKED":"...");
+            const char *what=on?job(me,now):"Is it powered and near? It links by itself";
+            if (on && s.rssi && strlen(what)<30) snprintf(c.note,sizeof(c.note),"%s. Signal %d",what,int(s.rssi));
+            else snprintf(c.note,sizeof(c.note),"%s",what);
             if (!on && s.where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d after %d.%d s. Trying on",int(s.tries),char(s.where),int(s.code),int(s.lasted)/1000,int(s.lasted)/100%10);
             if (doomed==me) { snprintf(c.note,sizeof(c.note),"Tap again to forget this one"); c.hot=true; }
         } else if (k-=own;room && k<air::count) {

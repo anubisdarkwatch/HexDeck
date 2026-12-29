@@ -55,7 +55,7 @@ A CrowPanel can link two scanners over Bluetooth. Pair the first, then tap the s
 - If one drops out, a survey that was running ends with what came in, and the other scanner takes over all channels.
 - An older scanner can be paired as the second but only stands by.
 
-This passes tests with a made-up Bluetooth stack. It has not run on hardware.
+A CrowPanel has linked a T-Dongle-C5 and a Waveshare ESP32-C5-Zero (DevKit firmware) at once. How long both links hold, and the merged survey, are not confirmed on hardware.
 
 ### GPS relay (2.0)
 
