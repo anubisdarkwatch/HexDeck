@@ -263,7 +263,7 @@ inline void tile(int group,int i) {
     text(b.x+247,b.y+102,e.note2,assets::small,sand);
 #endif
 }
-inline void control(int x,int w,const char *name,bool selected);
+inline void control(int x,int w,const char *name,bool selected,bool tab=false);
 inline void menu(int group,bool touchReady) {
     panel.fillScreen(black);
     masthead(touchReady);
@@ -271,14 +271,14 @@ inline void menu(int group,bool touchReady) {
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
 #ifdef HEXDECK_INK
     // Nothing moves here, so the wide tiles show one still of their strip.
-    for (int i=3;i<pages::groups[group].count;++i) if (pages::wide(group,i)) {
+    for (int i=pages::firstWide(group);i<pages::groups[group].count;++i) {
         auto t=tileBox(group,i);
         fx::strip(pages::groups[group].tools[i].tool,t.x+248,t.y+88,336,112,2600);
     }
 #endif
-    for (int i=0;i<4;++i)
-        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
-    rain::begin(millis(),std::min(6,pages::groups[group].count/3*3));
+    for (int i=0;i<=pages::Groups;++i)
+        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group,true);
+    rain::begin(millis(),pages::firstWide(group));
 }
 // Panel with cut corners: a bright corner edge, a fine rail and a flat
 // interior, so text drawn on the fill colour blends cleanly.
@@ -299,10 +299,10 @@ inline void bevel(int left,int top,int w,int h,uint16_t fill,uint16_t corner,uin
         return fill;
     });
 }
-inline void control(int x,int w,const char *name,bool selected) {
+inline void control(int x,int w,const char *name,bool selected,bool tab) {      // tab: one size for all in the row
     uint16_t bg=selected?wine:panelBlack;
     bevel(x+5,634,w-10,80,bg,selected?gold:red,selected?red:bronze);
-    const auto &face=hair>1 && measure(assets::title,name,1)<=w-34?assets::title:assets::nav;
+    const auto &face=hair>1 && !tab && measure(assets::title,name,1)<=w-34?assets::title:assets::nav;
     center(x,634,w,80,name,face,selected?light:gold,bg,1);
 }
 // Signal strength as ten rising bars, red when weak and warming to gold.
@@ -362,8 +362,8 @@ inline void homeTick(int group,uint32_t now) {
     auto b=tileBox(group,turn);
     bool small=!pages::wide(group,turn);
     icon(int(pages::groups[group].tools[turn].tool),b.x+(small?(b.w-assets::iconSize)/2:20),b.y+(small?7:21),pulse);
-    // The wide tiles take turns, so each frame draws one strip.
-    if (int i=3+(fx::frame&1);i<count && pages::wide(group,i)) {
+    // The wide tiles take turns, so each frame draws half of the strips.
+    for (int i=pages::firstWide(group)+(fx::frame&1);i<count;i+=2) {
         auto t=tileBox(group,i);
         fx::strip(pages::groups[group].tools[i].tool,t.x+248,t.y+146,336,60,now);
     }

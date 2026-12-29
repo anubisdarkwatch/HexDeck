@@ -73,6 +73,7 @@ struct Drone {
     uint8_t type=0, link=0;                        // link: a live::Rid::link
     bool airborne=false, located=false, pilot=false;
     bool emergency=false, faulty=false;            // faulty: its Remote ID has failed
+    bool spoof=false;                              // set by spoofs()
     double lat=0,lon=0,pilotLat=0,pilotLon=0;
     float alt=NAN,height=NAN,speed=NAN,heading=NAN;
     int rssi=0;
@@ -458,4 +459,104 @@ inline bool videoNames(int mhz,char *out,size_t size) {
         if (abs(b.mhz[k]-mhz)==off) used+=snprintf(out+used,size-used,"%s%c%d",given++?" ":"",b.letter,k+1);
     return out[0];
 }
+
+// ---- many names, one transmitter ----
+// Radio gear that pretends to be many devices sends them all from one place with
+// one power, so they arrive equally strong. Real ones are spread out.
+// Finds the most values that lie within `width` dB; low is the weakest of them.
+inline int together(int *rssi,int n,int width,int &low) {
+    std::sort(rssi,rssi+n);
+    int most=0; low=0;
+    for (int a=0,b=0;b<n;++b) {
+        while (rssi[b]-rssi[a]>width) ++a;
+        if (b-a+1>most) { most=b-a+1; low=rssi[a]; }
+    }
+    return most;
+}
+// Stronger than a 20 dBm transmitter can arrive from so far away: free space and
+// 12 dB on top, for good antennas and errors. Nothing is said below 300 m.
+inline bool tooStrong(double metres,int rssi) { return metres>=300 && rssi>-5-20*std::log10(metres); }
+// Marks drones that look made up: four or more equally strong ones, or one that
+// is too strong for where it says it is. Two that claim to be far apart cannot
+// both be close by. Returns how many; one: how many share a strength.
+constexpr int SwarmWidth=5, SwarmLeast=4;
+inline int spoofs(Drone *list,int n,const Fix *here,int &one) {
+    int rssi[32], low=0;
+    n=std::min(n,32);
+    for (int i=0;i<n;++i) rssi[i]=list[i].rssi;
+    one=together(rssi,n,SwarmWidth,low);
+    if (one<SwarmLeast) one=0;
+    int marked=0;
+    for (int i=0;i<n;++i) {
+        auto &d=list[i];
+        d.spoof=one && d.rssi>=low && d.rssi<=low+SwarmWidth;
+        if (d.located && here && tooStrong(distance(here->lat,here->lon,d.lat,d.lon),d.rssi)) d.spoof=true;
+        if (d.located) for (int k=0;k<n && !d.spoof;++k) if (k!=i && list[k].located) {
+            const double half=distance(list[k].lat,list[k].lon,d.lat,d.lon)/2;
+            d.spoof=tooStrong(half,d.rssi) && tooStrong(half,list[k].rssi);
+        }
+        marked+=d.spoof;
+    }
+    return marked;
+}
+
+// ---- Bluetooth popup spam ----
+// What an advert makes phones and computers nearby ask about.
+enum class Popup : uint8_t { None, Apple, Android, Windows, Samsung, Tag };
+constexpr int Popups=6;
+inline Popup popup(const uint8_t *p,int size) {
+    int n;
+    TrackerInfo tag;
+    if (tracker(p,size,tag)) return Popup::Tag;
+    if (auto d=field(p,size,0xFF,0x004C,n)) return n>=2 && (d[0]==0x07 || d[0]==0x0F)?Popup::Apple:Popup::None;
+    if (field(p,size,0x16,0xFE2C,n)) return n==3?Popup::Android:Popup::None;       // a model that offers to pair
+    if (auto d=field(p,size,0xFF,0x0006,n)) return n>=1 && d[0]==0x03?Popup::Windows:Popup::None;
+    if (auto d=field(p,size,0xFF,0x0075,n))
+        return n>=4 && ((d[0]==0x42 && d[1]==0x09) || (d[0]==0x01 && !d[1] && d[2]==0x02))?Popup::Samsung:Popup::None;
+    return Popup::None;
+}
+// Everyone heard in the last minute. An address that first shows up once the
+// listening has settled is new. Spam uses a new address for every few adverts.
+struct Crowd {
+    static constexpr int Max=160, Width=10, Floor=-84;       // below Floor every strength looks alike
+    static constexpr uint32_t Settle=6000, Window=10000, Keep=60000;
+    struct One { uint32_t key,first,last; int8_t rssi; Popup kind; bool fresh; } list[Max];
+    int count=0;
+    uint32_t began=0;
+    // Set by judge(), over the last ten seconds:
+    int fresh=0, strong=0, same=0, low=0, mid=0;             // new ones; loud enough to judge; equally strong, mid: how strong
+    int kinds[Popups]={};                                    // popups among the equally strong
+    int level=0;                                             // 1 possible, 2 likely
+    void start(uint32_t now) { count=fresh=strong=same=low=level=0; began=now; }
+    bool settled(uint32_t now) const { return now-began>=Settle; }
+    void hear(uint32_t key,int rssi,Popup kind,uint32_t now) {
+        int i=0;
+        while (i<count && list[i].key!=key) ++i;
+        if (i==count) {
+            if (count==Max) { for (int k=i=0;k<Max;++k) if (int32_t(list[k].last-list[i].last)<0) i=k; }
+            else ++count;
+            list[i]={key,now,now,int8_t(rssi),kind,settled(now)};
+        }
+        auto &o=list[i];
+        o.last=now; o.rssi=int8_t((o.rssi*3+rssi)/4);
+        if (kind!=Popup::None) o.kind=kind;
+    }
+    static bool counts(const One &o,uint32_t now) { return o.fresh && now-o.first<Window; }
+    void judge(uint32_t now) {
+        for (int i=0;i<count;) if (now-list[i].last>Keep) list[i]=list[--count]; else ++i;
+        static int rssi[Max];
+        fresh=strong=0;
+        for (int i=0;i<count;++i) if (counts(list[i],now)) { ++fresh; if (list[i].rssi>=Floor) rssi[strong++]=list[i].rssi; }
+        same=together(rssi,strong,Width,low);
+        std::fill(kinds,kinds+Popups,0);
+        int sum=0;
+        for (int i=0;i<count;++i) if (inside(list[i],now)) { ++kinds[int(list[i].kind)]; sum+=list[i].rssi; }
+        mid=same?sum/same:0;
+        const int asks=same-kinds[0];
+        // In a street new devices come at every strength, and few ask for anything.
+        const bool one=same*3>=strong*2;
+        level=!one?0:(same>=12 && asks*2>=same) || same>=25?2:(same>=9 && asks*2>=same) || same>=18?1:0;
+    }
+    bool inside(const One &o,uint32_t now) const { return counts(o,now) && o.rssi>=std::max(low,Floor) && o.rssi<=low+Width; }
+};
 }

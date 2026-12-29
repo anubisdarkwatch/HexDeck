@@ -127,6 +127,29 @@ void drones() {
         r.message[0]=0x42; put(r.message+2,int32_t(299770000+k*4000)); put(r.message+6,int32_t(311310000+k*7000));
         live::rids.put(r);
     }
+    // After half a minute a gadget makes up six more, all from one spot.
+    for (int k=0;k<6;++k) if (beat>150 && (beat+k)%5==0) {
+        live::Rid r{};
+        for (int i=0;i<6;++i) r.mac[i]=k*31+i*7+90;
+        r.link=live::Wifi; r.rssi=-47+wobble(1); r.message[0]=0x02; r.message[1]=0x12;
+        snprintf(reinterpret_cast<char*>(r.message+2),21,"FAKE%d%05d",k+1,k*7919%99991);
+        live::rids.put(r);
+    }
+}
+// People pass by; then a gadget floods the air with popups for a while.
+void crowd() {
+    auto say=[](uint32_t who,int rssi,std::initializer_list<int> bytes) {
+        live::Advert a{}; const uint32_t m[2]={darkwatch::fx::scramble(who),darkwatch::fx::scramble(who+77)};
+        memcpy(a.mac,m,6); a.mac[0]|=0xC0; a.random=true; a.rssi=rssi;
+        for (int b:bytes) a.payload[a.length++]=b;
+        live::offer(a);
+    };
+    for (int k=0;k<18;++k) if ((beat+k)%7==0) say(100+k,-48-int(darkwatch::fx::scramble(k+5)%46)+wobble(2),{2,1,6,3,3,0x2C,0xFE});
+    if (beat%14==0) say(1000+beat,-60-int(darkwatch::fx::scramble(beat)%34),{2,1,6,5,0xFF,0x4C,0,0x10,1});
+    if (beat%220>45 && beat%220<140) for (int k=0;k<2;++k) {
+        if (beat%5) say(5000+beat*2+k,-46+wobble(2),{2,1,6,7,0xFF,0x4C,0,0x0F,5,0xC1,k});
+        else say(5000+beat*2+k,-46+wobble(2),{2,1,6,6,0x16,0x2C,0xFE,0xCD,k,1});
+    }
 }
 void kicks() {
     if (beat%2) return;
@@ -234,6 +257,7 @@ void feed(uint32_t now) {
     case Page::Cams: cameras(); break;
     case Page::Spectrum: spectrum(); break;
     case Page::Fpv: video(); break;
+    case Page::Crowd: crowd(); break;
     default: break;
     }
 }

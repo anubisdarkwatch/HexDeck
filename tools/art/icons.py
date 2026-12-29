@@ -444,9 +444,31 @@ def fpv():
     return ic
 
 
+def crowd():
+    # Three royal heads that are all the same one, under the waves they send.
+    ic = Icon()
+    def head(cx, cy, k):
+        at = lambda pts: [(cx + x * k, cy + y * k) for x, y in pts]
+        hood = lambda d: (oval(d, cx, cy - 22 * k, 29 * k, 30 * k), poly(d, at([(-29, -24), (29, -24), (42, 40), (24, 46), (-24, 46), (-42, 40)])))
+        ic.gold(ic.mask(hood), 5 * k)
+        yy = np.mgrid[0:N, 0:N][0] / S
+        rows = ((yy - cy) % (9 * k)) < 3.2 * k
+        inner = ic.mask(lambda d: (oval(d, cx, cy - 22 * k, 25 * k, 26 * k), poly(d, at([(-25, -24), (25, -24), (37, 37), (22, 42), (-22, 42), (-37, 37)]))))
+        ic.enamel(inner & rows)
+        ic.gold(ic.mask(lambda d: oval(d, cx, cy - 7 * k, 19 * k, 25 * k)), 4 * k, dome=True)
+        ic.enamel(ic.mask(lambda d: oval(d, cx, cy - 7 * k, 15 * k, 21 * k)))
+        ic.glow(ic.mask(lambda d: (oval(d, cx - 7 * k, cy - 10 * k, 4 * k, 2.4 * k), oval(d, cx + 7 * k, cy - 10 * k, 4 * k, 2.4 * k))), 4, .9)
+        ic.gold(ic.mask(lambda d: poly(d, at([(-5, 19), (5, 19), (3, 40), (-3, 40)]))), 2)
+        ic.ruby(cx, cy - 46 * k, 6.5 * k, 3)
+    for r in (34, 50, 66):
+        ic.glow(ic.mask(lambda d: d.arc([(99 - r) * S, (78 - r) * S, (99 + r) * S, (78 + r) * S], 232, 308, fill=255, width=int(3 * S))), 4, .7)
+    head(45, 138, .92); head(153, 138, .92); head(99, 128, 1.18)
+    return ic
+
+
 ICONS = [('channel', channel), ('finder', finder), ('drone', drone), ('zigbee', bee), ('security', shield),
          ('tracker', scarab), ('deauth', alarm), ('lan', lan), ('gps', gps), ('guard', guard), ('fakeap', fakeap),
-         ('camera', camera), ('fpv', fpv)]
+         ('camera', camera), ('fpv', fpv), ('crowd', crowd)]
 if __name__ == '__main__':
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     only = sys.argv[2:]

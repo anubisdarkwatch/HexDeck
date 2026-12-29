@@ -251,9 +251,9 @@ inline void menu(int group,bool touchReady) {
     masthead(touchReady);
     markIndex=-1;
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
-    for (int i=0;i<4;++i)
+    for (int i=0;i<=pages::Groups;++i)
         control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
-    rain::begin(millis(),std::min(6,pages::groups[group].count/3*3));
+    rain::begin(millis(),pages::firstWide(group));
 }
 // Panel with cut corners: a bright corner edge, a fine rail and a flat
 // interior, so text drawn on the fill colour blends cleanly.
@@ -325,8 +325,8 @@ inline void homeTick(int group,uint32_t now) {
     auto b=tileBox(group,turn);
     bool small=!pages::wide(group,turn);
     icon(int(pages::groups[group].tools[turn].tool),b.x+(small?(b.w-assets::iconSize)/2:20),b.y+(small?7:21),pulse);
-    // The wide tiles take turns, so each frame draws one strip.
-    if (int i=3+(fx::frame&1);i<count && pages::wide(group,i)) {
+    // The wide tiles take turns, so each frame draws half of the strips.
+    for (int i=pages::firstWide(group)+(fx::frame&1);i<count;i+=2) {
         auto t=tileBox(group,i);
         fx::strip(pages::groups[group].tools[i].tool,t.x+248,t.y+146,336,60,now);
     }

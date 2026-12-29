@@ -154,6 +154,63 @@ int main() {
     assert(twins(0,3) && twins(3,0) && !twins(0,0) && !twins(3,6) && !twins(0,9));
     assert(range(-20)==0 && range(-120)==1);
 
+    // Spoofed drones: four or more equally strong, or too strong for their place
+    {
+        auto drones=[](std::vector<int> rssi) { std::vector<Drone> d(rssi.size()); for (size_t i=0;i<d.size();++i) d[i].rssi=rssi[i]; return d; };
+        int one=0; Fix at; at.valid=true; at.lat=48; at.lon=11;
+        auto d=drones({-48,-48,-48,-51,-49,-47,-80}); assert(spoofs(d.data(),7,nullptr,one)==6 && one==6 && !d[6].spoof && d[3].spoof);
+        d=drones({-58,-69,-80,-81}); assert(!spoofs(d.data(),4,nullptr,one) && !one);
+        d=drones({-60,-61,-62}); assert(!spoofs(d.data(),3,nullptr,one));
+        auto put=[](Drone &x,double lat) { x.located=true; x.lat=lat; x.lon=11; };
+        d=drones({-50,-75}); put(d[0],48.05); put(d[1],48.01);        // 5.6 km and 1.1 km away
+        assert(spoofs(d.data(),2,&at,one)==1 && d[0].spoof && !d[1].spoof && !spoofs(d.data(),2,nullptr,one));
+        d=drones({-50,-52}); put(d[0],48.05); put(d[1],48.01); assert(spoofs(d.data(),2,nullptr,one)==2);  // 4.4 km apart, both close
+        d=drones({-50}); put(d[0],48.0005); assert(!spoofs(d.data(),1,&at,one));
+        assert(tooStrong(1000,-60) && !tooStrong(1000,-70) && !tooStrong(200,-20));
+        std::vector<Drone> many(40); spoofs(many.data(),40,&at,one); assert(one==32);
+    }
+    // Popup adverts
+    {
+        auto kind=[](const Bytes &a) { for (size_t n=0;n<a.size();++n) popup(Bytes(a.begin(),a.begin()+n).data(),n); return popup(a.data(),a.size()); };
+        assert(kind({2,1,6,7,0xFF,0x4C,0,0x0F,5,0xC1,3})==Popup::Apple && kind({6,0xFF,0x4C,0,0x07,0x19,1})==Popup::Apple);
+        assert(kind({6,0xFF,0x4C,0,0x10,5,1})==Popup::None && kind({6,0x16,0x2C,0xFE,1,2,3})==Popup::Android && kind({5,0x16,0x2C,0xFE,0,0})==Popup::None);
+        assert(kind({6,0xFF,6,0,3,0,0x80})==Popup::Windows && kind({6,0xFF,6,0,1,9,0x20})==Popup::None);
+        assert(kind({7,0xFF,0x75,0,0x42,9,0x81,2})==Popup::Samsung && kind({7,0xFF,0x75,0,0x42,4,1,2})==Popup::None && kind({4,0x16,0xED,0xFE,2})==Popup::Tag);
+    }
+    // Crowd Alarm: rooms, streets and stations stay quiet, whatever the seed
+    {
+        uint32_t dice=1;
+        auto roll=[&](int n) { dice=dice*1664525u+1013904223u; return int((dice>>8)%n); };
+        struct Someone { uint32_t key; int rssi, every; uint32_t from, till; Popup kind; };
+        auto place=[&](int seed,int residents,int perMinute,bool spam,int spamEvery,int spamRssi,bool asks,int &worst,uint32_t &firstAlarm) {
+            dice=seed*7919+13;
+            std::vector<Someone> all; uint32_t key=1;
+            auto strength=[&] { return -45-roll(28)-roll(28); };
+            for (int i=0;i<residents;++i) all.push_back({key++,strength(),200+roll(roll(4)?1800:9000),0,120000,roll(12)?Popup::None:Popup::Apple});
+            for (int i=0;i<perMinute*2;++i) { uint32_t from=roll(120000); all.push_back({key++,strength(),300+roll(2500),from,from+5000+roll(30000),roll(12)?Popup::None:Popup::Apple}); }
+            static Crowd c; c.start(0); worst=0; firstAlarm=0;
+            for (uint32_t now=0;now<90000;now+=100) {
+                for (auto &s:all) if (now>=s.from && now<s.till && roll(s.every)<100) c.hear(s.key,s.rssi-3+roll(7),s.kind,now);
+                if (spam && now>=30000 && now<60000 && !(now%spamEvery)) c.hear(0x80000000u+now,spamRssi-3+roll(7),asks?Popup::Apple:Popup::None,now);
+                if (!(now%300)) { c.judge(now); if (c.level>worst) worst=c.level; if (c.level==2 && !firstAlarm) firstAlarm=now; }
+            }
+            return c.level;
+        };
+        int worst, unsure=0; uint32_t at;
+        for (int seed=0;seed<40;++seed) {
+            place(seed,12,2,false,0,0,false,worst,at); assert(!worst);              // at home
+            place(seed,60,30,false,0,0,false,worst,at); assert(!worst);             // a street
+            place(seed,110,70,false,0,0,false,worst,at); assert(worst<2); unsure+=worst;   // a station
+            assert(!place(seed,40,12,true,400,-50,true,worst,at) && worst==2 && at>30000 && at<37500);     // gone again by the end
+            place(seed,40,12,true,700,-72,true,worst,at); assert(worst==2);         // slower and farther
+            place(seed,40,12,true,200,-55,false,worst,at); assert(worst==2);        // unknown adverts, many of them
+        }
+        printf("Crowd Alarm: %d of 40 stations called possible, none likely.\n",unsure);
+        assert(unsure<=2);
+        Crowd c; c.start(0); for (int i=0;i<400;++i) c.hear(i,-50,Popup::None,100+i); c.judge(600); assert(c.count==Crowd::Max && !c.fresh && !c.level);
+        c.judge(70000); assert(!c.count);
+    }
+
     // Home layout: tiles stay on screen, apart, and above the tabs
     for (int p=0;p<pages::Groups;++p) for (int i=0;i<pages::groups[p].count;++i) {
         auto b=pages::box(p,i);
@@ -161,6 +218,8 @@ int main() {
         assert(pages::hit(p,b.x+b.w/2,b.y+b.h/2)==pages::groups[p].tools[i].tool);
     }
     assert(pages::hit(0,2,2)==Tool::None);
+    int tools=0; for (auto &g:pages::groups) tools+=g.count; assert(tools==int(Tool::None)-1);     // all but Settings
+    assert((pages::Groups+1)*pages::TabW==800);
     char names[16];
     assert(arsenal::videoNames(5806,names,sizeof(names)) && !strcmp(names,"R5 A4 B5"));
     assert(arsenal::videoNames(5880,names,sizeof(names)) && !strncmp(names,"R7 F8 E5",8) && arsenal::videoNames(5665,names,sizeof(names)) && !strcmp(names,"E3"));
