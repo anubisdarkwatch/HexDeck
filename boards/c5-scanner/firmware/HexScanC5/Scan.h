@@ -12,6 +12,7 @@ struct Net {
     uint8_t auth;          // wifi_auth_mode_t
     char ssid[33];
     bool wps;
+    bool old;              // heard in the survey before, not in this one
 };
 
 // What the radio is doing. Everything but Scan is asked for by a HEXDECK 2.0.

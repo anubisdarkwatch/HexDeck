@@ -97,6 +97,16 @@ int main() {
     assert(state.late>=3 && state.restarts); fake::revives=true; assert(rounds(2,90000) && state.count==73);
     // And a HEXDECK can link while Wi-Fi hangs for good.
     fake::revives=false; fake::wifiHangs=true; answers=true; da::paired=true; pass(24000); assert(da::link==da::Link::Up);
+    // A channel whose beacons were lost: a second turn in the same survey, or the last survey's networks once.
+    fake::wifiHangs=false; fake::refuse=0;
+    auto whole=[&] { while (state.scanning) survey::tick(clockMs+=20,true); do survey::tick(clockMs+=20,true); while (!state.scanning); int s=0; while (state.scanning) { survey::tick(clockMs+=20,true); s=std::max(s,survey::step); } return s; };
+    auto on=[](int ch,bool old) { int n=0; for (int i=0;i<state.count;++i) n+=state.nets[i].channel==ch && state.nets[i].old==old; return n; };
+    whole(); const int all=state.count;
+    fake::deaf=11; fake::misses=1; assert(whole()==survey::Channels+1 && state.count==all && on(11,false)==2);
+    fake::deaf=40; fake::misses=2; whole(); assert(state.count==all && on(40,true)==2 && on(40,false)==0);
+    fake::misses=4; whole(); assert(on(40,true)==0 && on(40,false)==0 && state.count==all-2);     // gone for good
+    fake::misses=0; whole(); assert(state.count==all); fake::wifiHangs=true;
+    while (!fake::hearing) survey::tick(clockMs+=20,true);
     // A mode does not wait for a hung channel for long.
     int waited=0; while (!survey::halt(clockMs)) { clockMs+=20; waited+=20; } assert(waited<=1000 && !state.scanning);
     puts("Bluetooth link checks passed.");

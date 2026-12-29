@@ -162,7 +162,7 @@ void progress() {
     const int step=state.scanning?survey::step:0;
     if (step/5==told) return;
     told=step/5;
-    if (step) for (auto &p:ports) if (p.waiting) p.io->printf("HXS1 STEP %d %d\n",step,survey::Channels);
+    if (step) for (auto &p:ports) if (p.waiting) p.io->printf("HXS1 STEP %d %d\n",std::min(step,survey::Channels),survey::Channels);
 }
 
 // ---- GPS relay ----

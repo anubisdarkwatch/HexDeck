@@ -14,7 +14,7 @@ On the DevKitC-1, GPIO11 and GPIO12 are wired to the on-board USB-UART bridge, w
 
 ## What it does
 
-The C5 scans passively, 150 ms per channel, across 2.4 GHz and every 5 GHz channel its regulatory setting allows (about 6 s per sweep), then starts again straight away. It keeps the 128 strongest networks of each sweep. A HEXDECK request is answered with the next finished sweep, on the port it came in on, so a result is never more than one sweep old.
+The C5 scans passively, 150 ms per channel, across 2.4 GHz and every 5 GHz channel its regulatory setting allows (about 6 s per sweep), then starts again straight away. While it serves a HEXDECK over Bluetooth, which shares its radio, it listens for 250 ms per channel. Channels that turn up unexpectedly empty get a second turn, and a network missed once stays listed for that one sweep. It keeps the 128 strongest networks of each sweep. A HEXDECK request is answered with the next finished sweep, on the port it came in on, so a result is never more than one sweep old.
 
 It talks on these ports at once, and over Bluetooth (below): the USB serial port (USB-Serial-JTAG, so plugging the T-Dongle into a laptop shows the same lines) and the UART link, both at 115200 baud 8N1.
 
