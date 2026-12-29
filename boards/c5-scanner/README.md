@@ -64,7 +64,7 @@ Of the listening modes, only the spectrum is confirmed on hardware. The relay ha
 
 ## Analog video (2.8)
 
-`MODE FPV` looks for analog FM video on channels 100 to 177, 5490 to 5895 MHz. It takes four snapshots per channel, and 32 where those show a signal of constant strength, which Wi-Fi and digital video do not have. It is reported as possible if its frequency also moves by more than 1 MHz. A snapshot lasts 26 µs, less than a picture line, so `Video.h` lays all of them on top of each other by the processor's clock: if they fit at 63.56 or 64 µs, they are the lines of an NTSC or PAL picture. That arithmetic passes `crowpanel-p4/tests/video.cpp` with made-up video, Wi-Fi, digital video, plain carriers and noise. It has not met a real transmitter yet.
+`MODE FPV` looks for analog FM video on channels 100 to 177, 5490 to 5895 MHz. It takes four snapshots per channel, and 32 where those show a signal of constant strength, which Wi-Fi and digital video do not have. It is reported as possible if its frequency also stays spread over more than 2 MHz, in three sweeps in a row. A snapshot lasts 26 µs, less than a picture line, so `Video.h` lays all of them on top of each other by the processor's clock: if they fit at 63.56 or 64 µs, they are the lines of an NTSC or PAL picture. That arithmetic passes `crowpanel-p4/tests/video.cpp` with made-up video, Wi-Fi, digital video, plain carriers and noise. The sweep runs on a T-Dongle-C5; it has not met a real transmitter yet.
 
 That a C5 can receive such video at all was shown by [C5VRX](https://github.com/colonelpanichacks/C5VRX); no code of it is used here.
 
