@@ -170,6 +170,7 @@ float ease(float step) { return darkwatch::rain::enabled?step:1; }
 int sweep(uint32_t now,unsigned period=3600) {
     return darkwatch::rain::enabled?int((now%period)*256/period):-1;
 }
+fx::Blip dots[84];           // one tool draws at a time, and the CYDs and the Core2 are short of memory
 fx::Blip blip(const uint8_t *key,int n,float r,uint16_t color,bool strong) {
     // Radios here cannot tell direction: the angle only keeps marks apart.
     float a=(arsenal::hash(key,n)%628)/100.f, R=Box*.5f*(.10f+.76f*r);
@@ -1275,7 +1276,8 @@ void listen(uint32_t now) {
 void draw(uint32_t now,bool text) {
     // Every radio is a dot. A caught one wears its names as a ring of rubies.
     constexpr int Most=ward::Roster::Max+3*ward::Slots;
-    static fx::Blip b[Most]; int n=0, caught=0;
+    static_assert(Most<=int(std::size(dots)),"room for every dot");
+    auto &b=dots; int n=0, caught=0;
     for (int i=0;i<roster.count;++i) caught+=roster.list[i].caught();
     for (int pass=0;pass<2;++pass) for (int i=0;i<roster.count;++i) {
         auto &r=roster.list[i];
@@ -1402,7 +1404,8 @@ void listen(uint32_t now) {
 void draw(uint32_t now,bool text) {
     // A likely camera is a ruby inside a turning ring, like a lens being focused.
     constexpr int Ring=6;
-    static fx::Blip b[Max*(Ring+1)]; int n=0, likely=0;
+    static_assert(Max*(Ring+1)<=int(std::size(dots)),"room for every dot");
+    auto &b=dots; int n=0, likely=0;
     for (int i=0;i<count;++i) {
         auto &c=list[i];
         bool sure=info(c).likely, live=now-c.last<20000;
@@ -1493,7 +1496,8 @@ void finish() {
     guard::newcomers=newcomers();
 }
 void draw(uint32_t now,bool text) {
-    static fx::Blip b[arp::Max];
+    static_assert(arp::Max<=int(std::size(dots)),"room for every dot");
+    auto &b=dots;
     for (int i=0;i<arp::found;++i) {
         // The angle is the last part of the address: .0 at the top, clockwise.
         auto &h=arp::hosts[i];
@@ -1977,7 +1981,8 @@ void listen(uint32_t now) {
 }
 void draw(uint32_t now,bool text) {
     constexpr int Most=48;
-    static fx::Blip b[Most];
+    static_assert(Most<=int(std::size(dots)),"room for every dot");
+    auto &b=dots;
     int n=0;
     // The newest are at the end of the list, and they matter most.
     for (int i=here.count-1;i>=0 && n<Most;--i) {

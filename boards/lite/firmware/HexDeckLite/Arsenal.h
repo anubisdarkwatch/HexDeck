@@ -464,7 +464,7 @@ inline bool videoNames(int mhz,char *out,size_t size) {
 // Radio gear that pretends to be many devices sends them all from one place with
 // one power, so they arrive equally strong. Real ones are spread out.
 // Finds the most values that lie within `width` dB; low is the weakest of them.
-inline int together(int *rssi,int n,int width,int &low) {
+inline int together(int8_t *rssi,int n,int width,int &low) {
     std::sort(rssi,rssi+n);
     int most=0; low=0;
     for (int a=0,b=0;b<n;++b) {
@@ -481,7 +481,7 @@ inline bool tooStrong(double metres,int rssi) { return metres>=300 && rssi>-5-20
 // both be close by. Returns how many; one: how many share a strength.
 constexpr int SwarmWidth=5, SwarmLeast=4;
 inline int spoofs(Drone *list,int n,const Fix *here,int &one) {
-    int rssi[32], low=0;
+    int8_t rssi[32]; int low=0;
     n=std::min(n,32);
     for (int i=0;i<n;++i) rssi[i]=list[i].rssi;
     one=together(rssi,n,SwarmWidth,low);
@@ -544,7 +544,7 @@ struct Crowd {
     static bool counts(const One &o,uint32_t now) { return o.fresh && now-o.first<Window; }
     void judge(uint32_t now) {
         for (int i=0;i<count;) if (now-list[i].last>Keep) list[i]=list[--count]; else ++i;
-        static int rssi[Max];
+        int8_t rssi[Max];
         fresh=strong=0;
         for (int i=0;i<count;++i) if (counts(list[i],now)) { ++fresh; if (list[i].rssi>=Floor) rssi[strong++]=list[i].rssi; }
         same=together(rssi,strong,Width,low);
