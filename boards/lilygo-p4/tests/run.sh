@@ -14,3 +14,4 @@ for t in panel ink advertisement watch dualband arsenal ward ota boot screens ai
   ASAN_OPTIONS=detect_leaks=0 "$tmp/$t" "$@"
 done
 python3 storage.py
+if [ -f c6_image.py ]; then python3 c6_image.py; fi

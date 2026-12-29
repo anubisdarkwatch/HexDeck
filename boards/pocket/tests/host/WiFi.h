@@ -9,7 +9,7 @@ struct Address { uint32_t v=0; operator uint32_t() const { return v; } String to
 inline uint32_t ntohl(uint32_t v) { return __builtin_bswap32(v); }
 enum arduino_event_id_t { ARDUINO_EVENT_WIFI_STA_CONNECTED, ARDUINO_EVENT_WIFI_STA_DISCONNECTED };
 struct arduino_event_info_t { struct { uint8_t reason; } wifi_sta_disconnected; };
-constexpr int WIFI_ALL_CHANNEL_SCAN=1;
+constexpr int WIFI_FAST_SCAN=0, WIFI_ALL_CHANNEL_SCAN=1;
 // Nothing on the air: every scan ends after a second without a result.
 struct FakeWifi {
     uint32_t began=0; int link=0;
@@ -26,7 +26,9 @@ struct FakeWifi {
     void *getScanInfoByIndex(int) { return nullptr; }
     Address localIP() { return {}; } Address gatewayIP() { return {}; } Address subnetMask() { return {}; } Address dnsIP() { return {}; }
     void disconnect(bool,bool) { link=0; }
-    void begin(const char*,const char*) {}
+    // refuse: the radio does not take logins. asks counts the ones handed over.
+    struct { bool refuse=false; int asks=0; bool begin() { return true; }
+             bool connect(const char*,const char*) { ++asks; return !refuse; } } STA;
     void (*told)(arduino_event_id_t,arduino_event_info_t)=nullptr;
     void onEvent(void (*f)(arduino_event_id_t,arduino_event_info_t)) { told=f; }
     void setScanMethod(int) {} bool reconnect() { return true; }

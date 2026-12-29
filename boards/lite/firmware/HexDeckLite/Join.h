@@ -7,12 +7,13 @@
 
 namespace joining {
 constexpr int Left=8;                     // this side hung up
-enum class Kind { Silent, Missing, FiveOnly, Password, Security, Refused, Weak, Address };
-// linked: the network accepted the login. only5: the last survey heard this name on 5 GHz alone.
-constexpr Kind kind(int reason,bool linked,bool only5) {
+enum class Kind { Silent, Missing, FiveOnly, Password, Security, Refused, Weak, Stuck, Address };
+// linked: the network accepted the login. only5: the last survey heard this name
+// on 5 GHz alone. asked: the radio took the request.
+constexpr Kind kind(int reason,bool linked,bool only5,bool asked=true) {
     if (linked) return Kind::Address;
     switch (reason) {
-    case 0: return only5?Kind::FiveOnly:Kind::Silent;
+    case 0: return !asked?Kind::Stuck:only5?Kind::FiveOnly:Kind::Silent;
     case 201: return only5?Kind::FiveOnly:Kind::Missing;
     case 14: case 15: case 202: case 204: return Kind::Password;
     case 210: case 211: return Kind::Security;
@@ -29,6 +30,7 @@ inline const char *what(Kind k) {
     case Kind::Security: return "The network's security type does not fit.";
     case Kind::Refused: return "The router refused this device.";
     case Kind::Weak: return "The connection kept breaking off.";
+    case Kind::Stuck: return "The radio did not start the login.";
     case Kind::Address: return "Login worked, but no IP address came.";
     default: return "No answer from the network.";
     }
@@ -46,6 +48,7 @@ inline const char *advice(Kind k) {
     case Kind::Security: return "Set the router to WPA2 or WPA2/WPA3.";
     case Kind::Refused: return "Check its device limit or MAC filter.";
     case Kind::Weak: return "Move closer to the router and try again.";
+    case Kind::Stuck: return "Switch the power off and on, then try again.";
     case Kind::Address: return "Check DHCP on the router, or restart it.";
     default: return "Try again, closer to the router.";
     }

@@ -109,11 +109,13 @@ int main(int argc,char **) {
     join(); dropped(8); run(500); assert(!net::joinTries);           // that was this side
     dropped(15); run(500); assert(page==Page::Join); shoot("join-again"); dropped(15); dropped(15); run(7000);
     assert(page==Page::Network && strstr(net::note.c_str(),"password") && strstr(net::note.c_str(),"(15)")); pagesOf("join-password-wrong"); toHome();
-    count=1; aps[0]=ap; join(); assert(!net::joinTries && net::joinOnly5); dropped(201); run(26000);
+    count=1; aps[0]=ap; join(); assert(!net::joinTries && net::joinOnly5); dropped(201); run(31000);
     assert(page==Page::Network && strstr(net::note.c_str(),"5 GHz")); toHome();
-    aps[0].channel=6; join(); assert(!net::joinOnly5); WiFi.told(ARDUINO_EVENT_WIFI_STA_CONNECTED,{}); run(26000);
+    aps[0].channel=6; join(); assert(!net::joinOnly5); WiFi.told(ARDUINO_EVENT_WIFI_STA_CONNECTED,{}); run(31000);
     assert(page==Page::Network && strstr(net::note.c_str(),"IP address")); toHome();
-    join(); WiFi.link=0; run(26000); assert(strstr(net::note.c_str(),"No answer")); toHome();
+    WiFi.STA.asks=0; join(); WiFi.link=0; run(12000); assert(WiFi.STA.asks==2 && page==Page::Join);    // silence: asked once more
+    run(20000); assert(WiFi.STA.asks==2 && strstr(net::note.c_str(),"No answer") && !net::joinPass[0]); toHome();
+    WiFi.STA.refuse=true; join(); run(4000); assert(page==Page::Network && strstr(net::note.c_str(),"did not start")); toHome(); WiFi.STA.refuse=false;
     snprintf(ap.name,sizeof(ap.name),"[Hidden]"); net::joinAp(ap); assert(page==Page::Keyboard && !net::passwordStep && !net::typedSSID[0]);
     touch(12,14); toHome(); count=0;
 

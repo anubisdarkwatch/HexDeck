@@ -11,6 +11,9 @@
 #include <esp_random.h>
 #include "FieldCard.h"
 #include "DualBand.h"
+#ifdef HEXDECK_C6
+#include "C6Radio.h"
+#endif
 #include "Ota.h"
 #include "Join.h"
 #include "Makers.h"
@@ -428,9 +431,32 @@ void watchJoin() {
         if (id==ARDUINO_EVENT_WIFI_STA_CONNECTED) { joinLinked=true; return; }
         if (id!=ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
         const int reason=info.wifi_sta_disconnected.reason;
+#ifdef HEXDECK_C6
+        c6::events=c6::events+1; c6::reason=reason;
+#endif
         if (reason==joining::Left) return;
         joinLinked=false; joinReason=reason; joinBroke=millis(); joinTries=joinTries+1;
     });
+}
+char joinName[33]{},joinPass[64]{};
+bool joinAsked=false,joinAgain=false;
+void forgetJoin() { memset(joinName,0,sizeof(joinName)); memset(joinPass,0,sizeof(joinPass)); }
+// Hands the login to the radio. plain: without the extra wishes, for a second try.
+void askJoin(bool plain) {
+    if (WiFi.scanComplete()==WIFI_SCAN_RUNNING) {        // a login cannot start during a scan
+        esp_wifi_scan_stop();
+        for (int i=0;i<150 && WiFi.scanComplete()==WIFI_SCAN_RUNNING;++i) delay(10);
+        WiFi.scanDelete();
+    }
+    WiFi.setScanMethod(plain?WIFI_FAST_SCAN:WIFI_ALL_CHANNEL_SCAN);       // the strongest access point, not the first
+    WiFi.setMinSecurity(!joinPass[0]?WIFI_AUTH_OPEN:plain?WIFI_AUTH_WPA_PSK:WIFI_AUTH_WPA2_PSK);
+#ifdef HEXDECK_C6
+    c6::wake();
+#endif
+    joinAsked=WiFi.STA.begin() && WiFi.STA.connect(joinName,joinPass[0]?joinPass:nullptr);
+#ifdef HEXDECK_C6
+    c6::answered(joinAsked);
+#endif
 }
 void connectProfile(const char *ssid,const char *pass) {
     page=Page::Join; header("JOIN WI-FI"); label(18,124,ssid,3);
@@ -444,10 +470,13 @@ void connectProfile(const char *ssid,const char *pass) {
     airlink::pause();                    // the link to the C5 scanner shares the radio
 #endif
     watchJoin();
-    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);       // the strongest access point, not the first
     joinReason=joinTries=joinShown=0; joinLinked=false; joinBroke=0; joinNote="";
-    WiFi.setMinSecurity(pass[0]?WIFI_AUTH_WPA2_PSK:WIFI_AUTH_OPEN);
-    WiFi.begin(ssid,pass[0]?pass:nullptr);
+#ifdef HEXDECK_C6
+    c6::fresh();
+#endif
+    snprintf(joinName,sizeof(joinName),"%s",ssid); snprintf(joinPass,sizeof(joinPass),"%s",pass);
+    joinAgain=false;
+    askJoin(false);
     since=millis();
 }
 void join() {
@@ -523,15 +552,19 @@ void editTap(int x,int y) {
 void tickJoin() {
     const uint32_t now=millis();
     const int tries=joinTries, reason=joinReason;
-    const auto kind=joining::kind(reason,joinLinked,joinOnly5);
+    const auto kind=joining::kind(reason,joinLinked,joinOnly5,joinAsked);
     if (WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0) {
-        note="Connected"; lan();
-    } else if (now-since>=25000 || (tries>=3 && now-since>=6000 && kind==joining::Kind::Password)) {
-        disconnect();
+        forgetJoin(); note="Connected"; lan();
+    } else if (now-since>=30000 || (joinAgain && !joinAsked) || (tries>=3 && now-since>=6000 && kind==joining::Kind::Password)) {
+        disconnect(); forgetJoin();
         char line[64];
         if (reason) snprintf(line,sizeof(line),"%s (%d)",joining::what(kind),reason);
         else snprintf(line,sizeof(line),"%s",joining::what(kind));
         note=line; joinNote=joining::advice(kind);
+#ifdef HEXDECK_C6
+        if (kind==joining::Kind::Silent || kind==joining::Kind::Stuck || kind==joining::Kind::Weak)
+            joinNote=c6::outdated()?"Old Wi-Fi chip firmware: Settings, Update.":"Details: Settings, Update, Wi-Fi chip.";
+#endif
 #ifdef HEXDECK_POCKET
         note=String(line)+" "+joining::advice(kind); joinNote="";       // text flows there
 #endif
@@ -542,6 +575,13 @@ void tickJoin() {
             char line[64]; snprintf(line,sizeof(line),"%s (%d)",joining::what(kind),reason);
             display.fillRect(0,250,800,110,black);
             label(18,262,line); label(18,306,"Trying again...");
+        }
+        // Not a word from the radio: start over once, as simply as possible.
+        if (!tries && !joinLinked && !joinAgain && now-since>=(joinAsked?9000u:1500u)) {
+            display.fillRect(0,250,800,110,black);
+            label(18,306,"Trying again...");
+            joinAgain=true; WiFi.disconnect(false,false); delay(150);
+            askJoin(true);
         }
         // Some failures are not retried by the radio itself.
         if (tries && !joinLinked && now-joinBroke>4000) { joinBroke=now; WiFi.reconnect(); }
@@ -612,7 +652,7 @@ void action(int item) {
         else if (item==2) join();
         else home();
     } else if (page==Page::Chart) { chartAction(item); }
-    else if (page==Page::Join) { disconnect(); note="Join cancelled."; menu(); }
+    else if (page==Page::Join) { disconnect(); forgetJoin(); note="Join cancelled."; menu(); }
     else if (page==Page::Lan) {
         if (item==4) home();
         else if (item==3) { disconnect(); note="Disconnected."; menu(); }

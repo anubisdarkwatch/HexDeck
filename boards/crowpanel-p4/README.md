@@ -45,7 +45,8 @@ The C6 passes Wi-Fi scans, networking and Bluetooth, but no raw Wi-Fi frames. Tw
 ## First boot checklist
 
 - The opening plays, then the home page appears. **Settings → Touch test** checks the corners and the middle.
-- Run Wi-Fi Survey and BLE Explorer. If both fail with “C6 radio error”, the C6 may have old ESP-Hosted firmware. Elecrow publishes an [upgrade guide](https://github.com/Elecrow-RD/-crowpanel-advanced-5inch-esp32-p4-hmi-ai-display-800x480-ips-touch-screen/tree/HEAD/example).
+- Run Wi-Fi Survey and BLE Explorer.
+- **Settings → Update → Wi-Fi chip** shows which firmware the board's ESP32-C6 runs. If it is older than this HEXDECK expects, joining a network may fail while surveys still work. **Install** there updates the C6 from a copy inside HEXDECK, without a network. Keep the power on meanwhile. If that does not work, Elecrow publishes an [upgrade guide](https://github.com/Elecrow-RD/-crowpanel-advanced-5inch-esp32-p4-hmi-ai-display-800x480-ips-touch-screen/tree/HEAD/example).
 - Insert a FAT32 card and use **Field Logger → Scan + save**.
 - With the H2 module in its slot, open **Zigbee Scan**. The bars should start to move within a few seconds.
 

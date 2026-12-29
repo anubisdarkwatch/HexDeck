@@ -252,7 +252,7 @@ static void scenes(std::function<void(const char*)> shoot) {
     auto update=[&](const char *name,ota::State st,int done,int link) {
         page=Page::Settings; WiFi.link=link; ota::state=st; ota::percent=done; ota::problem="The download stopped. Nothing was changed.";
         updater::shown=st; updater::screen();
-        for (int i=0;i<12;++i) { clockMs+=80; if (updater::busy()) updater::bar(clockMs); }
+        for (int i=0;i<12;++i) { clockMs+=80; if (updater::busy()) updater::bar(clockMs,updater::shown==ota::State::Checking,ota::percent); }
         shoot(name);
     };
     update("update-join",ota::State::Idle,0,0);
