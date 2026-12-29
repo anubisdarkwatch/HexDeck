@@ -119,6 +119,16 @@ int main(int argc,char **) {
     snprintf(ap.name,sizeof(ap.name),"[Hidden]"); net::joinAp(ap); assert(page==Page::Keyboard && !net::passwordStep && !net::typedSSID[0]);
     touch(12,14); toHome(); count=0;
 
+    // A scanner that lets a survey down: its link breaks, it goes quiet, or it stops halfway.
+    using dualband::Port;
+    auto say=[](const char *s) { for (;*s;++s) dualband::feed(dualband::uartLine,*s,Port::Uart); };
+    auto survey=[&] { say("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5\n"); bluetooth=false; scan(); assert(page==Page::Scanning && dualband::active()); };
+    survey(); say("HXS1 STEP 15 38\n"); run(200); shoot("survey-step"); dualband::lost(Port::Uart); run(300);
+    assert(page==Page::Scanning && !dualband::active()); run(2000); assert(page==Page::List && !failed && strstr(surveyNote,"broke")); shoot("survey-alone"); toHome();
+    survey(); run(23000); assert(page==Page::List && !failed && strstr(surveyNote,"No answer")); toHome();
+    survey(); { char l[90]; snprintf(l,sizeof(l),"HXS1 BEGIN %u\nHXS1 AP 00:00:00:00:00:01 36 -40 3 41\n",(unsigned)dualband::seq); say(l); }
+    dualband::lost(Port::Uart); run(300); assert(page==Page::List && !failed && surveyPart && count==1 && aps[0].channel==36); shoot("survey-part"); toHome(); count=0;
+
     // Updating.
     tools::setDemo(true); WiFi.link=WL_CONNECTED;
     settingsScreen(); run(50); updater::open(); run(300); pagesOf("update");

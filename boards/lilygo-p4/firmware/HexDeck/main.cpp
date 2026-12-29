@@ -144,11 +144,15 @@ void home() {
     page=Page::Home;
     darkwatch::menu(homePage,touchReady);
 }
+char surveyNote[80]{};                // why this board did the survey instead of the scanner
+bool surveyPart=false;               // the scanner stopped halfway
 void showList() {
     page = Page::List;
     header(bluetooth ? "BLE EXPLORER" : "WI-FI SURVEY");
     char info[96];
     if (failed) snprintf(info,sizeof(info),"C6 radio error. Retry or check ESP-Hosted firmware.");
+    else if (!bluetooth && surveyNote[0]) snprintf(info,sizeof(info),brief("%s %d APs on 2.4 GHz by this board","%s 2.4 GHz only"),surveyNote,total);
+    else if (!bluetooth && surveyPart) snprintf(info,sizeof(info),brief("The scanner stopped halfway: %d APs, not all","Stopped halfway: %d APs"),total);
     else if (!count) snprintf(info,sizeof(info),"No %s heard. Tap Rescan.",bluetooth?"advertisers":"access points");
     else if (auto alert=bluetooth?nullptr:tools::guard::notice()) snprintf(info,sizeof(info),"%s",alert);
     else if (bluetooth) snprintf(info,sizeof(info),brief("%d advertisers%s  |  %d-%d  |  strongest first","%d devices%s, %d-%d, strongest first"),count,count==ble::Limit?" (limit)":"",first+1,std::min(first+Rows,count));
@@ -730,7 +734,18 @@ void readAp(int i,bool dual,AccessPoint &ap) {
     for (char *p = ap.name; *p; ++p)
         if ((unsigned char)*p < 32 || (unsigned char)*p > 126) *p = '?';
 }
+// A scanner that did not deliver does not cost the survey: this board's radio
+// takes over. Watching and logging compare rounds, so there it stays an error.
+void ownScan();
 void finishScan(int n) {
+    if (n<0 && dualband::active() && !demo::enabled && !net::chartPending && !tools::audit::pending && !watch::inScan && !logger::active) {
+        if (dualband::resultCount) { surveyPart=true; finishScan(dualband::resultCount); return; }
+        dualband::release();
+        snprintf(surveyNote,sizeof(surveyNote),"%s",dualband::trouble);
+        header("WI-FI SURVEY"); darkwatch::toolMark(0);
+        ownScan();
+        return;
+    }
     failed = n < 0;
     total = std::max(0,n);
     count = std::min(total,Capacity);
@@ -759,6 +774,7 @@ void finishBle(int n) {
     showList();
 }
 void scan() {
+    surveyNote[0]=0; surveyPart=false;
     tools::stop();
     page = Page::Scanning;
     if (watch::inScan) header("WATCH CHECK");
@@ -790,6 +806,10 @@ void scan() {
         present();
         if (dualband::start(BoardName)) return;
     }
+    ownScan();
+}
+// With this board's radio.
+void ownScan() {
     label(18,165,Bands,3);
     label(18,232,"Passive scan in progress...");
 
@@ -1110,6 +1130,14 @@ void loop() {
             }
         } else if (page == Page::Scanning) {
             int n = dualband::active() ? dualband::poll() : WiFi.scanComplete();
+#ifndef HEXDECK_INK
+            static int told=0;
+            if (dualband::active() && dualband::channelNow!=told) {
+                told=dualband::channelNow;
+                char line[64]; snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::scanner,told,dualband::channelsAll);
+                if (told) { display.fillRect(0,226,600,44,black); label(18,232,line); }
+            }
+#endif
             if (n != WIFI_SCAN_RUNNING) finishScan(n);
         }
         present();

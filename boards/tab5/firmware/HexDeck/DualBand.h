@@ -405,6 +405,11 @@ inline bool parseLive(char *s) {
     } else return false;
     return true;
 }
+// While a survey runs. A scanner 2.7 or later reports each channel, and any news
+// keeps the survey alive, so a slow link is not mistaken for a dead one.
+inline uint32_t newsAt=0;
+inline int channelNow=0, channelsAll=0;
+inline const char *trouble="";       // why the last survey failed
 inline bool helping() { return !pretend && helperAt && millis()-helperAt<4000; }
 inline void handle(char *s,Port port) {
     if (pretend) return;
@@ -445,10 +450,12 @@ inline void handle(char *s,Port port) {
     if (!strncmp(s,"GPS ",4)) { arsenal::nmea(live::gps,s+4,millis()); return; }
     if (state!=State::Waiting && port==scannerPort) { parseLive(s); return; }
     if (state!=State::Waiting || port!=scannerPort) return;
-    if (!strncmp(s,"BEGIN ",6)) { if (strtoul(s+6,nullptr,10)==seq) resultCount=0; }
+    newsAt=millis();
+    if (!strncmp(s,"STEP ",5)) sscanf(s+5,"%d %d",&channelNow,&channelsAll);    // STEP <channels done> <of>
+    else if (!strncmp(s,"BEGIN ",6)) { if (strtoul(s+6,nullptr,10)==seq) resultCount=0; }
     else if (!strncmp(s,"AP ",3)) parseAp(s+3);
     else if (!strncmp(s,"END ",4)) { if (strtoul(s+4,nullptr,10)==seq) state=State::Done; }
-    else if (!strncmp(s,"FAIL ",5)) { if (strtoul(s+5,nullptr,10)==seq) state=State::Failed; }
+    else if (!strncmp(s,"FAIL ",5)) { if (strtoul(s+5,nullptr,10)==seq) { trouble="The scanner heard nothing."; resultCount=0; state=State::Failed; } }
 }
 inline void feed(Line &line,int c,Port port) {
     if (c=='\r') return;
@@ -461,7 +468,7 @@ inline void feed(Line &line,int c,Port port) {
 inline void lost(Port port) {
     if (scannerPort!=port) return;
     heardAt=0;
-    if (state==State::Waiting) state=State::Failed;
+    if (state==State::Waiting) { trouble="The scanner link broke."; state=State::Failed; }
 }
 
 inline void begin() {
@@ -564,15 +571,19 @@ inline bool start(const char *host) {
     mode[0]=0;                       // a scan request also ends any mode
     transmit(line,scannerPort);
     state=State::Waiting;
-    startedAt=millis();
+    startedAt=newsAt=millis(); channelNow=channelsAll=0; trouble="";
     return true;
 }
 // WiFi.scanComplete() style: WIFI_SCAN_RUNNING (-1) while waiting, the network
-// count when done, WIFI_SCAN_FAILED (-2) on failure or after 20 seconds, 30 over Bluetooth.
+// count when done, WIFI_SCAN_FAILED (-2) on failure or after 20 seconds without
+// news, 30 over Bluetooth. resultCount then tells what had come in by then.
 inline int poll() {
     service();
     if (state==State::Done) return resultCount;
-    if (state==State::Failed || millis()-startedAt>(scannerPort==Port::Air?30000u:20000u)) { state=State::Failed; return -2; }
+    if (state==State::Waiting && (millis()-newsAt>(scannerPort==Port::Air?30000u:20000u) || millis()-startedAt>120000)) {
+        trouble="No answer from the scanner."; state=State::Failed;
+    }
+    if (state==State::Failed) return -2;
     return -1;
 }
 inline void release() { state=State::Idle; }

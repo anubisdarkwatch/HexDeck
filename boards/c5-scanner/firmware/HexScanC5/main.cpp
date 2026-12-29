@@ -6,6 +6,7 @@
 //
 // Line protocol v1, 115200 baud 8N1, one message per line:
 //   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave   (every second)
+//                     HXS1 STEP <channels done> <of>    (while a request waits)
 //                     HXS1 BEGIN <seq>
 //                     HXS1 AP <bssid> <channel> <rssi> <auth> <ssid as hex, or -> [w]   w: WPS on
 //                     HXS1 END <seq> <count>   or   HXS1 FAIL <seq>
@@ -155,6 +156,15 @@ void answer() {
     }
 }
 
+// Tells whoever waits how far the survey is, about once a second.
+void progress() {
+    static int told=-1;
+    const int step=state.scanning?survey::step:0;
+    if (step/5==told) return;
+    told=step/5;
+    if (step) for (auto &p:ports) if (p.waiting) p.io->printf("HXS1 STEP %d %d\n",step,survey::Channels);
+}
+
 // ---- GPS relay ----
 #if defined(HEXSCAN_GPS)
 // Listens on one pin, then the other, until sentences arrive. Never transmits,
@@ -201,6 +211,7 @@ void radioTick(uint32_t now) {
         return;
     }
     if (survey::tick(now,wiredAt && now-wiredAt<30000)) answer();
+    progress();
     state.air=air::linked()?air::greeted?3:2:!air::windowAt?0:air::open?1:4;
 }
 

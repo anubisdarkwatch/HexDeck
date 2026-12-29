@@ -118,6 +118,11 @@ int main(){
     lost(Port::Air); assert(present());
     now+=5000; air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(scannerPort==Port::Air);
     assert(start("x")); now+=25000; assert(poll()==-1); now+=6000; assert(poll()==-2); release();
-    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(start("x")); lost(Port::Air); assert(poll()==-2 && !present()); release();
+    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(start("x")); lost(Port::Air); assert(poll()==-2 && !present() && strstr(trouble,"broke")); release();
+    // Any news keeps a slow survey going; silence after it ends it, and what came in is still there.
+    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(start("x"));
+    now+=25000; air("HXS1 STEP 15 38\n"); assert(channelNow==15 && channelsAll==38);
+    now+=25000; { char l[80]; snprintf(l,sizeof(l),"HXS1 BEGIN %u\nHXS1 AP 00:00:00:00:00:01 36 -40 3 41\n",(unsigned)seq); air(l); }
+    now+=25000; assert(poll()==-1); now+=6000; assert(poll()==-2 && resultCount==1 && strstr(trouble,"No answer")); release();
     puts("Dual-band link parser tests passed.");
 }

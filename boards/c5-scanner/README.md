@@ -66,6 +66,7 @@ One message per line, `\n` terminated:
 
 ```
 scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams   every second
+                  HXS1 STEP <channels done> <of>    (while a request waits)
                   HXS1 BEGIN <seq>
                   HXS1 AP <bssid> <channel> <rssi> <auth> <ssid> [w]   one per network; w: WPS on
                   HXS1 END <seq> <count>     or     HXS1 FAIL <seq>

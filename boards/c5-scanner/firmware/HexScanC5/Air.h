@@ -49,6 +49,7 @@ std::atomic<uint32_t> greetedAt{0};
 std::atomic<bool> wide{false};         // long packets reach it
 int pads=0; uint32_t padAt=0;
 uint32_t windowAt=0;                   // 0: no window open
+uint32_t sendingAt=0;                  // since when a survey is on its way
 bool open=false;                       // and the advert is out
 bool up=false;
 BLECharacteristic *lines=nullptr;
@@ -147,6 +148,11 @@ bool hold(uint32_t now,bool busy) {
     if (peer!=None) {
         if (open && ble_gap_adv_active()) BLEDevice::getAdvertising()->stop();
         windowAt=0; open=false;
+        // Results first: a new survey would take the radio from them.
+        if (greeted && out.used()>300) {
+            if (!sendingAt) sendingAt=now?now:1;
+            if (int32_t(now-sendingAt)<int32_t(Patience)) return true;
+        } else sendingAt=0;
         // The connection may be younger than now, which was read before it.
         return greeted?int32_t(now-greetedAt)<1500:int32_t(now-joinedAt)<int32_t(Patience);
     }
