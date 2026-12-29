@@ -1694,7 +1694,7 @@ constexpr int Foot=Small?assets::small.height:assets::data.height, Step=Small?2:
 uint8_t *past=nullptr;               // Lines sweeps, the newest first
 int kept=0;
 bool five=false, held=false, news=false;
-float now_[N], top[N];               // the curve, and the highest level lately
+float now_[N], top[N], busy[N];      // the curve, the highest level lately, and the average
 uint16_t heat[64];
 void drop() { free(past); past=nullptr; kept=0; }
 void colours() {
@@ -1702,9 +1702,17 @@ void colours() {
         heat[v]=v<8?black:v<22?fx::mix(black,wine,(v-7)*256/15):v<36?fx::mix(wine,red,(v-22)*256/14):
                 v<50?fx::mix(red,gold,(v-36)*256/14):fx::mix(gold,light,(v-50)*256/14);
 }
-// The frequency of a level in MHz, and the channel it lies in.
-int channelAt(int i) { return five?dualband::Channels5[i/4]:std::clamp((2402+i*4/5-2407+2)/5,1,13); }
-int mhzAt(int i) { return five?5000+5*channelAt(i)-10+5*(i%4)+2:2402+i*4/5; }
+// The 20 MHz channel with the most going on, not the one with the tallest spike.
+int busiest() {
+    int best=0; float most=-1;
+    for (int k=0;k<(five?N/4:13);++k) {
+        const int ch=five?dualband::Channels5[k]:k+1, from=five?4*k:(5*k)*5/4, to=five?from+4:std::min(from+25,N);
+        float sum=0; for (int i=from;i<to;++i) sum+=busy[i];
+        sum/=to-from;
+        if (sum>most) { most=sum; best=ch; }
+    }
+    return best;
+}
 void buttons() {
     button(0,267,five?"Show 2.4 GHz":"Show 5 GHz");
     button(267,266,held?"Go on":"Hold",held);
@@ -1714,7 +1722,7 @@ void open() {
     stop();
     past=static_cast<uint8_t*>(calloc(Lines,N));
     kept=0; news=true; held=false;
-    for (int i=0;i<N;++i) now_[i]=top[i]=0;
+    for (int i=0;i<N;++i) now_[i]=top[i]=busy[i]=0;
     colours();
     frame(Page::Spectrum,five?"SPECTRUM 5 GHz":"SPECTRUM 2.4 GHz",Tool::Channel);
     buttons();
@@ -1740,7 +1748,7 @@ void listen(uint32_t) {
         memmove(past+N,past,(Lines-1)*N);
         memcpy(past,s.level,N);
         kept=std::min(kept+1,Lines); news=true;
-        for (int i=0;i<N;++i) top[i]=std::max(top[i]-.35f,float(s.level[i]));
+        for (int i=0;i<N;++i) { top[i]=std::max(top[i]-.35f,float(s.level[i])); busy[i]+=(s.level[i]-busy[i])*.06f; }
     }
 }
 void draw(uint32_t now,bool text) {
@@ -1778,13 +1786,9 @@ void draw(uint32_t now,bool text) {
     else if (dualband::waveFault) { snprintf(s,sizeof(s),Tight?"No samples, code %d":"The scanner's radio gave no samples, code %d",dualband::waveFault); ink=red; }
     else if (!kept) snprintf(s,sizeof(s),"%s",Tight?"First sweep...":"Waiting for the first sweep...");
     else {
-        const int peak=int(std::max_element(top,top+N)-top), over=int(top[peak])-8;
-        int from=peak,to=peak;                       // the middle of the hump, not its highest tooth
-        while (from>0 && top[from-1]>top[peak]-9) --from;
-        while (to<N-1 && top[to+1]>top[peak]-9) ++to;
-        const int i=(from+to)/2;
+        const int ch=busiest(), over=int(*std::max_element(top,top+N))-8;
         if (over<8) snprintf(s,sizeof(s),"%s",Tight?"The band is quiet":"The band is quiet: nothing stands out");
-        else snprintf(s,sizeof(s),Tight?"Ch %d, %d MHz, +%d dB":"Strongest at channel %d, %d MHz, %d dB above the quiet",channelAt(i),mhzAt(i),over);
+        else snprintf(s,sizeof(s),Tight?"Ch %d, %d MHz, +%d dB":"Busiest: channel %d, %d MHz. Peaks %d dB above the quiet",ch,five?5000+5*ch:2407+5*ch,over);
     }
     line(Left,Top+(Small?0:6),Wide,held?"Held. Tap Go on for live sweeps":s,Body,held?gold:ink);
 }

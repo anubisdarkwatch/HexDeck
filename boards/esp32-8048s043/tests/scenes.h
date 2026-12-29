@@ -158,10 +158,12 @@ static void scenes(std::function<void(const char*)> shoot) {
         s[n+100]=0; dualband::handle(s,dualband::Port::Uart);
     };
     for (int t=0;t<20;++t) { waving(); swept('2',44); swept('5',10); run(200); }
-    assert(tools::spectrum::kept==20 && tools::spectrum::channelAt(44)==6 && tools::spectrum::mhzAt(44)==2437);
-    tools::tap(400,440); swept('2',44); run(200); assert(tools::spectrum::held && tools::spectrum::kept==20);
+    assert(tools::spectrum::kept==20 && tools::spectrum::busiest()==6);
+    // A steady band on channel 11 counts for more than a taller spike on channel 1.
+    { char s[130]; int n=snprintf(s,sizeof(s),"HXS1 WV 2 40 "); for (int i=0;i<100;++i) s[n++]=char('0'+(i==6?60:i>=63 && i<87?34:8)); s[n]=0;
+      for (int k=0;k<60;++k) { char c[130]; strcpy(c,s); dualband::handle(c,dualband::Port::Uart); tools::spectrum::listen(millis()); } assert(tools::spectrum::busiest()==11); }
+    { const int had=tools::spectrum::kept; tools::tap(400,440); swept('2',44); run(200); assert(tools::spectrum::held && tools::spectrum::kept==had); }
     tools::tap(400,440); tools::tap(100,440); waving(); run(200); assert(!strcmp(dualband::mode,"WAVE5") && !tools::spectrum::kept && !tools::spectrum::held);
-    assert(tools::spectrum::channelAt(0)==36 && tools::spectrum::channelAt(99)==165);
     tools::stop(); assert(!tools::spectrum::past && !dualband::mode[0]);
 
     // Security grades, with a copy-cat network
