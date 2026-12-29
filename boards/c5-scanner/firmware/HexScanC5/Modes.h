@@ -221,9 +221,11 @@ void wavesTick(uint32_t now) {
         if (esp_wifi_set_channel(ch,WIFI_SECOND_CHAN_NONE)==ESP_OK) {      // refused where a channel is not allowed
             live::channel=ch; state.channel=ch;
             delay(3);
-            for (int i=0;i<waves::shots(five);++i) {
+            // Snapshots with a jump of the receiver are made up for, within reason.
+            const int want=4*waves::shots(five);
+            for (int i=0,good=0;good<want && i<2*waves::shots(five);++i) {
                 const int e=capture::take(sweep.gain);
-                if (e) state.trackRssi=e; else sweep.add(stop,capture::samples);
+                if (e) state.trackRssi=e; else good+=sweep.add(stop,capture::samples);
                 delayMicroseconds(400);
             }
         } else state.trackRssi=9;

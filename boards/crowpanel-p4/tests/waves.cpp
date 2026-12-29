@@ -63,6 +63,20 @@ int main() {
     s.finish();
     for (int c=0;c<Columns;++c) { const float mhz=2402.4f+.8f*c; if (mhz<2450 || mhz>2474) assert(s.level[c]<Quiet+10); }
     for (int mhz=2453;mhz<2472;mhz+=2) assert(s.level[int((mhz-2402)/.8f)]>Quiet+15);
+    // The receiver's offset jumps in some snapshots at every stop: nothing shows at the centres.
+    auto jumpy=[](int at,int by) { for (int n=at;n<Samples;++n) { auto up=[&](int s) { int v=int(raw[n]<<(22-s))>>22; return uint32_t(std::clamp(v+by,-512,511)&1023)<<s; }; raw[n]=up(0)|up(10)|40u<<20; } };
+    for (bool all:{false,true}) {
+        s.open(false);
+        for (int k=0;k<stops(false);++k) for (int i=0;i<8;++i) { air(0,0,3); if (all || i<4) jumpy(100+97*i,40); const int good=s.add(k,raw); assert(all || i<4?good==3:good==4); }
+        s.finish();
+        for (int c=0;c<Columns;++c) assert(s.level[c] && s.level[c]<=Quiet+6);
+    }
+    // Where every part has one, the weakest still stands in.
+    s.open(true); air(0,0,3); for (int n:{100,356,612,868}) jumpy(n,40); assert(s.add(0,raw)==0); s.finish(); assert(s.level[0] && s.level[3]);
+    // A wide signal around the centre of a stop is no jump.
+    { std::normal_distribution<float> hiss(0,40); int good=0;
+      for (int i=0;i<200;++i) { float a=0,b=0; for (int n=0;n<Samples;++n) { const float x=hiss(dice),y=hiss(dice); raw[n]=uint32_t(int(x+a)&1023)|uint32_t(int(y+b)&1023)<<10; a=x; b=y; } s.open(false); good+=s.add(1,raw); }
+      assert(good>=780); }
     // Only noise and the receiver's offset: a flat floor at the quiet level.
     s.open(false); for (int i=0;i<5;++i) sweep(s,2440,0,3);
     for (int c=0;c<Columns;++c) assert(s.level[c]>=Quiet-6 && s.level[c]<=Quiet+6);

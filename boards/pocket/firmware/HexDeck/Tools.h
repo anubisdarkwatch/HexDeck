@@ -1703,15 +1703,19 @@ void colours() {
                 v<50?fx::mix(red,gold,(v-36)*256/14):fx::mix(gold,light,(v-50)*256/14);
 }
 // The 20 MHz channel with the most going on, not the one with the tallest spike.
+// The last answer stays until another is clearly ahead.
+int named=0;
 int busiest() {
-    int best=0; float most=-1;
+    int best=0; float most=-1, held=-1;
     for (int k=0;k<(five?N/4:13);++k) {
         const int ch=five?dualband::Channels5[k]:k+1, from=five?4*k:(5*k)*5/4, to=five?from+4:std::min(from+25,N);
         float sum=0; for (int i=from;i<to;++i) sum+=busy[i];
         sum/=to-from;
+        if (ch==named) held=sum;
         if (sum>most) { most=sum; best=ch; }
     }
-    return best;
+    if (held<0 || most>held+1.5f) named=best;
+    return named;
 }
 void buttons() {
     button(0,267,five?"Show 2.4 GHz":"Show 5 GHz");
@@ -1721,7 +1725,7 @@ void buttons() {
 void open() {
     stop();
     past=static_cast<uint8_t*>(calloc(Lines,N));
-    kept=0; news=true; held=false;
+    kept=named=0; news=true; held=false;
     for (int i=0;i<N;++i) now_[i]=top[i]=busy[i]=0;
     colours();
     frame(Page::Spectrum,five?"SPECTRUM 5 GHz":"SPECTRUM 2.4 GHz",Tool::Channel);

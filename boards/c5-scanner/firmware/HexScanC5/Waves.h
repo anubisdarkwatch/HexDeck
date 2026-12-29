@@ -13,6 +13,7 @@
 namespace waves {
 constexpr int Fft=256, Columns=100;    // a sweep is this many levels, low to high frequency
 constexpr int Samples=1024;            // per snapshot
+constexpr int Block=32;                // samples averaged to find a jump of the offset
 constexpr int KHz=40000;               // sample rate
 constexpr int Quiet=8, Loudest=63;     // the level of the noise floor, and the most; 1 dB apart. 0: not heard
 constexpr uint8_t stops2[]={1,3,5,7,9,11,13};
@@ -72,6 +73,7 @@ inline void transform() {
 struct Sweep {
     bool five=false;
     uint64_t power[Columns];           // the strongest seen, averaged over the column's bins
+    uint64_t rough[Columns];           // the weakest seen in parts with a jump, for want of better
     uint32_t noise=0;                  // of the quietest snapshot, per sample
     int clipped=0, taken=0;
     int gain=40, most=60, wait=0;
@@ -79,11 +81,17 @@ struct Sweep {
     uint8_t level[Columns];            // the finished sweep
 
     void open(bool upper) { five=upper; gain=std::min(40,most); wait=0; known=false; begin(); }
-    void begin() { memset(power,0,sizeof(power)); noise=~0u; clipped=taken=0; }
+    void begin() { memset(power,0,sizeof(power)); memset(rough,0,sizeof(rough)); noise=~0u; clipped=taken=0; }
     // Samples as the radio delivers them: I in bits 0-9 and Q in bits 10-19, signed.
     // Its Q is negated. Taken as it is, every stop would come out mirrored.
-    void add(int stop,const uint32_t *raw) {
+    // Returns how many quarters of the snapshot were good.
+    //
+    // When the receiver changes its gain, its offset jumps. Such a jump looks like
+    // a signal at the centre of the stop, several MHz wide. It gives itself away by
+    // power in the averages of 0.8 us, where a Wi-Fi signal has next to none.
+    int add(int stop,const uint32_t *raw) {
         const Tables &t=tables();
+        int good=0;
         for (int part=0;part<Samples/Fft;++part,raw+=Fft) {
             int32_t mi=0,mq=0;
             for (int n=0;n<Fft;++n) {
@@ -92,13 +100,21 @@ struct Sweep {
                 mi+=re[n]; mq+=im[n];
             }
             mi/=Fft; mq/=Fft;
-            uint32_t sum=0;
+            uint32_t sum=0, slow=0;
+            for (int n=0;n<Fft;n+=Block) {
+                int32_t bi=0,bq=0;
+                for (int k=n;k<n+Block;++k) { bi+=re[k]-mi; bq+=im[k]-mq; }
+                bi/=Block; bq/=Block;
+                slow+=(bi*bi+bq*bq)*Block;
+            }
             for (int n=0;n<Fft;++n) {
                 re[n]-=mi; im[n]-=mq;
                 sum+=re[n]*re[n]+im[n]*im[n];
                 re[n]=re[n]*t.hann[n]>>10; im[n]=im[n]*t.hann[n]>>10;
             }
             noise=std::min(noise,sum/Fft);
+            const bool jump=slow>sum/6;
+            good+=!jump;
             transform();
             for (int c=0;c<Columns;++c) {
                 Place p;
@@ -109,14 +125,19 @@ struct Sweep {
                     const int64_t a=re[k&(Fft-1)], b=im[k&(Fft-1)];
                     all+=a*a+b*b; ++bins;
                 }
-                if (bins) power[c]=std::max(power[c],all/bins+1);
+                if (!bins) continue;
+                all=all/bins+1;
+                if (!jump) power[c]=std::max(power[c],all);
+                else if (!rough[c] || all<rough[c]) rough[c]=all;
             }
         }
         ++taken;
+        return good;
     }
     static int bin(int khz) { return int(std::floor(khz*float(Fft)/KHz+.5f)); }
     // Turns the sweep into levels above the noise floor and sets the gain for the next.
     void finish() {
+        for (int c=0;c<Columns;++c) if (!power[c]) power[c]=rough[c];
         float db[Columns], sorted[Columns]; int heard=0;
         for (int c=0;c<Columns;++c) if (power[c]) sorted[heard++]=db[c]=10*std::log10(float(power[c]));
         if (heard) {
