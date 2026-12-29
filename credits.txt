@@ -730,3 +730,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+ESP-Hosted firmware for the ESP32-C6 (CrowPanel images)
+  Espressif Systems, Apache License 2.0. Binary from the gh-pages branch of
+  https://github.com/espressif/arduino-esp32 (hosted/esp32c6-v2.13.1.bin).
+  Source: https://github.com/espressif/esp-hosted-mcu
