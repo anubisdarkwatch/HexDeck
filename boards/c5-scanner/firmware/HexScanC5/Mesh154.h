@@ -31,7 +31,7 @@ extern "C" void IRAM_ATTR esp_ieee802154_receive_done(uint8_t *frame,esp_ieee802
 extern "C" void IRAM_ATTR esp_ieee802154_energy_detect_done(int8_t power) { mesh154::level=power; mesh154::measured=true; }
 
 namespace mesh154 {
-uint8_t channel=11;
+uint8_t channel=11, first=11, last=26;     // from first to last: two scanners share them
 uint32_t hopAt=0;
 bool listening=false;
 bool begin() {
@@ -39,7 +39,7 @@ bool begin() {
     esp_ieee802154_set_promiscuous(true);
     esp_ieee802154_set_rx_when_idle(true);
     head=tail=0; frames=0; measured=listening=false;
-    channel=26; hopAt=0;
+    channel=last; hopAt=0;
     return true;
 }
 void end() { esp_ieee802154_sleep(); esp_ieee802154_disable(); }
@@ -59,7 +59,7 @@ template<class Net,class Energy> void tick(uint32_t now,Net net,Energy energy) {
     if (hopAt && now-hopAt<220) return;
     if (hopAt) { uint32_t f=frames; frames=0; energy(channel,f,int(level)); }
     hopAt=now?now:1;
-    channel=channel>=26?11:channel+1;
+    channel=channel>=last?first:channel+1;
     esp_ieee802154_set_channel(channel);
     measured=listening=false;
     esp_ieee802154_energy_detect(500);           // 8 ms, then listen for frames

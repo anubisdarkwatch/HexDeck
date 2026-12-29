@@ -764,7 +764,7 @@ void scan() {
     }
     if (dualband::present()) {
         char line[64];
-        snprintf(line,sizeof(line),"Dual-band scan by %s...",dualband::scanner);
+        snprintf(line,sizeof(line),"Dual-band scan by %s...",dualband::who());
         label(18,165,dualband::Bands,3);
         label(18,232,line);
         if (dualband::start(BoardName)) return;
@@ -1015,7 +1015,7 @@ void loop() {
             static int told=0;
             if (dualband::active() && dualband::channelNow!=told) {
                 told=dualband::channelNow;
-                char line[64]; snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::scanner,told,dualband::channelsAll);
+                char line[64]; snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::who(),told,dualband::channelsAll);
                 if (told) { display.fillRect(0,226,600,44,black); label(18,232,line); }
             }
 #endif

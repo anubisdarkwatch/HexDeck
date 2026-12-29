@@ -290,6 +290,22 @@ void open() {
     else snprintf(text,sizeof(text),"%s  ch %d",address,channel);
     line(ColX,Top+(Small?16:Large?62:52),ColW,text,Fine,sand);
 }
+// Two scanners in different places: which of them the target is closer to.
+#ifdef HEXDECK_LINK_AIR
+void places(uint32_t now) {
+    static uint32_t told=0;
+    using namespace dualband;
+    auto &a=air::slots[0], &b=air::slots[1];
+    if (now-told<1000 || !sharing() || strncmp(mode,"TRACK",5)) return;
+    told=now;
+    char text[60], s[2][8];
+    for (int i=0;i<2;++i) { auto &o=air::slots[i]; if (o.trackAt && now-o.trackAt<4000) snprintf(s[i],sizeof(s[i]),"%d",o.track); else strcpy(s[i],"--"); }
+    snprintf(text,sizeof(text),"%s %s   %s %s",a.who.name,s[0],strcmp(a.who.name,b.who.name)?b.who.name:"other",s[1]);
+    line(ColX,Top+(Large?62:52),ColW,text,Fine,sand);
+}
+#else
+void places(uint32_t) {}
+#endif
 void target(const char *who,const char *where,bool bt,bool isRandom,int ch,int rssi,bool noAp=false) {
     snprintf(name,sizeof(name),"%s",who);
     snprintf(address,sizeof(address),"%s",where);
@@ -323,6 +339,7 @@ void listen(uint32_t now) {
         if (!dualband::canListen()) return;
         char mode[40]; snprintf(mode,sizeof(mode),"TRACK %s %d",address,channel);
         dualband::setMode(mode);
+        places(now);
         if (dualband::trackAt && dualband::trackAt!=trackSeen) { trackSeen=dualband::trackAt; sample(dualband::trackRssi,now); }
         return;
     }
@@ -1620,73 +1637,112 @@ void draw(uint32_t now,bool text) {
 }
 
 // ---- C5 Link ----
-// Pairs a C5 scanner that sits on a USB charger and talks over Bluetooth.
+// Pairs C5 scanners that sit on USB chargers and talk over Bluetooth, two at
+// most. With two, one takes 2.4 GHz and the other 5 GHz.
 #ifdef HEXDECK_LINK_AIR
 namespace pairing {
 using namespace dualband;
+constexpr const char *Keys[]={"airlink","airlink2"};
+int doomed=-1;                       // tapped once: a second tap forgets it
+uint32_t doomedAt=0;
 void open() {
     stop();
-    air::count=0; air::heard.clear();
-    air::tries=0; air::where=0;
+    air::count=0; air::heard.clear(); doomed=-1;
+    for (auto &s:air::slots) { s.tries=0; s.where=0; s.rssi=0; }
     air::looking=!demo::enabled;
     frame(Page::Pair,"C5 LINK",Tool::Zigbee);
-    controls(air::paired?"Forget":"Search again");
+    controls(air::paired()?"Forget all":"Search again");
 }
 void keep() {
     if (!prefsReady) return;
-    if (air::paired) prefs.putBytes("airlink",&air::mine,sizeof(air::mine)); else prefs.remove("airlink");
+    for (int i=0;i<air::Slots;++i) {
+        auto &s=air::slots[i];
+        if (s.paired) prefs.putBytes(Keys[i],&s.who,sizeof(s.who)); else prefs.remove(Keys[i]);
+    }
 }
 void load() {
-    air::Scanner s{};
-    air::paired=prefsReady && prefs.getBytes("airlink",&s,sizeof(s))==sizeof(s);
-    s.name[sizeof(s.name)-1]=0;
-    if (air::paired) air::mine=s;
+    for (int i=0;i<air::Slots;++i) {
+        air::Scanner w{};
+        auto &s=air::slots[i];
+        s.paired=prefsReady && prefs.getBytes(Keys[i],&w,sizeof(w))==sizeof(w);
+        w.name[sizeof(w.name)-1]=0;
+        if (s.paired) s.who=w;
+    }
 }
-void forgetMine() { air::paired=false; keep(); open(); }
+// The slot behind the k-th card, or -1.
+int slotAt(int k) { for (int i=0;i<air::Slots;++i) if (air::slots[i].paired && !k--) return i; return -1; }
 void pick(int i) {
-    if (demo::enabled || air::paired || i<0 || (i+=offset)>=air::count) return;
-    air::mine=air::near[i].who; air::paired=true;
-    keep(); open();
+    if (demo::enabled || i<0) return;
+    i+=offset;
+    if (const int s=slotAt(i);s>=0) {
+        if (doomed!=s) { doomed=s; doomedAt=millis(); textAt=0; return; }
+        air::slots[s].paired=false; keep(); open();
+        return;
+    }
+    i-=air::paired();
+    if (i>=air::count) return;
+    for (auto &s:air::slots) if (!s.paired) { s.who=air::near[i].who; s.paired=true; keep(); open(); return; }
 }
-void act() { if (air::paired) forgetMine(); else open(); }
+void act() { if (air::paired()) { for (auto &s:air::slots) s.paired=false; keep(); } open(); }
 // One line for the settings screen.
 const char *summary() {
     static char s[64];
-    if (!air::paired) return "C5 link: none paired. Tap C5 Link to go wireless.";
-    snprintf(s,sizeof(s),air::link==air::Link::Up?"C5 link: %s is linked over Bluetooth.":"C5 link: looking for %s.",air::mine.name);
+    const int n=air::paired(); int up=0, one=0;
+    for (int i=0;i<air::Slots;++i) if (air::slots[i].paired) { one=i; up+=air::slots[i].link==air::Link::Up; }
+    if (!n) return "C5 link: none paired. Tap C5 Link to go wireless.";
+    if (n>1) snprintf(s,sizeof(s),"C5 link: %d of 2 scanners linked over Bluetooth.",up);
+    else snprintf(s,sizeof(s),up?"C5 link: %s is linked over Bluetooth.":"C5 link: looking for %s.",air::slots[one].who.name);
     return s;
+}
+// What a linked scanner does for the tools now.
+const char *job(int i,uint32_t now) {
+    auto &s=air::slots[i];
+    if (!dualband::near(i)) return "Waiting for its first words";
+    if (wiredAt && now-wiredAt<4000) return "Standing by. The wired scanner goes first";
+    if (sharing()) return !strncmp(mode,"WAVE",4) || !strcmp(mode,"FPV")?"Standing by":i?"Takes 5 GHz":"Takes 2.4 GHz";
+    if (scannerPort==airPort(i)) return !s.can[5] && dualband::near(!i)?"Works alone. Needs newer firmware to share":"2.4 + 5 GHz tools use it now";
+    return s.can[5]?"Standing by. The other needs newer firmware":"Standing by. Needs newer firmware to share";
 }
 void draw(uint32_t now,bool text) {
     air::gather(now);
-    const bool up=air::link==air::Link::Up;
-    fx::Blip b[air::Most]; int n=0;
-    if (air::paired) { if (up) b[n++]=blip(air::mine.mac,6,.35f,gold,true); }
-    else for (;n<air::count;++n) b[n]=blip(air::near[n].who.mac,6,arsenal::range(air::near[n].rssi),gold,!n);
-    fx::radar(BoxX,BoxY,Box,sweep(now,up?5200:2600),{b,n},fresh);
+    const int own=air::paired(); int up=0;
+    const bool room=own<air::Slots;
+    fx::Blip b[air::Most+air::Slots]; int n=0;
+    for (auto &s:air::slots) if (s.paired && s.link==air::Link::Up) { ++up; b[n++]=blip(s.who.mac,6,s.rssi?arsenal::range(s.rssi):.35f,gold,true); }
+    if (room) for (int i=0;i<air::count;++i) b[n++]=blip(air::near[i].who.mac,6,arsenal::range(air::near[i].rssi),own?ruby:gold,!own && !i);
+    fx::radar(BoxX,BoxY,Box,sweep(now,up && !room?5200:2600),{b,n},fresh);
     if (!text) return;
     if (demo::enabled) { say("Demo mode is on"); empty("Turn Demo off in Settings to pair a real scanner."); return; }
-    if (!air::paired && !air::count) {
+    if (doomed>=0 && now-doomedAt>5000) doomed=-1;
+    if (!own && !air::count) {
         say("Searching for scanners");
         empty("Plug a C5 board with HEXDECK scanner 2.7 or later into any USB charger near this screen, such as a T-Dongle-C5. It shows up here within ten seconds. Tap it to pair.");
         return;
     }
-    paged(air::paired?1:air::count);
-    if (!air::paired) say(air::count==1?"Found one. Tap it to pair":"Tap yours to pair. Closest first");
-    else say(up?"Linked over Bluetooth":"Looking for your scanner",up?gold:sand);
+    const bool hint=own && room && !air::count;
+    paged(own+(room?air::count:0)+hint);
+    if (!own) say(air::count==1?"Found one. Tap it to pair":"Tap yours to pair. Closest first");
+    else if (own>1) say(up>1?sharing()?"Two scanners share the work":"Two scanners linked":up?"One linked, looking for the other":"Looking for your scanners",up>1?gold:sand);
+    else say(up?"Linked. There is room for a second":"Looking for your scanner",up?gold:sand);
     for (int i=0;i<Cards;++i) {
         Card c{};
-        const int k=offset+i;
-        if (air::paired && !i) {
-            snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",air::mine.name,air::mine.mac[1],air::mine.mac[0]);
-            snprintf(c.badge,sizeof(c.badge),"%s",up?"LINKED":"...");
-            snprintf(c.note,sizeof(c.note),"%s",!up?"Is it powered and near? It links by itself":
-                     scannerPort==Port::Air && dualband::present()?"2.4 + 5 GHz tools use it now":wiredAt && now-wiredAt<4000?"Standing by. The wired scanner goes first":"Waiting for its first words");
-            if (!up && air::where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d after %d.%d s. Trying on",int(air::tries),char(air::where),int(air::code),int(air::lasted)/1000,int(air::lasted)/100%10);
-        } else if (!air::paired && k<air::count) {
+        int k=offset+i;
+        if (const int me=slotAt(k);me>=0) {
+            auto &s=air::slots[me];
+            const bool on=s.link==air::Link::Up;
+            snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);
+            if (on && s.rssi) snprintf(c.badge,sizeof(c.badge),"%d",int(s.rssi)); else snprintf(c.badge,sizeof(c.badge),"%s",on?"LINKED":"...");
+            snprintf(c.note,sizeof(c.note),"%s",on?job(me,now):"Is it powered and near? It links by itself");
+            if (!on && s.where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d after %d.%d s. Trying on",int(s.tries),char(s.where),int(s.code),int(s.lasted)/1000,int(s.lasted)/100%10);
+            if (doomed==me) { snprintf(c.note,sizeof(c.note),"Tap again to forget this one"); c.hot=true; }
+        } else if (k-=own;room && k<air::count) {
             auto &s=air::near[k];
             snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);
             snprintf(c.badge,sizeof(c.badge),"%d",s.rssi);
-            snprintf(c.note,sizeof(c.note),"%s",s.rssi>-50?"Very close. Tap to pair":s.rssi>-70?"In this room. Tap to pair":"Further away. Tap to pair");
+            snprintf(c.note,sizeof(c.note),own?"%s. Tap to add it":"%s. Tap to pair",s.rssi>-50?"Very close":s.rssi>-70?"In this room":"Further away");
+        } else if (hint && !k) {
+            snprintf(c.title,sizeof(c.title),"Add a second?");
+            snprintf(c.note,sizeof(c.note),"Plug in another C5. It shows up here");
         } else { card(i,nullptr); continue; }
         card(i,&c);
     }

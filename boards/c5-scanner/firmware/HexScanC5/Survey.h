@@ -20,7 +20,7 @@
 namespace survey {
 constexpr uint8_t channels[]={1,2,3,4,5,6,7,8,9,10,11,12,13,36,40,44,48,52,56,60,64,
                               100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
-constexpr int Channels=sizeof(channels);
+constexpr int Channels=sizeof(channels), Two=13;       // the first 13 are 2.4 GHz
 constexpr uint32_t Listen=150;         // ms per channel, passive
 constexpr uint32_t Shared=250;         // the same while Bluetooth serves a HEXDECK: two beacons and a half
 constexpr uint32_t Recent=60000;       // a survey older than this says nothing about now
@@ -28,10 +28,12 @@ constexpr uint32_t Limit=1200;         // a channel that takes longer hangs
 constexpr uint32_t Rest=60;            // after a channel, longer than the link's 50 ms rhythm
 constexpr uint32_t Between=3000;       // of surveying between two Bluetooth windows
 
-int step=0;                            // index into channels, then into again
+int from=0, many=Channels;             // this scanner's part of the channels
+bool stale=false;                      // the part has changed: start over
+int step=0;                            // index into that part, then into again
 uint8_t again[Channels];               // channels that get a second turn
 int agains=0;
-int at() { return step<Channels?step:again[step-Channels]; }
+int at() { return step<many?from+step:again[step-many]; }
 bool hearing=false;                    // the driver is on a channel
 uint32_t hearAt=0, restedAt=0, windowAt=0-Between;       // the first window comes before the first survey
 uint32_t stopAt=0;                     // 0: the driver was not asked to stop
@@ -40,6 +42,7 @@ Net draft[MaxNets];                    // the survey so far
 int drafted=0, heard=0;
 
 void begin(uint32_t now) {
+    from=state.share==2?Two:0; many=state.share==1?Two:Channels-from; stale=false;
     step=agains=drafted=heard=0;
     state.scanning=true;
     state.startedAt=now;
@@ -103,6 +106,12 @@ bool halt(uint32_t now) {
     state.scanning=false;
     return true;
 }
+// A HEXDECK with two scanners gives each a half. What the last survey knew
+// about the other half says nothing any more.
+void share(uint8_t half) {
+    if (half==state.share) return;
+    state.share=half; state.finishedAt=0; stale=true;
+}
 // Call from loop(). wired: a HEXDECK on a wire is being served. True when a
 // survey has just ended; heard is 0 if no channel could be heard.
 bool tick(uint32_t now,bool wired) {
@@ -117,7 +126,7 @@ bool tick(uint32_t now,bool wired) {
             if (found>=0) { ++heard; gather(found); }
             if (!stopAt) hung=0;
         }
-        if (step<Channels && found<=0 && doubtful(channels[step],stopAt!=0,now)) again[agains++]=step;
+        if (step<many && found<=0 && doubtful(channels[from+step],stopAt!=0,now)) again[agains++]=from+step;
         leaveChannel(now);
         return false;
     }
@@ -127,8 +136,8 @@ bool tick(uint32_t now,bool wired) {
         windowAt=air::linked()?now-Between:now;          // a link that ended may come back at once
         if (air::linked() && now-restedAt<Rest) return false;
     }
-    if (!state.scanning) begin(now);
-    if (step>=Channels+agains) {
+    if (!state.scanning || stale) begin(now);
+    if (step>=many+agains) {
         state.scanning=false;
         state.lastDuration=now-state.startedAt;
         ++state.seq;

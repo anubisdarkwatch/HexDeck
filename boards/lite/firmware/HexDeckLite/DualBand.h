@@ -23,6 +23,8 @@
 //                                     the C5's USB serial, e.g. a T-Dongle-C5.
 //   HEXDECK_LINK_AIR                  Bluetooth, for a scanner 2.7 or later on any
 //                                     USB charger. AirLink.h does the radio work.
+//                                     Two of them, if both know SHARE, split the
+//                                     channels: one hears 2.4 GHz, the other 5 GHz.
 //   HEXDECK_LINK_POWER                Statement that turns on the ports' 5 V.
 // With none of them, the link is never present and HEXDECK scans on its own radio.
 #ifdef ARDUINO
@@ -43,6 +45,7 @@
 
 namespace dualband {
 constexpr int Max=128;
+struct Line { char text[120]; int length=0; };
 constexpr char Bands[]="2.4 + 5 GHz";
 struct Result { char name[33], address[18]; int rssi, channel; uint8_t auth; bool wps; };
 inline Result results[Max];
@@ -52,7 +55,7 @@ inline uint32_t heardAt=0;
 enum class State { Idle, Waiting, Done, Failed };
 inline State state=State::Idle;
 inline uint32_t seq=0, startedAt=0;
-enum class Port : uint8_t { Uart, Usb, Slot, Air };
+enum class Port : uint8_t { Uart, Usb, Slot, Air, Air2 };
 inline Port scannerPort=Port::Uart;  // where the last HELLO came in
 inline uint32_t wiredAt=0;           // last HELLO over a wire: it goes before Bluetooth
 inline bool modes=false;             // the scanner takes MODE commands
@@ -60,6 +63,7 @@ inline bool names=false;             // MODE NAMES among them
 inline bool cams=false;              // MODE CAMS and long-range Remote ID
 inline bool wave=false;              // MODE WAVE: the spectrum
 inline bool fpv=false;               // MODE FPV: analog video
+inline bool split=false;             // it can share the work with a second one: SHARE
 inline char helper[24]="";           // a radio module's name from its last RADIO line
 inline uint32_t helperAt=0;
 inline Port helperPort=Port::Slot;
@@ -257,18 +261,38 @@ namespace air {
 constexpr uint8_t Service[16]={0x66,0xb7,0x4d,0xd8,0x36,0x27,0xaf,0xb7,0x29,0x41,0xfb,0x79,0xbf,0x2e,0xa1,0x2c};
 struct Scanner { uint8_t mac[6]; uint8_t type; char name[12]; };     // mac as the stack has it, last byte first
 struct Seen { Scanner who; int rssi; uint32_t at; };
-inline Scanner mine{};
-inline bool paired=false;            // mine is set
-inline bool looking=false;           // the pairing screen is open
 enum class Link : uint8_t { Off, Trying, Up };
-inline std::atomic<Link> link{Link::Off};
-inline volatile char where=0;        // the last failure: step and code, see AirLink.h
-inline volatile int code=0, tries=0, lasted=0;
+constexpr int Slots=2;
+struct Slot {
+    Scanner who{};
+    bool paired=false;               // who is set
+    std::atomic<Link> link{Link::Off};
+    volatile char where=0;           // the last failure: step and code, see AirLink.h
+    volatile int code=0, tries=0, lasted=0, rssi=0;
+    Line line;
+    // From its last HELLO.
+    char board[24]=""; uint32_t heardAt=0; bool can[6]{};
+    int track=0; uint32_t trackAt=0;       // how strong it hears the target of MODE TRACK
+    uint8_t ring[16384];             // a whole survey, should the screen be busy
+    std::atomic<uint32_t> head{0}, tail{0};
+    void received(const uint8_t *p,int n) {
+        for (int i=0;i<n && head-tail<sizeof(ring);++i) { ring[head%sizeof(ring)]=p[i]; ++head; }
+    }
+    int read() {
+        if (head==tail) return -1;
+        int c=ring[tail%sizeof(ring)];
+        ++tail;
+        return c;
+    }
+};
+inline Slot slots[Slots];
+inline int paired() { int n=0; for (auto &s:slots) n+=s.paired; return n; }
+inline bool looking=false;           // the pairing screen is open
 inline live::Queue<Seen,8> heard;    // adverts of scanners
 constexpr int Most=6;
 inline Seen near[Most];
 inline int count=0;
-inline void (*send)(const char *line)=nullptr;
+inline void (*send)(int slot,const char *line)=nullptr;
 
 // An advert is a scanner's if it names the service. Called on the Bluetooth task.
 inline bool advert(const uint8_t *p,int n,Seen &s) {
@@ -291,6 +315,9 @@ inline bool advert(const uint8_t *p,int n,Seen &s) {
 inline void gather(uint32_t now) {
     Seen s;
     while (heard.take(s)) {
+        bool mine=false;
+        for (auto &p:slots) mine|=p.paired && !memcmp(p.who.mac,s.who.mac,6);
+        if (mine) continue;
         int i=0;
         while (i<count && memcmp(near[i].who.mac,s.who.mac,6)) ++i;
         if (i==count) {
@@ -301,23 +328,13 @@ inline void gather(uint32_t now) {
     for (int i=0;i<count;) if (int32_t(now-near[i].at)>20000) near[i]=near[--count]; else ++i;
     std::sort(near,near+count,[](const Seen &a,const Seen &b) { return a.rssi>b.rssi; });
 }
-inline uint8_t ring[16384];          // a whole survey, should the screen be busy
-inline std::atomic<uint32_t> head{0}, tail{0};
-inline void received(const uint8_t *p,int n) {
-    for (int i=0;i<n && head-tail<sizeof(ring);++i) { ring[head%sizeof(ring)]=p[i]; ++head; }
 }
-inline int read() {
-    if (head==tail) return -1;
-    int c=ring[tail%sizeof(ring)];
-    ++tail;
-    return c;
-}
-}
+inline Port airPort(int slot) { return slot?Port::Air2:Port::Air; }
 #endif
+inline bool wireless(Port p) { return p==Port::Air || p==Port::Air2; }
 
 // ---- protocol ----
-struct Line { char text[120]; int length=0; };
-inline Line uartLine, usbLine, slotLine, airLine;
+inline Line uartLine, usbLine, slotLine;
 
 inline int hexValue(char c) {
     if (c>='0'&&c<='9') return c-'0';
@@ -336,18 +353,30 @@ inline void unhex(char *out,const char *hex) {
         }
     out[n]=0;
 }
+// A survey is done when every scanner that takes part has delivered its part.
+struct Part { Port port; bool in, done, failed; int step, all; };
+inline Part parts[2]{};
+inline bool both() { return parts[1].in; }
 // "HXS1 AP <bssid> <channel> <rssi> <auth> <ssid hex or -> [w]"   w: WPS is on
 inline void parseAp(char *s) {
-    if (resultCount>=Max) return;
+    if (resultCount>=Max && !both()) return;
     char *bssid=strtok(s," "), *ch=strtok(nullptr," "), *rssi=strtok(nullptr," "),
          *auth=strtok(nullptr," "), *ssid=strtok(nullptr," "), *flags=strtok(nullptr," ");
     if (!bssid || !ch || !rssi || !auth || !ssid || strlen(bssid)!=17) return;
-    Result &r=results[resultCount];
+    Result r;
     snprintf(r.address,sizeof(r.address),"%s",bssid);
     for (char *p=r.address;*p;++p) if (*p>='a'&&*p<='f') *p-=32;   // match WiFi.BSSIDstr()
     r.channel=atoi(ch); r.rssi=atoi(rssi); r.auth=atoi(auth); r.wps=flags && strchr(flags,'w');
     unhex(r.name,ssid);
-    if (r.channel>0) ++resultCount;
+    if (r.channel<=0) return;
+    int at=resultCount;
+    if (both()) {                    // each network once, and the strongest if there are too many
+        for (int i=0;i<resultCount;++i) if (!strcmp(results[i].address,r.address)) at=i;
+        if (at==Max) for (int i=at=0;i<Max;++i) if (results[i].rssi<results[at].rssi) at=i;
+        if (at<resultCount && results[at].rssi>=r.rssi) return;
+    }
+    results[at]=r;
+    if (at==resultCount) ++resultCount;
 }
 inline bool parseMac(const char *s,uint8_t *mac) {
     if (!s || strlen(s)!=17) return false;
@@ -359,13 +388,15 @@ inline bool parseMac(const char *s,uint8_t *mac) {
     return true;
 }
 // Lines the scanner sends in its listening modes. False if it is none of them.
-inline bool parseLive(char *s) {
+// second: from the one that helps, whose channel is not shown.
+inline bool parseLive(char *s,bool second=false) {
     char *word=strtok(s," "), *f[7]{};
     for (auto &p:f) p=strtok(nullptr," ");
     if (!word) return false;
     if (!strcmp(word,"STAT")) {                 // STAT <channel> <frames> <deauths>
         if (!f[2]) return true;
-        live::channel=atoi(f[0]); live::frames=live::frames+atoi(f[1]); live::kicks=live::kicks+atoi(f[2]);
+        if (!second) live::channel=atoi(f[0]);
+        live::frames=live::frames+atoi(f[1]); live::kicks=live::kicks+atoi(f[2]);
     } else if (!strcmp(word,"DEAUTH")) {        // DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
         live::Blow b{};
         if (!f[6] || !parseMac(f[3],b.kick.from) || !parseMac(f[4],b.kick.bssid) || !parseMac(f[5],b.kick.to)) return true;
@@ -382,7 +413,7 @@ inline bool parseLive(char *s) {
         if (ch<11 || ch>26) return true;
         auto &e=energy[ch-11];
         e.frames+=atoi(f[1]); e.dbm=atoi(f[2]); e.at=millis();
-        live::channel=ch;
+        if (!second) live::channel=ch;
     } else if (!strcmp(word,"ZN")) {            // ZN <pan> <channel> <source> <rssi> <T|Z>
         if (!f[4]) return true;
         meshes.put({uint16_t(strtoul(f[0],nullptr,16)),uint16_t(strtoul(f[2],nullptr,16)),
@@ -421,6 +452,44 @@ inline bool parseLive(char *s) {
 inline uint32_t newsAt=0;
 inline int channelNow=0, channelsAll=0;
 inline const char *trouble="";       // why the last survey failed
+#if defined(HEXDECK_LINK_AIR)
+inline bool near(int slot) { return air::slots[slot].heardAt && millis()-air::slots[slot].heardAt<12000; }
+inline void lead(int slot) {
+    auto &s=air::slots[slot];
+    snprintf(scanner,sizeof(scanner),"%s",s.board);
+    heardAt=s.heardAt; scannerPort=airPort(slot);
+    modes=s.can[0]; names=s.can[1]; cams=s.can[2]; wave=s.can[3]; fpv=s.can[4]; split=s.can[5];
+}
+// The other wireless scanner, when both are there and know how to share.
+inline int second() {
+    if (pretend || !wireless(scannerPort) || !split || !heardAt || millis()-heardAt>=12000) return -1;
+    const int other=scannerPort==Port::Air;
+    return near(other) && air::slots[other].can[5]?other:-1;
+}
+// Where the target of MODE TRACK is heard: the stronger of the two counts.
+inline void tracked(Port port,int rssi) {
+    const int me=port==Port::Air2;
+    auto &mine=air::slots[me], &other=air::slots[!me];
+    mine.track=rssi; mine.trackAt=millis();
+    if (second()>=0 && other.trackAt && millis()-other.trackAt<1500 && other.track>rssi) return;
+    trackRssi=rssi; trackAt=millis();
+}
+#endif
+inline bool sharing() {
+#if defined(HEXDECK_LINK_AIR)
+    return second()>=0;
+#else
+    return false;
+#endif
+}
+// Who does the survey, for the screen.
+inline const char *who() { return sharing()?"2 scanners":scanner; }
+// Ends the survey once every part is in, or one is missing for good.
+inline void settle() {
+    bool failed=false;
+    for (auto &p:parts) if (p.in) { if (!p.done && !p.failed) return; failed|=p.failed; }
+    state=failed?State::Failed:State::Done;
+}
 inline bool helping() { return !pretend && helperAt && millis()-helperAt<4000; }
 inline void handle(char *s,Port port) {
     if (pretend) return;
@@ -445,10 +514,26 @@ inline void handle(char *s,Port port) {
     }
     if (helping() && port==helperPort) { parseLive(s); return; }
     if (!strncmp(s,"HELLO ",6)) {
-        if (port!=Port::Air) wiredAt=millis();
-        else if (wiredAt && millis()-wiredAt<4000) return;
         char *name=s+6, *space=strchr(name,' ');
         int n=space?space-name:strlen(name);
+#if defined(HEXDECK_LINK_AIR)
+        if (wireless(port)) {
+            const int me=port==Port::Air2;
+            auto &a=air::slots[me];
+            snprintf(a.board,sizeof(a.board),"%.*s",n,name);
+            a.heardAt=millis();
+            const char *const words[]={" modes"," names"," cams"," wave"," fpv"," split"};
+            for (int i=0;i<6;++i) a.can[i]=strstr(name,words[i])!=nullptr;
+            if (wiredAt && millis()-wiredAt<4000) return;
+            // The first of two leads until it is gone.
+            if (scannerPort==airPort(!me) && near(!me)) return;
+            if (state==State::Waiting && scannerPort!=port) return;
+            lead(me);
+            return;
+        }
+#endif
+        if (!wireless(port)) wiredAt=millis();
+        else if (wiredAt && millis()-wiredAt<4000) return;
         snprintf(scanner,sizeof(scanner),"%.*s",n,name);
         heardAt=millis();
         modes=strstr(name," modes")!=nullptr;
@@ -456,18 +541,35 @@ inline void handle(char *s,Port port) {
         cams=strstr(name," cams")!=nullptr;
         wave=strstr(name," wave")!=nullptr;
         fpv=strstr(name," fpv")!=nullptr;
+        split=false;
         if (state!=State::Waiting) scannerPort=port;
         return;
     }
     if (!strncmp(s,"GPS ",4)) { arsenal::nmea(live::gps,s+4,millis()); return; }
-    if (state!=State::Waiting && port==scannerPort) { parseLive(s); return; }
-    if (state!=State::Waiting || port!=scannerPort) return;
+    if (state!=State::Waiting) {
+#if defined(HEXDECK_LINK_AIR)
+        const int other=second();
+        if (wireless(port) && (port==scannerPort || (other>=0 && port==airPort(other)))) {
+            if (!strncmp(s,"TRK ",4)) tracked(port,atoi(s+4)); else parseLive(s,port!=scannerPort);
+            return;
+        }
+#endif
+        if (port==scannerPort) parseLive(s);
+        return;
+    }
+    Part *part=nullptr;
+    for (auto &p:parts) if (p.in && p.port==port) part=&p;
+    if (!part) return;
     newsAt=millis();
-    if (!strncmp(s,"STEP ",5)) sscanf(s+5,"%d %d",&channelNow,&channelsAll);    // STEP <channels done> <of>
-    else if (!strncmp(s,"BEGIN ",6)) { if (strtoul(s+6,nullptr,10)==seq) resultCount=0; }
+    if (!strncmp(s,"STEP ",5)) {                // STEP <channels done> <of>
+        sscanf(s+5,"%d %d",&part->step,&part->all);
+        channelNow=channelsAll=0;
+        for (auto &p:parts) if (p.in) { channelNow+=p.done?p.all:p.step; channelsAll+=p.all; }
+    }
+    else if (!strncmp(s,"BEGIN ",6)) { if (strtoul(s+6,nullptr,10)==seq && !both()) resultCount=0; }
     else if (!strncmp(s,"AP ",3)) parseAp(s+3);
-    else if (!strncmp(s,"END ",4)) { if (strtoul(s+4,nullptr,10)==seq) state=State::Done; }
-    else if (!strncmp(s,"FAIL ",5)) { if (strtoul(s+5,nullptr,10)==seq) { trouble="The scanner heard nothing."; resultCount=0; state=State::Failed; } }
+    else if (!strncmp(s,"END ",4)) { if (strtoul(s+4,nullptr,10)==seq) { part->done=true; settle(); } }
+    else if (!strncmp(s,"FAIL ",5)) { if (strtoul(s+5,nullptr,10)==seq) { trouble=both()?"One scanner heard nothing.":"The scanner heard nothing."; if (!both()) resultCount=0; part->failed=true; settle(); } }
 }
 inline void feed(Line &line,int c,Port port) {
     if (c=='\r') return;
@@ -478,9 +580,17 @@ inline void feed(Line &line,int c,Port port) {
 
 // The Bluetooth link broke: its scanner is gone at once, not after a while.
 inline void lost(Port port) {
-    if (scannerPort!=port) return;
-    heardAt=0;
-    if (state==State::Waiting) { trouble="The scanner link broke."; state=State::Failed; }
+    const bool led=scannerPort==port;
+    if (led) heardAt=0;
+#if defined(HEXDECK_LINK_AIR)
+    if (wireless(port)) {
+        const int me=port==Port::Air2;
+        air::slots[me].heardAt=0;
+        if (led && near(!me)) lead(!me);         // the other one goes on alone
+    }
+#endif
+    if (state!=State::Waiting) return;
+    for (auto &p:parts) if (p.in && p.port==port && !p.done) { trouble="The scanner link broke."; p.failed=true; settle(); }
 }
 
 inline void begin() {
@@ -509,17 +619,35 @@ inline void transmit(const char *line,Port port) {
     if (port==Port::Uart) Serial1.print(line);
 #endif
 #if defined(HEXDECK_LINK_AIR)
-    if (port==Port::Air && air::send) air::send(line);
+    if (wireless(port) && air::send) air::send(port==Port::Air2,line);
 #endif
     (void)line; (void)port;
 }
 // ---- listening modes ----
 inline char mode[48]="";             // empty: plain scanning
 inline uint32_t modeAt=0;
+// Tells the scanners who takes what, just before every request: SHARE 1 is the
+// 2.4 GHz half, 2 the 5 GHz half, 0 all of it. A scanner forgets its share when it is not repeated.
+inline bool share() {
+    const bool two=sharing();
+#if defined(HEXDECK_LINK_AIR)
+    if (wireless(scannerPort) && split) for (int i=0;i<air::Slots;++i) {
+        if (!two && airPort(i)!=scannerPort) continue;
+        char line[20]; snprintf(line,sizeof(line),"HXS1 SHARE %d\n",two?i+1:0);
+        transmit(line,airPort(i));
+    }
+#endif
+    return two;
+}
 inline void repeatMode() {
     char line[64];
     snprintf(line,sizeof(line),"HXS1 MODE %s\n",mode[0]?mode:"SCAN");
+    [[maybe_unused]] const bool two=share();
     transmit(line,scannerPort);
+#if defined(HEXDECK_LINK_AIR)
+    // One is enough for the spectrum and the video search. The other surveys meanwhile.
+    if (two) transmit(!strncmp(mode,"WAVE",4) || !strcmp(mode,"FPV")?"HXS1 MODE SCAN\n":line,airPort(second()));
+#endif
     modeAt=millis();
 }
 // The same for a radio module. What it can do: ZIGBEE and RIDL.
@@ -558,20 +686,23 @@ inline void service() {
     for (int n=0,c;n<2048 && (c=usb::read())>=0;++n) feed(usbLine,c,Port::Usb);
 #endif
 #if defined(HEXDECK_LINK_AIR)
-    for (int n=0,c;n<4096 && (c=air::read())>=0;++n) feed(airLine,c,Port::Air);
+    for (int i=0;i<air::Slots;++i)
+        for (int n=0,c;n<4096 && (c=air::slots[i].read())>=0;++n) feed(air::slots[i].line,c,airPort(i));
+    // Between requests too, so that the surveys they make by themselves are halves already.
+    if (sharing() && !mode[0] && state!=State::Waiting && millis()-modeAt>3000) { share(); modeAt=millis(); }
 #endif
     // The scanner goes back to scanning by itself when these stop.
     if (mode[0] && millis()-modeAt>3000) repeatMode();
     if (assist[0] && millis()-assistAt>3000) repeatAssist();
 }
 // Over Bluetooth the lines can bunch up while the scanner's radio is on Wi-Fi.
-inline bool present() { return pretend || (heardAt && millis()-heardAt<(scannerPort==Port::Air?12000u:4000u)); }
+inline bool present() { return pretend || (heardAt && millis()-heardAt<(wireless(scannerPort)?12000u:4000u)); }
 inline bool canListen() { return pretend || (present() && modes); }
 inline bool canName() { return pretend || (present() && names); }
 inline bool canSpot() { return pretend || (present() && cams); }
 inline bool canWave() { return pretend || (present() && wave); }
 inline bool canFpv() { return pretend || (present() && fpv); }
-inline bool canFar() { return canSpot() && scannerPort!=Port::Air; }    // MODE RIDL
+inline bool canFar() { return canSpot() && !wireless(scannerPort); }    // MODE RIDL
 inline bool helpMesh() { return helping() && helperMesh; }
 inline bool helpFar() { return helping() && helperFar; }
 inline bool canMesh() { return helpMesh() || canListen(); }
@@ -582,7 +713,12 @@ inline bool start(const char *host) {
     snprintf(line,sizeof(line),"HXS1 SCAN %lu %s\n",(unsigned long)++seq,host);
     resultCount=0;
     mode[0]=0;                       // a scan request also ends any mode
+    parts[0]={scannerPort,true,false,false,0,0}; parts[1]={};
+    [[maybe_unused]] const bool two=share();
     transmit(line,scannerPort);
+#if defined(HEXDECK_LINK_AIR)
+    if (two) { const Port other=airPort(second()); parts[1]={other,true,false,false,0,0}; transmit(line,other); }
+#endif
     state=State::Waiting;
     startedAt=newsAt=millis(); channelNow=channelsAll=0; trouble="";
     return true;
@@ -593,7 +729,7 @@ inline bool start(const char *host) {
 inline int poll() {
     service();
     if (state==State::Done) return resultCount;
-    if (state==State::Waiting && (millis()-newsAt>(scannerPort==Port::Air?30000u:20000u) || millis()-startedAt>120000)) {
+    if (state==State::Waiting && (millis()-newsAt>(wireless(scannerPort)?30000u:20000u) || millis()-startedAt>120000)) {
         trouble="No answer from the scanner."; state=State::Failed;
     }
     if (state==State::Failed) return -2;

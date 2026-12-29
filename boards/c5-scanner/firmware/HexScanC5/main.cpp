@@ -5,13 +5,14 @@
 // Between surveys a HEXDECK 2.0 can ask it to listen instead; see Modes.h.
 //
 // Line protocol v1, 115200 baud 8N1, one message per line:
-//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv   (every second)
+//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv split   (every second)
 //                     HXS1 STEP <channels done> <of>    (while a request waits)
 //                     HXS1 BEGIN <seq>
 //                     HXS1 AP <bssid> <channel> <rssi> <auth> <ssid as hex, or -> [w]   w: WPS on
 //                     HXS1 END <seq> <count>   or   HXS1 FAIL <seq>
 //   host -> scanner   HXS1 SCAN <seq> <host name>
 //                     HXS1 HI <host name>      keeps a Bluetooth link open
+//                     HXS1 SHARE <0|1|2>       two scanners serve it: 1 this one takes 2.4 GHz, 2 it takes 5 GHz, 0 all
 //                     HXS1 WIDE                Bluetooth: HXS1 PAD, a long packet, came through
 //                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|WAVE|WAVE5|FPV|TRACK <bssid> <channel>
 // A mode ends 10 seconds after its last MODE line, or at once on a SCAN request.
@@ -54,6 +55,7 @@ struct Port {
 };
 Port ports[3];                     // USB, UART, Bluetooth
 uint32_t wiredAt=0;                // last request over a wire
+uint32_t sharedAt=0;               // last SHARE: it holds for 15 seconds
 
 // ---- LEDs ----
 void led(uint8_t r,uint8_t g,uint8_t b) {
@@ -93,7 +95,7 @@ void ledTick(uint32_t now) {
 
 // ---- protocol ----
 void hello(Stream &io) {
-    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams wave fpv\n",BoardName,Version);
+    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams wave fpv split\n",BoardName,Version);
 }
 
 void send(Stream &io,uint32_t seq) {
@@ -119,6 +121,11 @@ void handle(Port &p,char *line) {
     }
     if (p.io!=&air::link && !strncmp(line,"HXS1 ",5)) wiredAt=millis();
     if (p.io==&air::link && !strcmp(line,"HXS1 WIDE")) { air::wide=true; return; }
+    if (!strncmp(line,"HXS1 SHARE ",11)) {
+        const int half=atoi(line+11);
+        if (half>=0 && half<=2) { survey::share(half); sharedAt=millis(); }
+        return;
+    }
     if (!strncmp(line,"HXS1 MODE ",10)) {
         modes::request(line+10,*p.io,millis(),p.io==&air::link);
         if (!state.host[0]) strcpy(state.host,"HEXDECK");
@@ -164,7 +171,7 @@ void progress() {
     const int step=state.scanning?survey::step:0;
     if (step/5==told) return;
     told=step/5;
-    if (step) for (auto &p:ports) if (p.waiting) p.io->printf("HXS1 STEP %d %d\n",std::min(step,survey::Channels),survey::Channels);
+    if (step) for (auto &p:ports) if (p.waiting) p.io->printf("HXS1 STEP %d %d\n",std::min(step,survey::many),survey::many);
 }
 
 // ---- GPS relay ----
@@ -203,9 +210,10 @@ void gpsTick(uint32_t) {}
 // ---- radio ----
 // Runs surveys back to back, or the mode the host keeps asking for.
 void radioTick(uint32_t now) {
+    if (state.share && now-sharedAt>15000) survey::share(0);
     if (modes::wanted!=Mode::Scan && now-modes::wantedAt>modes::Patience) modes::wanted=Mode::Scan;
     if (state.mode!=Mode::Scan) {
-        if (state.mode!=modes::wanted) modes::leave();
+        if (state.mode!=modes::wanted || modes::moved()) modes::leave();
         else { modes::tick(now); return; }
     }
     if (modes::wanted!=Mode::Scan) {

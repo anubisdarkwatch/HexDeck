@@ -45,6 +45,18 @@ The scanner also talks over Bluetooth LE, so it can sit on any USB charger with 
 
 A T-Dongle-C5 and a CrowPanel run this link on real hardware, reconnect by themselves and held it for 30 minutes with the spectrum running. Longer runs, and the XIAO and DevKit, are not confirmed.
 
+### Two scanners (prototype)
+
+A CrowPanel can link two scanners over Bluetooth. Pair the first, then tap the second on the same screen. If both know `SHARE` (their HELLO says `split`), they divide the work: the first takes 2.4 GHz and the second 5 GHz.
+
+- Wi-Fi Survey, Security Check, Home Guard and the rest get one merged list once both halves are in. Deauth Alarm, Fake AP and Drone ID split their channels too, and Zigbee Scan gives each eight channels. Camera Finder overlaps on 2.4 GHz.
+- Signal Finder has both follow a 5 GHz network and shows how strong each hears it, so you can tell which is closer.
+- Spectrum and FPV Video use the first linked one only.
+- If one drops out, a survey that was running ends with what came in, and the other scanner takes over all channels.
+- An older scanner can be paired as the second but only stands by.
+
+This passes tests with a made-up Bluetooth stack. It has not run on hardware.
+
 ### GPS relay (2.0)
 
 The XIAO and DevKit pass on a 3.3 V serial GPS (9600 baud), so a HEXDECK with one link port can have both. Connect the GPS module's TX to either pin: XIAO D4 / D5 (GPIO23 / GPIO24), DevKitC-1 v1.2 header J3 GPIO23 / GPIO24. The scanner only listens on them. The T-Dongle has no spare pins.
@@ -83,6 +95,7 @@ scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv  
                   HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
                   HXS1 HI <host name>                              keeps a Bluetooth link open
+                  HXS1 SHARE <0|1|2>                               of two scanners: 1 takes 2.4 GHz, 2 takes 5 GHz, 0 all; holds for 15 s
                   HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|WAVE|WAVE5|FPV|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>

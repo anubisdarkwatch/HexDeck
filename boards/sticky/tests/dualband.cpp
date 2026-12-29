@@ -113,7 +113,7 @@ int main(){
     now+=5000; assert(!helping() && !canMesh() && !present());
     slot("HXS1 RADIO Other 1.0\n"); assert(helping() && !helpMesh() && !helpFar());
     // Bluetooth: a wired scanner goes first, and lines may come late.
-    auto air=[](const char *p){ for(;*p;++p) feed(airLine,*p,Port::Air); };
+    static Line airLine; auto air=[](const char *p){ for(;*p;++p) feed(airLine,*p,Port::Air); };
     release(); now+=60000; assert(!present());
     air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n");
     assert(present() && scannerPort==Port::Air && canSpot() && !canFar());
