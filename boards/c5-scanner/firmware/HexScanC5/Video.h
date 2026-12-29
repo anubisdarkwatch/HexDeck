@@ -44,15 +44,19 @@ struct Look {
         const int me=taken++;
         at[me]=float(cycles-began)/perMicrosecond;
         static int16_t x[Samples], y[Samples];
+        // I in bits 0-9 and Q, negated, in bits 10-19, less the receiver's offset. That is
+        // taken from the whole snapshot: an even part of a picture can stay at the
+        // centre for a while, and would go with it.
+        int32_t mx=0, my=0;
+        for (int n=0;n<Samples;++n) {
+            x[n]=int16_t(int32_t(raw[n]<<22)>>22); y[n]=int16_t(-(int32_t(raw[n]<<12)>>22));
+            mx+=x[n]; my+=y[n];
+        }
+        mx/=Samples; my/=Samples;
         int even=0, parts=0;
         for (int p=0;p<Samples;p+=Part) {
-            // I in bits 0-9 and Q, negated, in bits 10-19; each part less its own offset.
-            int32_t mx=0,my=0; bool mixed=false;
-            for (int n=p;n<p+Part;++n) {
-                x[n]=int16_t(int32_t(raw[n]<<22)>>22); y[n]=int16_t(-(int32_t(raw[n]<<12)>>22));
-                mx+=x[n]; my+=y[n]; mixed|=(raw[n]^raw[p])>>20&255;
-            }
-            mx/=Part; my/=Part;
+            bool mixed=false;
+            for (int n=p;n<p+Part;++n) mixed|=(raw[n]^raw[p])>>20&255;
             uint64_t two=0, four=0;
             for (int n=p;n<p+Part;++n) {
                 x[n]-=mx; y[n]-=my;
@@ -77,7 +81,7 @@ struct Look {
             freq[me][s]=std::atan2(float(im),float(re))*(40/6.2831853f);
         }
     }
-    bool worth() const { return steady>=taken-1 && taken; }      // a closer look, that is
+    bool worth() const { return steady*2>=taken && taken; }      // a closer look, that is
     // How much of the frequency's movement repeats at this period, 0 to 1.
     float repeats(float period) const {
         constexpr int Bins=32;
@@ -100,17 +104,28 @@ struct Look {
         for (float period:{57.31f,60.17f,61.73f,66.29f,68.93f,71.87f}) most=std::max(most,repeats(period));
         return most;
     }
+    // Does the frequency move, or is it only noise that makes it look so? Noise differs
+    // from one value to the next as much as between any two.
+    bool moves() const {
+        float all=0, square=0, step=0; int n=0, steps=0;
+        for (int k=0;k<taken;++k) if (good[k]) for (int s=0;s<Slices;++s) {
+            const float f=freq[k][s]; all+=f; square+=f*f; ++n;
+            if (s) { const float d=f-freq[k][s-1]; step+=d*d; ++steps; }
+        }
+        return n && square/n-(all/n)*(all/n)>.75f*step/steps;
+    }
     Finding finish() const {
         Finding f;
-        if (steady<taken*4/5 || steady<First) return f;
+        if (steady<taken*3/5 || steady<First) return f;
         static float all[Looks*Slices]; int n=0;
         for (int k=0;k<taken;++k) if (good[k]) for (float v:freq[k]) all[n++]=v;
         auto at=[&](int i) { std::nth_element(all,all+i,all+n); return all[i]; };
         const float low=at(n/20), high=at(n-1-n/20);
         if (high-low<1.f) return f;    // a plain carrier
-        f.sure=1; f.mhz=(low+high)/2;
+        f.mhz=(low+high)/2;
         const float ntsc=repeats(Line525), pal=repeats(Line625), by=chance(), best=std::max(ntsc,pal);
         if (best>.3f && best>by*1.4f) { f.sure=2; f.lines=ntsc>pal?525:625; }
+        else if (steady>=taken*4/5 && moves()) f.sure=1;
         return f;
     }
 };
