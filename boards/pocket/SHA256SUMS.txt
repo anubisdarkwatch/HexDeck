@@ -1,1 +1,1 @@
-afce3472cf00a5d804787bfdf06f5dd6cf4a0d4046c5528a0e55d5fb80a69708  ../../docs/firmware/HexDeck-Pocket-XIAO-1.47-v2.6.0.bin
+d4a13bdd386f08cda5686805330dc15aee931f9bf264ddfc6081a7b07faba7ad  ../../docs/firmware/HexDeck-Pocket-XIAO-1.47-v2.7.0.bin
