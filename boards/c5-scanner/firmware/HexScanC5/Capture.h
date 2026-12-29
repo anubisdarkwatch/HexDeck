@@ -148,9 +148,13 @@ inline int mostGain() { const int n=reg(Gain)>>8&127; return n && n<90?n:60; }
 inline int take(int gain) {
     if (!worker) return NoMemory;
     const uint32_t before=reg(Gain);
-    reg(Gain)=(before&0x007FFFFFu)|uint32_t(gain)<<24;
-    reg(Gain)=(before&0x007FFFFFu)|uint32_t(gain)<<24|1u<<23;
-    delayMicroseconds(20);
+    // The receiver takes the gain over in its own time. Written twice in a row it
+    // may keep the old one, although the register shows the new one. So the switch
+    // is left off for a while, and then the gain is changed once more while it is on.
+    const uint32_t rest=before&0x007FFFFFu, on=1u<<23;
+    reg(Gain)=rest|uint32_t(gain)<<24;                      delayMicroseconds(3);
+    reg(Gain)=rest|uint32_t(gain?gain-1:1)<<24|on;          delayMicroseconds(3);
+    reg(Gain)=rest|uint32_t(gain)<<24|on;                   delayMicroseconds(20);
     xTaskNotifyGive(worker);
     reg(Gain)=before;
     int left=samples[Words-1]==Mark, alike=0;

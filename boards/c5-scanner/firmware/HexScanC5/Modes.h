@@ -237,6 +237,7 @@ void wavesTick(uint32_t now) {
         char text[waves::Columns+1];
         sweep.write(text);
         put("HXS1 WV %c %d %s\n",five?'5':'2',gain,text);
+        state.waveGain=gain; state.waveLow=sweep.shownLow; state.waveHigh=sweep.shownHigh; state.waveSpread=sweep.shownSpread;
         memcpy(state.wave,sweep.level,sizeof(state.wave)); ++state.waves;
         return;
     }

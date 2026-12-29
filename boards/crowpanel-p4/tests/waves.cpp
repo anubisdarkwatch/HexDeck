@@ -99,6 +99,14 @@ int main() {
     s.finish();
     for (int c=0;c<Columns;++c) if (abs(c-int((2466-2402)/.8f))>2) assert(s.level[c]>=Quiet-5 && s.level[c]<=Quiet+5);
     assert(abs(loudest(s)-int((2466-2402)/.8f))<=1 && s.level[loudest(s)]>Quiet+20);
+    // The gain did not take in some snapshots, or the receiver was off: the picture stays as it is.
+    s.open(false);
+    for (int round=0;round<3;++round) {
+        for (int k=0;k<stops(false);++k) for (int i=0;i<10;++i) { air(4000,k==5 && i==5?200:0,i%4==0?1.2f:i==7?0:12); if (i==7) std::fill(raw,raw+Samples,0u); s.add(k,raw); }
+        s.finish(); s.gain=40;
+        for (int c=0;c<Columns;++c) if (abs(c-int((2466-2402)/.8f))>2) assert(s.level[c]>=Quiet-5 && s.level[c]<=Quiet+6);
+        assert(s.level[loudest(s)]>Quiet+20 && s.shownSpread>=15);
+    }
     // Where every part has one, the weakest still stands in.
     s.open(true); air(0,0,3); for (int n:{100,356,612,868}) jumpy(n,40); assert(s.add(0,raw)==0); s.finish(); assert(s.level[0] && s.level[3]);
     // A wide signal around the centre of a stop is no jump.

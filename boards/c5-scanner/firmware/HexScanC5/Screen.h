@@ -371,7 +371,8 @@ void listening(uint32_t now,uint32_t frame) {
                                 "DRONE ID","CAMERA FINDER","SPECTRUM 2.4","SPECTRUM 5"};
     char buf[32];
     text(2,0,names[int(state.mode)],assets::tiny,Gold);
-    snprintf(buf,sizeof(buf),"CH %u",state.channel);
+    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) snprintf(buf,sizeof(buf),"G%d F%d-%d S%d",state.waveGain,state.waveLow,state.waveHigh,state.waveSpread);
+    else snprintf(buf,sizeof(buf),"CH %u",state.channel);
     text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Red);
     fill(0,11,W,1,DarkGold);
     if (state.mode==Mode::Zigbee) {

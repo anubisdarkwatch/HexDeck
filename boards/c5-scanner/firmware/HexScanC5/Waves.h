@@ -74,7 +74,6 @@ struct Sweep {
     bool five=false;
     uint64_t power[Columns];           // at this stop: the strongest seen, averaged over the column's bins
     uint64_t rough[Columns];           // the weakest seen in parts with a jump, for want of better
-    uint32_t noise=0;                  // of the quietest snapshot, per sample
     int clipped=0, taken=0;
     int gain=40, most=60, wait=0;
     // The receiver is not equally sensitive at every stop, so each has its own noise floor.
@@ -84,13 +83,17 @@ struct Sweep {
     float best[Columns], poor[Columns];     // dB above the floor, from the stops so far
     uint64_t quiet[2][Most]; int quiets[2];     // the floor of each part, without and with a jump
     int at=-1;                         // the stop being listened to
+    uint32_t loud[256]; int levels=0;  // power per sample of the parts of this sweep
+    // How even the receiver is: the lowest and highest floor of the stops, and the
+    // widest range of floors at one of them, in dB. For the scanner's own screen.
+    float low=None, high=None, spread=0; int shownLow=0, shownHigh=0, shownSpread=0;
     uint8_t level[Columns];            // the finished sweep
 
     void open(bool upper) { five=upper; gain=std::min(40,most); wait=0; forget(); begin(); }
     void forget() { std::fill(base,base+sizeof(stops5),None); }
     void begin() {
         std::fill(best,best+Columns,None); std::fill(poor,poor+Columns,None);
-        noise=~0u; clipped=taken=0; at=-1;
+        clipped=taken=levels=0; low=high=None; spread=0; at=-1;
     }
     void arrive(int stop) {
         leave(); at=stop; quiets[0]=quiets[1]=0;
@@ -111,15 +114,20 @@ struct Sweep {
     void leave() {
         if (at<0) return;
         const int kind=quiets[0]?0:1, n=quiets[kind];
+        if (!n) { at=-1; return; }
         uint64_t *const q=quiet[kind];
-        std::nth_element(q,q+n/5,q+n);
-        const float now=10*std::log10(float(q[n/5]));
+        // The middle one: a few parts taken at another gain must not set the floor.
+        std::sort(q,q+n);
+        auto dB=[](uint64_t p) { return 10*std::log10(float(p)); };
+        const float now=dB(q[n/2]);
+        low=low==None?now:std::min(low,now); high=std::max(high,now);
+        spread=std::max(spread,dB(q[n*9/10])-dB(q[n/10]));
         float &b=base[at];
-        b=b==None || now<b?now:b+std::min(.3f,now-b);        // a stop that never falls quiet does not become the floor
-        float low=b;
-        for (float other:base) if (other!=None) low=std::min(low,other);
-        b=std::min(b,low+20);
-        const float lift=five?4.f:6.7f;       // the strongest of many looks at noise lies this far above it
+        b=b==None?now:b+std::clamp(now-b,-2.f,.3f);
+        float least=b;
+        for (float other:base) if (other!=None) least=std::min(least,other);
+        b=std::min(b,least+10);                 // a stop that never falls quiet does not become its own floor
+        const float lift=five?3.2f:5.9f;       // the strongest of many looks at noise lies this far above it
         auto db=[&](uint64_t p) { return 10*std::log10(float(p))-b-lift; };
         for (int c=0;c<Columns;++c) {
             if (power[c]) best[c]=std::max(best[c],db(power[c]));
@@ -160,7 +168,8 @@ struct Sweep {
                 sum+=re[n]*re[n]+im[n]*im[n];
                 re[n]=re[n]*t.hann[n]>>10; im[n]=im[n]*t.hann[n]>>10;
             }
-            noise=std::min(noise,sum/Fft);
+            if (sum<2*Fft) continue;            // the receiver was off
+            if (levels<256) loud[levels++]=sum/Fft;
             const bool jump=slow>sum/6;
             good+=!jump;
             transform();
@@ -198,6 +207,9 @@ struct Sweep {
             db[c]=std::max(db[c],std::min(db[left],db[right]));
         }
         for (int c=0;c<Columns;++c) level[c]=db[c]>None?uint8_t(std::clamp(int(std::lround(db[c]))+Quiet,1,Loudest)):0;
+        shownLow=int(low); shownHigh=int(high); shownSpread=int(spread+.5f);
+        std::nth_element(loud,loud+levels/4,loud+levels);
+        const uint32_t noise=levels?loud[levels/4]:0;
         if (wait) --wait;
         int next=gain;
         if (clipped>taken*4) { next-=4; wait=20; }          // too loud: back off, and stay there a while
