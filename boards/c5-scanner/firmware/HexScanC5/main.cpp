@@ -5,7 +5,7 @@
 // Between surveys a HEXDECK 2.0 can ask it to listen instead; see Modes.h.
 //
 // Line protocol v1, 115200 baud 8N1, one message per line:
-//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave   (every second)
+//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv   (every second)
 //                     HXS1 STEP <channels done> <of>    (while a request waits)
 //                     HXS1 BEGIN <seq>
 //                     HXS1 AP <bssid> <channel> <rssi> <auth> <ssid as hex, or -> [w]   w: WPS on
@@ -13,7 +13,7 @@
 //   host -> scanner   HXS1 SCAN <seq> <host name>
 //                     HXS1 HI <host name>      keeps a Bluetooth link open
 //                     HXS1 WIDE                Bluetooth: HXS1 PAD, a long packet, came through
-//                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|WAVE|WAVE5|TRACK <bssid> <channel>
+//                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|WAVE|WAVE5|FPV|TRACK <bssid> <channel>
 // A mode ends 10 seconds after its last MODE line, or at once on a SCAN request.
 // While it runs:
 //   scanner -> host   HXS1 STAT <channel> <frames> <deauths>
@@ -25,6 +25,8 @@
 //                     HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>
 //                     HXS1 TRK <rssi>
 //                     HXS1 WV <2|5> <gain> <100 levels, 1 dB each, as characters from '0'>   see Waves.h
+//                     HXS1 WV V <gain> <levels>    the same of the video band, 5490 to 5895 MHz, 20 empty at the end
+//                     HXS1 FPV <MHz> <dB> <1 possible|2 picture lines found> <0|525|625>   analog video, see Video.h
 //                     HXS1 WVERR <code>        no samples: Fault in Capture.h, or 9: no channel
 // A GPS receiver wired to the scanner is passed on as HXS1 GPS <NMEA sentence>.
 // A SCAN request is answered with the next scan that finishes, on the port it came in on.
@@ -91,7 +93,7 @@ void ledTick(uint32_t now) {
 
 // ---- protocol ----
 void hello(Stream &io) {
-    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams wave\n",BoardName,Version);
+    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams wave fpv\n",BoardName,Version);
 }
 
 void send(Stream &io,uint32_t seq) {

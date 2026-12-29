@@ -26,7 +26,7 @@ namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Spectrum };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Spectrum, Fpv };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -877,6 +877,7 @@ void openTool(Tool tool) {
     case Tool::Guard: tools::guard::open(); break;
     case Tool::Fake: tools::fake::open(); break;
     case Tool::Camera: tools::cams::open(); break;
+    case Tool::Fpv: tools::fpv::open(); break;
     default: break;
     }
 }

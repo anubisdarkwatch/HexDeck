@@ -1,7 +1,7 @@
 // Included in main.cpp after the network tools. The tools added in HEXDECK 2.0:
 // Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth
 // Alarm, LAN Scan and GPS, in 2.2 Home Guard and Fake AP, and in 2.3 Camera
-// Finder. All of them listen only; LAN Scan asks ARP questions on a network the
+// Finder, and in 2.8 FPV Video. All of them listen only; LAN Scan asks ARP questions on a network the
 // user joined.
 //
 // Every screen has an instrument on the left and a column of text or cards on
@@ -1749,7 +1749,7 @@ void listen(uint32_t) {
     dualband::setMode(five?"WAVE5":"WAVE");
     dualband::Sweep s;
     while (dualband::sweeps.take(s)) {
-        if (held || !past || s.five!=five) continue;
+        if (held || !past || s.five!=five || s.video) continue;
         memmove(past+N,past,(Lines-1)*N);
         memcpy(past,s.level,N);
         kept=std::min(kept+1,Lines); news=true;
@@ -1799,6 +1799,145 @@ void draw(uint32_t now,bool text) {
 }
 }
 
+// ---- FPV Video ----
+// Analog 5.8 GHz video, from drones and wireless cameras. The C5 scanner looks for
+// a steady signal that moves over several MHz, and then for its picture lines.
+// An obelisk stands for each 20 MHz, as tall as the signal there. One that carries
+// video burns, with picture lines running down it and waves leaving its tip.
+namespace fpv {
+constexpr int Stops=sizeof(dualband::ChannelsVideo), Max=12, Gone=15000;
+struct Seen { dualband::Video v; float level; uint32_t last; } list[Max];
+int count=0;
+float tall[Stops], goal[Stops];
+bool swept=false;
+int centre(int stop) { return 5000+5*dualband::ChannelsVideo[stop]; }
+void open() {
+    stop();
+    count=0; swept=false;
+    for (int i=0;i<Stops;++i) tall[i]=goal[i]=0;
+    dualband::videos.clear();
+    frame(Page::Fpv,"FPV VIDEO",Tool::Fpv);
+    controls("Clear list");
+}
+void note(const dualband::Video &v,uint32_t now) {
+    int i=0;
+    while (i<count && abs(list[i].v.mhz-v.mhz)>12) ++i;
+    if (i==count) {
+        if (count==Max) for (int k=i=0;k<Max;++k) if (int32_t(list[k].last-list[i].last)<0) i=k;
+        if (count<Max) ++count;
+        list[i]={v,float(v.db),now}; textAt=0;
+        return;
+    }
+    auto &s=list[i];
+    s.level+=(v.db-s.level)*.5f; s.last=now;
+    // Its lines are not found every time, once is enough. The middle moves with the picture.
+    if (v.sure && !s.v.sure) textAt=0;
+    if (v.sure) { s.v.sure=true; s.v.lines=v.lines; }
+    if (abs(s.v.mhz-v.mhz)>3) s.v.mhz=(s.v.mhz+v.mhz)/2;
+}
+void listen(uint32_t now) {
+    if (!dualband::canFpv()) return;
+    dualband::setMode("FPV");
+    dualband::Sweep s;
+    while (dualband::sweeps.take(s)) if (s.video) {
+        swept=true;
+        for (int i=0;i<Stops;++i) goal[i]=std::clamp((*std::max_element(s.level+4*i,s.level+4*i+4)-8)/38.f,.05f,1.f);
+    }
+    dualband::Video v;
+    while (dualband::videos.take(v)) note(v,now);
+}
+void draw(uint32_t now,bool text) {
+    const bool on=dualband::canFpv();
+    int hot[Stops]={};                       // 1 possible, 2 video
+    for (int k=0;k<count;++k) if (now-list[k].last<Gone) {
+        int best=0; for (int i=1;i<Stops;++i) if (abs(centre(i)-list[k].v.mhz)<abs(centre(best)-list[k].v.mhz)) best=i;
+        hot[best]=std::max(hot[best],list[k].v.sure?2:1);
+    }
+    constexpr int Label=Small?12:Large?44:30, cell=Box/Stops, wide=cell*Stops, h=Box-Label-(Small?3:6), left=BoxX+(Box-wide)/2;
+    constexpr int Base=Small?2:5, Room=h-Base-(Small?10:30), half=(cell-(Small?1:4))/2, Point=half*2;
+    int top[Stops], tips[Stops], burning=0;
+    for (int i=0;i<Stops;++i) {
+        const float want=swept && on?goal[i]:.10f+.07f*std::sin(beat(now)/700.f+i*.55f);
+        tall[i]+=(want-tall[i])*ease(.22f);
+        top[i]=h-Base-Point-int(tall[i]*(Room-Point));
+        if (hot[i]==2) tips[burning++]=i;
+    }
+    const int run=int(beat(now)/(Small?90:45)), line2=Small?4:9;
+    const float wave=(beat(now)%2400)/2400.f, reach=Box*.22f;
+    constexpr int Sun=Box*27/100, SunY=h*56/100, pitch=Small?5:13;
+    darkwatch::paint(left,BoxY,wide,h,[&](int x,int y)->uint16_t {
+        const int i=x/cell, d=abs(x%cell-cell/2);
+        if (y>=h-Base) return y==h-Base?gold:darkwatch::darkGold;
+        const int up=y-top[i];
+        // The shaft widens toward the ground, below a small pyramid.
+        const int edge=up<0?-1:up<Point?up/2:half-(Small?0:(h-Base-y)*2/h);
+        if (d<=edge) {
+            const int glow=std::clamp((h-y)*16/h,0,15);
+            uint16_t c=hot[i]==2?blend(red,gold,glow):hot[i]?blend(ruby,gold,glow/2):blend(darkwatch::outline,darkwatch::darkGold,std::min(15,glow+4));
+            if (up<Point) c=hot[i]?light:gold;
+            else if (hot[i]==2 && (y+run)%line2<(Small?1:3)) c=blend(c,black,10);
+            const int side=x%cell-cell/2;
+            return side<=-edge+(Small?0:1)?blend(c,light,hot[i]?7:4):side>edge/2?blend(c,black,6):c;
+        }
+        for (int k=0;k<burning;++k) {
+            const int dx=x-(tips[k]*cell+cell/2), dy=y-top[tips[k]];
+            if (dy>0 || dx*dx+dy*dy>reach*reach) continue;
+            const float far=std::sqrt(float(dx*dx+dy*dy))/reach, ring=fx::fraction(far*3-wave*3);
+            if (ring<(Small?.22f:.13f)) return blend(black,red,unsigned((1-far)*15));
+        }
+        if (Large) return black;
+        // Behind them a setting sun, in picture lines that sink and widen toward the ground.
+        const int sx=x-wide/2, sy=y-SunY;
+        if (sx*sx+sy*sy>Sun*Sun) return black;
+        const int depth=sy+Sun, gap=1+depth*(Small?3:8)/(2*Sun);
+        return (depth+2*pitch-run/3%pitch)%pitch<gap?black:blend(red,black,unsigned(15-7*(2*Sun-depth)/(2*Sun)));
+    });
+    if (fresh && !Tiny) {
+        const Face &f=Fine; const char *a="5500", *b=Tight?"5885":"5885 MHz";
+        darkwatch::text(left,BoxY+Box-f.height,a,f,sand);
+        darkwatch::text(left+wide-darkwatch::measure(f,b),BoxY+Box-f.height,b,f,sand);
+    }
+    if (!text) return;
+    if (!on) {
+        say(Tight?"No video scanner":"No scanner that finds video",red); empty(noC5());
+        return;
+    }
+    char s[70];
+    if (dualband::waveFault) { snprintf(s,sizeof(s),"No samples, code %d",dualband::waveFault); say(s,red); }
+    int sure=0, live=0;
+    for (int i=0;i<count;++i) if (now-list[i].last<Gone) { ++live; sure+=list[i].v.sure; }
+    if (!dualband::waveFault) {
+        if (sure) snprintf(s,sizeof(s),Tight?"%d on the air":"%d analog video signal%s",sure,sure==1?"":"s");
+        else if (live) snprintf(s,sizeof(s),Tight?"%d possible":"%d possible, no picture lines yet",live);
+        else snprintf(s,sizeof(s),"%s",!swept?(Tight?"First sweep...":"Waiting for the first sweep..."):Tight?"No video heard":"No analog video on the air");
+        say(s,sure?red:sand);
+    }
+    warn(sure);
+    if (!count) {
+        empty("Finds analog 5.8 GHz video, as FPV drones and wireless cameras send it, from 5490 to 5895 MHz. Digital video such as DJI's is not found; try Drone ID.");
+        return;
+    }
+    std::sort(list,list+count,[&](const Seen &a,const Seen &b) {
+        const bool x=now-a.last<Gone, y=now-b.last<Gone;
+        return x!=y?x:a.v.sure!=b.v.sure?a.v.sure:a.level>b.level;
+    });
+    paged(count);
+    for (int i=0;i<Cards;++i) {
+        if (offset+i>=count) { card(i,nullptr); continue; }
+        auto &e=list[offset+i]; Card c{}; char names[16];
+        const unsigned quiet=(now-e.last)/1000;
+        c.hot=e.v.sure && quiet<Gone/1000;
+        snprintf(c.title,sizeof(c.title),"%u MHz",e.v.mhz);
+        snprintf(c.badge,sizeof(c.badge),"+%d",int(std::lround(e.level)));
+        const bool known=arsenal::videoNames(e.v.mhz,names,sizeof(names));
+        if (quiet>=Gone/1000) snprintf(c.note,sizeof(c.note),quiet<120?"Last heard %u s ago":"Last heard %u min ago",quiet<120?quiet:quiet/60);
+        else if (e.v.sure) snprintf(c.note,sizeof(c.note),Tight?"%s  %s":"%s   near channel %s",e.v.lines==525?"NTSC":"PAL",known?names:Tight?"":"none");
+        else snprintf(c.note,sizeof(c.note),"%s",Tight?"No picture lines":"Steady and wide, no picture lines");
+        card(i,&c);
+    }
+}
+}
+
 // ---- dispatch ----
 bool open(Page p) {
 #ifdef HEXDECK_LINK_AIR
@@ -1806,7 +1945,7 @@ bool open(Page p) {
 #endif
     return p==Page::Finder || p==Page::Tracker || p==Page::Drone || p==Page::Deauth ||
            p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake ||
-           p==Page::Cams || p==Page::Spectrum;
+           p==Page::Cams || p==Page::Spectrum || p==Page::Fpv;
 }
 void tick(uint32_t now) {
     if (demo::enabled) demo::feed(now);
@@ -1820,6 +1959,7 @@ void tick(uint32_t now) {
     case Page::Fake: fake::listen(now); break;
     case Page::Cams: cams::listen(now); break;
     case Page::Spectrum: spectrum::listen(now); break;
+    case Page::Fpv: fpv::listen(now); break;
     case Page::Hosts: if (demo::enabled) demo::hostsTick(now); else if (arp::tick(now) && !arp::running) textAt=0; break;
     default: break;
     }
@@ -1853,6 +1993,7 @@ void tick(uint32_t now) {
     case Page::Fake: fake::draw(now,text); break;
     case Page::Cams: cams::draw(now,text); break;
     case Page::Spectrum: spectrum::draw(now,text); break;
+    case Page::Fpv: fpv::draw(now,text); break;
 #ifdef HEXDECK_LINK_AIR
     case Page::Pair: pairing::draw(now,text); break;
 #endif
@@ -1881,7 +2022,7 @@ void tap(int x,int y) {
     if (Large && page==Page::Guard) {              // see controls()
         if (x>=400 && x<600) { turnPage(); return; }
         x=x<200?0:x<400?300:700;
-    } else if (Large && (page==Page::Tracker || page==Page::Drone || page==Page::Zigbee || page==Page::Fake || page==Page::Cams)) {
+    } else if (Large && (page==Page::Tracker || page==Page::Drone || page==Page::Zigbee || page==Page::Fake || page==Page::Cams || page==Page::Fpv)) {
         if (x>=300 && x<550) { turnPage(); return; }
         x=x<300?0:700;
     }
@@ -1895,6 +2036,7 @@ void tap(int x,int y) {
     case Page::Zigbee: if (x<400) zigbee::open(); else home(); return;
     case Page::Fake: if (x<400) fake::open(); else home(); return;
     case Page::Cams: if (x<400) cams::open(); else home(); return;
+    case Page::Fpv: if (x<400) fpv::open(); else home(); return;
 #ifdef HEXDECK_LINK_AIR
     case Page::Pair: if (x<400) pairing::act(); else { stop(); home(); } return;
 #endif

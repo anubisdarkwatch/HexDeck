@@ -1,4 +1,6 @@
-# HEXDECK 2.7.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.8.0 · LILYGO T-Display-P4 AMOLED
+
+**2.8.0** adds [FPV Video](../../README.md#fpv-video), which finds analog 5.8 GHz video with a [C5 scanner](../c5-scanner/). Experimental: it has not met a real transmitter yet.
 
 **2.7.0** explains a failed Wi-Fi join: name not found, 5 GHz only, password not accepted, security type or no address. A network in Wi-Fi Survey has a **Join** button, and the typed password can be shown.
 

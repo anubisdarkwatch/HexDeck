@@ -50,6 +50,7 @@ inline StaticTask_t control;
 inline TaskHandle_t worker=nullptr;
 inline volatile int result=Fine;
 inline volatile uint32_t wait=0, limit=0;     // processor cycles
+inline volatile uint32_t startedAt=0;         // the same clock, when the last snapshot began
 inline bool clocked=false;
 
 inline volatile uint32_t &reg(uint32_t a) { return *reinterpret_cast<volatile uint32_t*>(a); }
@@ -90,6 +91,7 @@ void IRAM_ATTR __attribute__((noinline,optimize("O2"))) snap() {
         if (past>most || (past>least && (reg(Control)&Done))) break;
     }
     reg(Control)=0;
+    startedAt=began;
     reg(Owner)=owner;
     asm volatile("fence rw,rw":::"memory");
     settled=reg(Owner);

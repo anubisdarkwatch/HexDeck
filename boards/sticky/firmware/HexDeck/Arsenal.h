@@ -443,4 +443,19 @@ inline bool twins(int authA,int authB) { return (authA==0)!=(authB==0) && authA!
 
 // Weak signal far out, strong near the middle: 0 (here) to 1 (edge).
 inline float range(int rssi) { return std::clamp((-38-rssi)/60.f,0.f,1.f); }
+
+// ---- analog video channels ----
+// The names pilots use for a frequency: the ones within 6 MHz, nearest first, at
+// most three. False if there is none.
+inline bool videoNames(int mhz,char *out,size_t size) {
+    struct Band { char letter; uint16_t mhz[8]; };
+    static constexpr Band bands[]={
+        {'R',{5658,5695,5732,5769,5806,5843,5880,5917}}, {'F',{5740,5760,5780,5800,5820,5840,5860,5880}},
+        {'A',{5865,5845,5825,5805,5785,5765,5745,5725}}, {'B',{5733,5752,5771,5790,5809,5828,5847,5866}},
+        {'E',{5705,5685,5665,5645,5885,5905,5925,5945}}, {'L',{5362,5399,5436,5473,5510,5547,5584,5621}}};
+    out[0]=0; int used=0;
+    for (int off=0,given=0;off<=6 && given<3;++off) for (auto &b:bands) for (int k=0;k<8 && given<3;++k)
+        if (abs(b.mhz[k]-mhz)==off) used+=snprintf(out+used,size-used,"%s%c%d",given++?" ":"",b.letter,k+1);
+    return out[0];
+}
 }

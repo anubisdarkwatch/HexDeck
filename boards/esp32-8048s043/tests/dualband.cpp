@@ -81,6 +81,11 @@ int main(){
         char s[128]="HXS1 WV 5 40 "; int n=strlen(s); for (int i=0;i<100;++i) s[n+i]=char('0'+i%64); strcpy(s+n+100,"\n"); say(s);
         Sweep w; assert(sweeps.take(w) && w.five && w.level[0]==0 && w.level[63]==63 && w.level[99]==35);
         say("HXS1 WV 2 40 abc\nHXS1 WV 2\n"); assert(!sweeps.take(w));
+        s[8]='V'; say(s); assert(sweeps.take(w) && w.video && !w.five);
+        say("HXS1 FPV 5806 34 2 525\nHXS1 FPV 5665 14 1 0\nHXS1 FPV 5806 34 2\nHXS1 FPV 900 34 2 525\n");
+        Video v; assert(videos.take(v) && v.mhz==5806 && v.db==34 && v.sure && v.lines==525 && videos.take(v) && !v.sure && !videos.take(v));
+        assert(!canFpv()); say("HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave fpv\n"); assert(canFpv() && canWave());
+        say("HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes\n"); assert(!canFpv());
         say("HXS1 WVERR 3\n"); assert(waveFault==3); say("HXS1 WVERR\n"); assert(!waveFault && !canWave());
         say("HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave\n"); assert(canWave());
         say("HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes\n"); assert(!canWave());

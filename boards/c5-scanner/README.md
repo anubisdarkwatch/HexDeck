@@ -31,6 +31,8 @@ A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead.
 | `RID` | Monitor mode, mostly channel 6, also 1, 11, 44 and 149 | Drone ID |
 | `TRACK` | Monitor mode on one channel, signal of one BSSID | Signal Finder at 5 GHz |
 | `ZIGBEE` | Wi-Fi off, 802.15.4 radio on channels 11–26, 220 ms each | Zigbee Scan |
+| `WAVE`, `WAVE5` | Raw samples across 2.4 or 5 GHz (2.7) | Spectrum |
+| `FPV` | Raw samples on channels 100–177 (2.8) | FPV Video |
 
 ### Bluetooth link (2.7)
 
@@ -60,6 +62,12 @@ Of the listening modes, only the spectrum is confirmed on hardware. The relay ha
 
 `MODE WAVE` and `MODE WAVE5` measure how strong the air is at each frequency, whatever is transmitting. The samples come from a test block in the C5 that Espressif does not document. The [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) project found and described it; `Capture.h` is this project's own code, written from those hardware facts. The receiver always sets its own gain, so the scanner learns the noise at each gain and reports dB above it. The first two or three sweeps only teach it. Levels are not calibrated. Neighbouring stops are caught at different moments, so a burst can leave a small step between them. Both bands work on a T-Dongle-C5.
 
+## Analog video (2.8)
+
+`MODE FPV` looks for analog FM video on channels 100 to 177, 5490 to 5895 MHz. It takes four snapshots per channel, and 32 where those show a signal of constant strength, which Wi-Fi and digital video do not have. It is reported as possible if its frequency also stays spread over more than 2 MHz, in three sweeps in a row. A snapshot lasts 26 µs, less than a picture line, so `Video.h` lays all of them on top of each other by the processor's clock: if they fit at 63.56 or 64 µs, they are the lines of an NTSC or PAL picture. That arithmetic passes `crowpanel-p4/tests/video.cpp` with made-up video, Wi-Fi, digital video, plain carriers and noise. The sweep runs on a T-Dongle-C5; it has not met a real transmitter yet.
+
+That a C5 can receive such video at all was shown by [C5VRX](https://github.com/colonelpanichacks/C5VRX); no code of it is used here.
+
 `tools/preview/preview.cpp` renders the screen on a PC with made-up scan data, and `tools/make_assets.py` rebuilds `C5Assets.h` from the site's wordmark and glyph art.
 
 ## Line protocol v1
@@ -67,7 +75,7 @@ Of the listening modes, only the spectrum is confirmed on hardware. The relay ha
 One message per line, `\n` terminated:
 
 ```
-scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave   every second
+scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv   every second
                   HXS1 STEP <channels done> <of>    (while a request waits)
                   HXS1 BEGIN <seq>
                   HXS1 AP <bssid> <channel> <rssi> <auth> <ssid> [w]   one per network; w: WPS on
@@ -75,7 +83,7 @@ scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave   eve
                   HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
                   HXS1 HI <host name>                              keeps a Bluetooth link open
-                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|WAVE|WAVE5|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
+                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|WAVE|WAVE5|FPV|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
@@ -86,6 +94,8 @@ scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>    Thread or Zigbee
                   HXS1 TRK <rssi>
                   HXS1 WV <2|5> <highest gain met> <100 levels as characters from '0', 1 dB apart>
+                  HXS1 WV V <gain> <levels>                        the video band: 20 channels of 4 levels, then 20 empty
+                  HXS1 FPV <MHz> <dB> <1 possible|2 lines found> <0|525|625>
                   HXS1 WVERR <code>
 ```
 

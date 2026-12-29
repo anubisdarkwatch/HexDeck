@@ -33,13 +33,14 @@ int main(int argc,char **argv) {
         }
         screen::tick(fakeNow);
     }
-    const Mode modes[]={Mode::Sniff,Mode::Drones,Mode::Zigbee,Mode::Track,Mode::Waves,Mode::Waves5};
+    const Mode modes[]={Mode::Sniff,Mode::Drones,Mode::Zigbee,Mode::Track,Mode::Waves,Mode::Waves5,Mode::Video};
     for (Mode m:modes) {
+        if (m==Mode::Video) { state.videoMhz=5806; state.videoDb=34; state.videoSure=2; state.videoLines=52; for (int i=0;i<100;++i) state.wave[i]=i>=80?0:abs(i-61)<3?42:abs(i-59)<5?30:6+(i*13)%7; }
         state.mode=m; state.alerts=m==Mode::Sniff ? 14 : 5; state.heard=1874; state.meshCount=2;
         for (uint32_t end=fakeNow+2000;fakeNow<end;fakeNow+=33) {
             state.channel=m==Mode::Zigbee ? 11+fakeNow/220%16 : m==Mode::Track ? 40 : 6;
             state.alertAt=fakeNow-fakeNow%1700; state.trackRssi=-47;
-            if (fakeNow/66!=(fakeNow-33)/66) {
+            if (m!=Mode::Video && fakeNow/66!=(fakeNow-33)/66) {
                 ++state.waves;
                 const int dice=int(state.waves*2654435761u>>24), at=m==Mode::Waves5?8:44, wide=m==Mode::Waves5?8:12;
                 for (int i=0;i<100;++i) state.wave[i]=dice&3 && abs(i-at)<wide ? 30+dice%9+(i*7+dice)%6 : dice&4 && abs(i-80)<wide/2 ? 22+(i+dice)%5 : 5+(i*13+dice*i)%9;

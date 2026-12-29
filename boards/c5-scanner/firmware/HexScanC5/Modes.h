@@ -2,6 +2,7 @@
 // Listening modes a HEXDECK 2.0 can ask for between surveys. All of them only
 // receive. Wi-Fi modes use the radio's monitor mode; ZIGBEE turns Wi-Fi off and
 // uses the C5's 802.15.4 radio on channels 11-26.
+#include <new>
 #include <WiFi.h>
 #include <esp_wifi.h>
 #include "Scan.h"
@@ -9,6 +10,7 @@
 #include "LongRange.h"
 #include "Mesh154.h"
 #include "Waves.h"
+#include "Video.h"
 #include "Capture.h"
 
 namespace modes {
@@ -32,6 +34,9 @@ volatile int trackBest=-128;
 uint32_t forgotAt=0;
 waves::Sweep sweep;                    // Waves
 int stop=0, fault=0;
+video::Look *look=nullptr;             // Video: snapshots of one stop. 12 KB, only there in that mode
+video::Finding findings[sizeof(waves::stopsVideo)];
+uint8_t rounds[sizeof(waves::stopsVideo)];     // in a row that something was found there
 uint32_t turnAt=0;                    // DronesFar: when the radio last changed jobs
 
 void IRAM_ATTR onTrack(void *data,wifi_promiscuous_pkt_type_t) {
@@ -56,6 +61,7 @@ void request(char *words,Print &port,uint32_t now,bool wireless=false) {
     else if (!strcmp(name,"ZIGBEE")) m=Mode::Zigbee;
     else if (!strcmp(name,"WAVE")) m=Mode::Waves;
     else if (!strcmp(name,"WAVE5")) m=Mode::Waves5;
+    else if (!strcmp(name,"FPV")) m=Mode::Video;
     else if (!strcmp(name,"TRACK")) {
         unsigned b[6];
         int c=ch?atoi(ch):0;
@@ -97,14 +103,18 @@ void enter(Mode m,uint32_t now) {
         esp_wifi_set_promiscuous(true);
         esp_wifi_set_channel(targetChannel,WIFI_SECOND_CHAN_NONE);
         break; }
-    case Mode::Waves: case Mode::Waves5: {
+    case Mode::Waves: case Mode::Waves5: case Mode::Video: {
         // Monitor mode keeps the receiver on. What it receives is not looked at.
         wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT};
         esp_wifi_set_promiscuous_filter(&filter);
         esp_wifi_set_promiscuous_rx_cb(nullptr);
         esp_wifi_set_promiscuous(true);
         fault=capture::begin();
-        sweep.open(m==Mode::Waves5); stop=0;
+        if (m==Mode::Video && !look && !(look=new (std::nothrow) video::Look) && !fault) fault=capture::NoMemory;
+        sweep.open(m==Mode::Video?2:m==Mode::Waves5); stop=0;
+        for (auto &f:findings) f={};
+        memset(rounds,0,sizeof(rounds));
+        state.videoMhz=0; state.videoSure=0;
         live::channel=waves::channel(sweep.five,0);
         break; }
     case Mode::Zigbee:
@@ -114,10 +124,12 @@ void enter(Mode m,uint32_t now) {
     default: break;
     }
 }
+// The modes that work on raw samples.
+bool sampling() { return state.mode==Mode::Waves || state.mode==Mode::Waves5 || state.mode==Mode::Video; }
 void leave() {
     if (state.mode==Mode::Zigbee) { mesh154::end(); esp_wifi_start(); delay(50); }
     else if (state.mode==Mode::Track) esp_wifi_set_promiscuous(false);
-    else if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { esp_wifi_set_promiscuous(false); capture::end(); }
+    else if (sampling()) { esp_wifi_set_promiscuous(false); capture::end(); delete look; look=nullptr; }
     else {
         sniff::stop(); longrange::stop();
         if (state.mode==Mode::DronesFar) air::start();
@@ -210,10 +222,52 @@ void zigbeeTick(uint32_t now) {
     });
     state.channel=mesh154::channel;
 }
+// Is there analog video at this stop? A few snapshots tell for most stops, and only
+// where those look like it are more taken.
+void seek(int stop) {
+    const uint32_t mhz=getCpuFrequencyMhz();
+    look->begin();
+    for (int i=0;i<video::Looks+8 && look->taken<video::Looks;++i) {
+        if (look->taken==video::First && !look->worth()) break;
+        if (capture::take()) continue;
+        look->add(capture::samples,capture::startedAt,mhz);
+        delayMicroseconds(250+esp_random()%150);        // never in step with the picture
+    }
+    findings[stop]=look->finish();
+}
+// After a round: what was found, each transmitter once. One between two stops is
+// heard at both of them.
+void tellVideo(uint32_t now) {
+    constexpr int Stops=sizeof(findings)/sizeof(*findings);
+    int mhz[Stops], db[Stops];
+    for (int k=0;k<Stops;++k) {
+        mhz[k]=5000+5*waves::stopsVideo[k]+int(std::lround(findings[k].mhz));
+        db[k]=*std::max_element(sweep.level+4*k,sweep.level+4*k+4)-waves::Quiet;
+    }
+    // Without lines, only what stays for three rounds is told.
+    for (int k=0;k<Stops;++k) rounds[k]=findings[k].sure?std::min(rounds[k]+1,9):0;
+    // A picture's lines count for more than strength.
+    auto rank=[&](int k) { return findings[k].sure*100+db[k]; };
+    const int before=state.videoSure;
+    state.videoMhz=0; state.videoSure=0;
+    for (int k=0;k<Stops;++k) {
+        const auto &f=findings[k];
+        if (!f.sure || db[k]<3 || (f.sure==1 && rounds[k]<3)) continue;
+        bool second=false;
+        for (int j=std::max(0,k-2);j<std::min(Stops,k+3);++j)
+            second|=j!=k && findings[j].sure && abs(mhz[j]-mhz[k])<=14 && (rank(j)>rank(k) || (rank(j)==rank(k) && j<k));
+        if (second) continue;
+        put("HXS1 FPV %d %d %d %d\n",mhz[k],db[k],f.sure,f.lines);
+        if (f.sure>state.videoSure || (f.sure==state.videoSure && db[k]>state.videoDb)) {
+            state.videoMhz=mhz[k]; state.videoDb=db[k]; state.videoSure=f.sure; state.videoLines=f.lines/10;
+        }
+    }
+    if (state.videoSure) { state.alertAt=now; state.alerts+=state.videoSure>before; }
+}
 // A few stops of the sweep at a time, so that the link and the screen get their turn.
 void wavesTick(uint32_t now) {
     if (fault) { if (now-statAt>=1000) { statAt=now; put("HXS1 WVERR %d\n",fault); } return; }
-    const bool five=sweep.five;
+    const int five=sweep.five;
     const uint32_t began=millis();
     while (millis()-began<35) {
         const int ch=waves::channel(five,stop);
@@ -227,7 +281,8 @@ void wavesTick(uint32_t now) {
                 if (e) state.trackRssi=e; else good+=sweep.add(stop,capture::samples);
                 delayMicroseconds(400);
             }
-        } else state.trackRssi=9;
+            if (five==2) seek(stop);
+        } else { state.trackRssi=9; if (five==2) findings[stop]={}; }
         if (++stop<waves::stops(five)) continue;
         stop=0;
         if (!sweep.taken) { put("HXS1 WVERR %d\n",state.trackRssi); sweep.begin(); return; }
@@ -235,7 +290,8 @@ void wavesTick(uint32_t now) {
         if (!sweep.ready()) return;
         char text[waves::Columns+1];
         sweep.write(text);
-        put("HXS1 WV %c %d %s\n",five?'5':'2',sweep.highest,text);
+        put("HXS1 WV %c %d %s\n","25V"[five],sweep.highest,text);
+        if (five==2) tellVideo(now);
         memcpy(state.wave,sweep.level,sizeof(state.wave)); ++state.waves;
         return;
     }
@@ -260,7 +316,7 @@ void tick(uint32_t now) {
     if (breathe(now)) return;
     if (state.mode==Mode::Zigbee) zigbeeTick(now);
     else if (state.mode==Mode::Track) trackTick(now);
-    else if (state.mode==Mode::Waves || state.mode==Mode::Waves5) wavesTick(now);
+    else if (sampling()) wavesTick(now);
     else wifiTick(now);
 }
 }

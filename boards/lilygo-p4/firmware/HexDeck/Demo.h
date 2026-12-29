@@ -187,6 +187,25 @@ void spectrum() {
     text[dualband::Levels]=0;
     scannerSays("WV %c 40 %s",five?'5':'2',text);
 }
+// A racing drone on R5 that comes closer, a wireless camera further down, and Wi-Fi.
+void video() {
+    if (strcmp(dualband::mode,"FPV") || beat%4) return;
+    char text[dualband::Levels+1];
+    const bool drone=beat>20;
+    const float near=30+9*std::sin(beat*.05f);
+    for (int i=0;i<dualband::Levels;++i) {
+        float v=i<80?7+wobble(1)+darkwatch::fx::scramble(beat*131+i)%4:0;
+        auto on=[&](float at,float wide,float db) { v=std::max(v,8+db*std::clamp((wide-std::fabs(i-at))/2,0.f,1.f)); };
+        if (drone) on(61.6f,3.5f,near);
+        if (beat>60) on(33,3,17);
+        if (beat%12<8) on(49.5f,3,22+wobble(3));
+        text[i]=char('0'+std::clamp(int(v),0,63));
+    }
+    text[dualband::Levels]=0;
+    scannerSays("WV V 40 %s",text);
+    if (drone) scannerSays("FPV %d %d %d 525",5806+wobble(1),int(near),beat>28?2:1);
+    if (beat>60) scannerSays("FPV %d 17 %d 625",5665+wobble(1),beat>90?2:1);
+}
 // The signal of whatever Signal Finder is after: a walk there and back.
 int approach(uint32_t now) { return int(-66+24*std::sin((now-openedAt)/6500.f-1.2f)+2*std::sin(now/410.f)); }
 
@@ -214,6 +233,7 @@ void feed(uint32_t now) {
     case Page::Fake: names(); break;
     case Page::Cams: cameras(); break;
     case Page::Spectrum: spectrum(); break;
+    case Page::Fpv: video(); break;
     default: break;
     }
 }

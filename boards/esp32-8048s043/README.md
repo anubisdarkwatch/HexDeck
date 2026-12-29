@@ -1,8 +1,10 @@
-# HEXDECK 2.7.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
+# HEXDECK 2.8.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
 
 Experimental port to the low-cost Sunton **ESP32-8048S043C**, **ESP32-8048S050C** and **ESP32-8048S070C**: an ESP32-S3 with 16 MB flash and 8 MB octal PSRAM, a 4.3, 5 or 7-inch 800 × 480 RGB LCD, GT911 capacitive touch and a microSD slot. The S3 has its own Wi-Fi and Bluetooth LE radio, so unlike the P4 boards there is no co-processor firmware to match.
 
 ![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/s3-menu.png)
+
+**2.8.0** adds [FPV Video](../../README.md#fpv-video), which finds analog 5.8 GHz video with a [C5 scanner](../c5-scanner/). Experimental: it has not met a real transmitter yet.
 
 **2.7.0** explains a failed Wi-Fi join: name not found, 5 GHz only, password not accepted, security type or no address. A network in Wi-Fi Survey has a **Join** button, and the typed password can be shown. With a [C5 scanner](../c5-scanner/) 2.7 connected, Channel Map has a **Spectrum** button. The spectrum has not run on this board yet.
 
@@ -39,7 +41,7 @@ The firmware compiles, the packaged image passes the same checks as the other bo
 Manual install with esptool:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.7.0.bin   # or -8048S050- / -8048S070-
+esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.8.0.bin   # or -8048S050- / -8048S070-
 ~~~
 
 This image includes the bootloader at 0x0 (not 0x2000 as on the P4). A full install replaces the firmware and resets internal settings. The microSD card is not touched.
