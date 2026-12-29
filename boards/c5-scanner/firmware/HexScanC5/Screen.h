@@ -211,8 +211,8 @@ void header(uint32_t now) {
         text(W-w+2,0,buf,assets::tiny,Black);
         clipLeft=0; clipRight=W;
     } else {
-        const char *dots[]={"SCAN   ","SCAN.  ","SCAN.. ","SCAN..."};
-        text(W-44,0,state.scanning ? dots[(now/300)%4] : "READY",assets::tiny,Dim);
+        snprintf(buf,sizeof(buf),"CH %d",state.channel);
+        text(W-44,0,state.air==2 ? "JOIN..." : state.air==1 ? "OPEN" : state.air==4 ? "NO BT" : state.scanning ? buf : "READY",assets::tiny,Dim);
     }
 }
 
@@ -236,12 +236,12 @@ void bars(uint32_t now) {
         if (bins[s]) fill(x,Base-h-1,3,1,Light);
         else fill(x,Base,3,1,DeepRed);
     }
-    // Sweep line: where the radio should be now, 2.4 GHz first, then 5 GHz.
+    // Sweep line: where the radio is now, 2.4 GHz first, then 5 GHz.
     if (state.scanning) {
-        float p=std::min(1.0f,(now-state.startedAt)/(float)std::max<uint32_t>(1500,state.lastDuration));
-        float slot=p*Slots;
-        int s=std::min(Slots-1,(int)slot);
-        int x=slotX(s)+(int)((slot-s)*4);
+        static float at=0;
+        const float to=slotX(slotOf(state.channel))+2;
+        at=to<at ? to : at+(to-at)*0.2f;
+        int s=slotOf(state.channel), x=(int)at;
         for (int k=0;k<10;++k) fill(x-k,Top,1,Tall+1,Gold,(10-k)*(k ? 14 : 25));
         fill(slotX(s),Base+2,3,1,Gold);
     }
@@ -260,8 +260,9 @@ void ticker(uint32_t now) {
     static char line[400]="";
     static uint32_t built=~0u;
     static int lineWidth=1;
-    if (built!=state.seq) {
-        built=state.seq;
+    const uint32_t news=state.seq;
+    if (built!=news) {
+        built=news;
         int len=0;
         line[0]=0;
         if (!state.count) snprintf(line,sizeof(line),"Sweeping 2.4 and 5 GHz...   ");
@@ -341,9 +342,26 @@ void radar(uint32_t now) {
         ring(cx,cy,0,3.5f,Light,int(255*(1-t)));
     }
 }
+// The spectrum above, and the sweeps before it running down below.
+void waterfall() {
+    constexpr int Rows=36, Left=5, Base=40, Tall=27;
+    static uint8_t past[Rows][100];
+    static uint32_t seen=0;
+    static Mode shown=Mode::Scan;
+    if (shown!=state.mode) { shown=state.mode; memset(past,0,sizeof(past)); seen=state.waves; }
+    if (seen!=state.waves) { seen=state.waves; memmove(past[1],past[0],sizeof(past)-100); memcpy(past[0],state.wave,100); }
+    // Noise reaches 14 or so and stays black, so that only signals have a colour.
+    auto heat=[](int v) { return v<14 ? Black : v<24 ? mix(Black,DeepRed,(v-13)*25) : v<34 ? mix(DeepRed,Red,(v-24)*25) : v<48 ? mix(Red,Gold,(v-34)*18) : mix(Gold,Light,std::min(255,(v-48)*17)); };
+    for (int x=0;x<150;++x) {
+        const int c=x*2/3, h=past[0][c]*Tall/63;
+        for (int j=0;j<h;++j) plot(Left+x,Base-j,heat(j*63/Tall));
+        for (int r=0;r<Rows;++r) plot(Left+x,Base+3+r,heat(past[r][c]));
+    }
+}
 void listening(uint32_t now,uint32_t frame) {
     rain(40,frame);
-    static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH"};
+    static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH",
+                                "DRONE ID","CAMERA FINDER","SPECTRUM 2.4","SPECTRUM 5"};
     char buf[32];
     text(2,0,names[int(state.mode)],assets::tiny,Gold);
     snprintf(buf,sizeof(buf),"CH %u",state.channel);
@@ -365,6 +383,7 @@ void listening(uint32_t now,uint32_t frame) {
         text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
         return;
     }
+    if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { waterfall(); return; }
     if (state.mode==Mode::Track) {
         int rssi=state.trackRssi;
         static float needle=0;

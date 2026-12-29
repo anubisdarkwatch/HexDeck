@@ -16,9 +16,9 @@ identical = {
                                      'FieldCard.h', 'FieldFormat.h', 'GlyphRain.h', 'HexDeck.ino',
                                      'Monitor.h', 'Results.h', 'ToolIcons.h', 'DualBand.h', 'Arsenal.h',
                                      'Live.h', 'Fx.h', 'Boot.h', 'Version.h', 'Ota.h', 'Updater.h', 'Pages.h', 'Tools.h',
-                                     'Makers.h', 'Ward.h', 'Demo.h', 'LongRange.h']]
+                                     'Makers.h', 'Ward.h', 'Demo.h', 'LongRange.h', 'Join.h']]
                     + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py', 'tests/dualband.cpp',
-                       'tests/arsenal.cpp', 'tests/ward.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
+                       'tests/arsenal.cpp', 'tests/ward.cpp', 'tests/join.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
     ('lilygo-p4', 'esp32-8048s043', 'crowpanel-p4', 'sticky'): [fw + 'partitions.csv', fw + 'Keys.h', 'tests/run.sh'],
     # The CrowPanel and the Sticky have the same 800 x 480 panel format and touch chip as the Suntons.
     ('esp32-8048s043', 'crowpanel-p4', 'sticky'): [fw + 'S3Geometry.h', fw + 'Darkwatch.h', 'tests/panel.cpp'],

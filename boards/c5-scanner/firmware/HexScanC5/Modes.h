@@ -8,6 +8,8 @@
 #include "Live.h"
 #include "LongRange.h"
 #include "Mesh154.h"
+#include "Waves.h"
+#include "Capture.h"
 
 namespace modes {
 constexpr uint32_t Patience=10000;     // back to scanning when the host stops asking
@@ -21,10 +23,15 @@ Mode wanted=Mode::Scan;
 uint32_t wantedAt=0;
 uint8_t target[6]{}, targetChannel=0;
 Print *host=nullptr;                   // the port that asked
+bool onAir=false;                      // which is the Bluetooth link
+uint32_t breathAt=0;                   // when Wi-Fi last made way for it
+bool breathing=false;
 uint32_t statAt=0, seenFrames=0, seenKicks=0;
 uint32_t kickWindow=0; int kickLines=0;
 volatile int trackBest=-128;
 uint32_t forgotAt=0;
+waves::Sweep sweep;                    // Waves
+int stop=0, fault=0;
 uint32_t turnAt=0;                    // DronesFar: when the radio last changed jobs
 
 void IRAM_ATTR onTrack(void *data,wifi_promiscuous_pkt_type_t) {
@@ -34,7 +41,8 @@ void IRAM_ATTR onTrack(void *data,wifi_promiscuous_pkt_type_t) {
 }
 
 // "HXS1 MODE <words>" from a host.
-void request(char *words,Print &port,uint32_t now) {
+// Long-range Bluetooth would cut a wireless link, so there RIDL means RID.
+void request(char *words,Print &port,uint32_t now,bool wireless=false) {
     char *name=strtok(words," "), *mac=strtok(nullptr," "), *ch=strtok(nullptr," ");
     if (!name) return;
     Mode m=Mode::Scan;
@@ -43,9 +51,11 @@ void request(char *words,Print &port,uint32_t now) {
     else if (!strcmp(name,"NAMES")) m=Mode::Names;
     else if (!strcmp(name,"NAMES5")) m=Mode::Names5;
     else if (!strcmp(name,"RID")) m=Mode::Drones;
-    else if (!strcmp(name,"RIDL")) m=Mode::DronesFar;
+    else if (!strcmp(name,"RIDL")) m=wireless?Mode::Drones:Mode::DronesFar;
     else if (!strcmp(name,"CAMS")) m=Mode::Cameras;
     else if (!strcmp(name,"ZIGBEE")) m=Mode::Zigbee;
+    else if (!strcmp(name,"WAVE")) m=Mode::Waves;
+    else if (!strcmp(name,"WAVE5")) m=Mode::Waves5;
     else if (!strcmp(name,"TRACK")) {
         unsigned b[6];
         int c=ch?atoi(ch):0;
@@ -56,11 +66,12 @@ void request(char *words,Print &port,uint32_t now) {
         if (moved && state.mode==Mode::Track) esp_wifi_set_channel(c,WIFI_SECOND_CHAN_NONE);
         m=Mode::Track;
     }
-    wanted=m; wantedAt=now; host=&port;
+    wanted=m; wantedAt=now; host=&port; onAir=wireless;
 }
 
 void enter(Mode m,uint32_t now) {
     state.mode=m; state.modeAt=now;
+    breathing=false; breathAt=now;
     state.heard=state.alerts=0; state.trackRssi=-128;
     state.meshCount=0;
     for (auto &l:state.level) l=-100;
@@ -75,7 +86,9 @@ void enter(Mode m,uint32_t now) {
         sniff::start(both,sizeof(both),200);
         break;
     case Mode::Sniff5: case Mode::Names5: sniff::start(five,sizeof(five),200); break;
-    case Mode::Drones: case Mode::DronesFar: turnAt=now; sniff::start(drones,sizeof(drones),500); break;
+    case Mode::DronesFar: air::stop();             // long range runs the controller itself
+        [[fallthrough]];
+    case Mode::Drones: turnAt=now; sniff::start(drones,sizeof(drones),500); break;
     case Mode::Cameras: sniff::start(cameras,sizeof(cameras),300); break;
     case Mode::Track: {
         wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT|WIFI_PROMIS_FILTER_MASK_DATA};
@@ -83,6 +96,16 @@ void enter(Mode m,uint32_t now) {
         esp_wifi_set_promiscuous_rx_cb(onTrack);
         esp_wifi_set_promiscuous(true);
         esp_wifi_set_channel(targetChannel,WIFI_SECOND_CHAN_NONE);
+        break; }
+    case Mode::Waves: case Mode::Waves5: {
+        // Monitor mode keeps the receiver on. What it receives is not looked at.
+        wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT};
+        esp_wifi_set_promiscuous_filter(&filter);
+        esp_wifi_set_promiscuous_rx_cb(nullptr);
+        esp_wifi_set_promiscuous(true);
+        fault=capture::begin();
+        sweep.open(m==Mode::Waves5); stop=0;
+        live::channel=waves::channel(sweep.five,0);
         break; }
     case Mode::Zigbee:
         esp_wifi_stop();
@@ -94,7 +117,11 @@ void enter(Mode m,uint32_t now) {
 void leave() {
     if (state.mode==Mode::Zigbee) { mesh154::end(); esp_wifi_start(); delay(50); }
     else if (state.mode==Mode::Track) esp_wifi_set_promiscuous(false);
-    else { sniff::stop(); longrange::stop(); }
+    else if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { esp_wifi_set_promiscuous(false); capture::end(); }
+    else {
+        sniff::stop(); longrange::stop();
+        if (state.mode==Mode::DronesFar) air::start();
+    }
     live::wantNames=live::wantCameras=false;
     state.mode=Mode::Scan;
 }
@@ -183,9 +210,57 @@ void zigbeeTick(uint32_t now) {
     });
     state.channel=mesh154::channel;
 }
+// A few stops of the sweep at a time, so that the link and the screen get their turn.
+void wavesTick(uint32_t now) {
+    if (fault) { if (now-statAt>=1000) { statAt=now; put("HXS1 WVERR %d\n",fault); } return; }
+    const bool five=sweep.five;
+    const uint32_t began=millis();
+    while (millis()-began<35) {
+        const int ch=waves::channel(five,stop);
+        if (esp_wifi_set_channel(ch,WIFI_SECOND_CHAN_NONE)==ESP_OK) {      // refused where a channel is not allowed
+            live::channel=ch; state.channel=ch;
+            delay(3);
+            // Snapshots with a jump of the receiver are made up for, within reason.
+            const int want=4*waves::shots(five);
+            for (int i=0,good=0;good<want && i<2*waves::shots(five);++i) {
+                const int e=capture::take();
+                if (e) state.trackRssi=e; else good+=sweep.add(stop,capture::samples);
+                delayMicroseconds(400);
+            }
+        } else state.trackRssi=9;
+        if (++stop<waves::stops(five)) continue;
+        stop=0;
+        if (!sweep.taken) { put("HXS1 WVERR %d\n",state.trackRssi); sweep.begin(); return; }
+        sweep.finish();
+        if (!sweep.ready()) return;
+        char text[waves::Columns+1];
+        sweep.write(text);
+        put("HXS1 WV %c %d %s\n",five?'5':'2',sweep.highest,text);
+        memcpy(state.wave,sweep.level,sizeof(state.wave)); ++state.waves;
+        return;
+    }
+}
+// Listening keeps the radio busy without a break, so a Bluetooth link gets
+// 120 ms of every second to itself.
+bool breathe(uint32_t now) {
+    if (!onAir || state.mode==Mode::Zigbee) return false;
+    if (breathing) {
+        if (now-breathAt<120) return true;
+        breathing=false; breathAt=now;
+        esp_wifi_set_promiscuous(true);
+        esp_wifi_set_channel(state.mode==Mode::Track?targetChannel:uint8_t(live::channel),WIFI_SECOND_CHAN_NONE);
+    } else if (now-breathAt>=880) {
+        breathing=true; breathAt=now;
+        esp_wifi_set_promiscuous(false);
+        return true;
+    }
+    return false;
+}
 void tick(uint32_t now) {
+    if (breathe(now)) return;
     if (state.mode==Mode::Zigbee) zigbeeTick(now);
     else if (state.mode==Mode::Track) trackTick(now);
+    else if (state.mode==Mode::Waves || state.mode==Mode::Waves5) wavesTick(now);
     else wifiTick(now);
 }
 }

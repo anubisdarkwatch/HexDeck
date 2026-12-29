@@ -22,17 +22,18 @@ static void initialize(void *arg) {
     stack.status.store(ok ? State::Ready : State::Failed);
     vTaskDelete(nullptr);
 }
-inline bool ensure(Stack &stack) {
-    if (wifi.status==State::Starting || bt.status==State::Starting) return false;
-    if (stack.status==State::Ready) return true;
-    if (stack.status==State::Failed) return false;
+inline bool starting() { return wifi.status==State::Starting || bt.status==State::Starting; }
+// Starts a stack without waiting for it.
+inline void begin(Stack &stack) {
+    if (starting() || stack.status!=State::Cold) return;
     stack.status=State::Starting;
-    if (xTaskCreate(initialize,"radio-start",8192,&stack,2,nullptr)!=pdPASS) {
-        stack.status=State::Cold;
-        return false;
-    }
+    if (xTaskCreate(initialize,"radio-start",8192,&stack,2,nullptr)!=pdPASS) stack.status=State::Cold;
+}
+inline bool ensure(Stack &stack) {
     uint32_t began=millis();
-    while (stack.status==State::Starting && millis()-began<10000) delay(15);
+    while (starting() && millis()-began<10000) delay(15);      // the other one may be on its way
+    begin(stack);
+    while (stack.status==State::Starting && millis()-began<20000) delay(15);
     return stack.status==State::Ready;
 }
 inline bool station() {
@@ -41,6 +42,7 @@ inline bool station() {
 }
 
 namespace ble {
+inline void (*makeWay)()=nullptr;    // AirLink.h stops looking for a scanner
 constexpr int Limit=96;
 struct Device {
     char address[18], name[32];
@@ -84,6 +86,7 @@ static int receive(ble_gap_event *event, void *context) {
 }
 inline bool start() {
     if (!radio::ensure(radio::bt) || !ble_hs_synced()) return false;
+    if (makeWay) makeWay();
     uint8_t type=0;
     if (ble_hs_id_infer_auto(0,&type)) return false;
     ble_gap_disc_params params{};
@@ -136,6 +139,7 @@ static int hear(ble_gap_event *event,void *) {
 inline bool listen(bool (*want)(const live::Advert &)) {
     if (listening) return true;
     if (!radio::ensure(radio::bt) || !ble_hs_synced()) return false;
+    if (makeWay) makeWay();
     uint8_t type=0;
     if (ble_hs_id_infer_auto(0,&type)) return false;
     ble_gap_disc_params params{};

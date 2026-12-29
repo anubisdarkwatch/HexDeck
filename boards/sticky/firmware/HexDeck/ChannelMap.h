@@ -1,5 +1,5 @@
 // 5 GHz primary channels shown on the chart; other channels count toward the nearest.
-constexpr uint8_t channels5[]={36,40,44,48,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165};
+constexpr auto &channels5=dualband::Channels5;
 constexpr int slots5=sizeof(channels5);
 int slot5(int ch) {
     int best=0;
@@ -22,6 +22,8 @@ void bandRow(const int *bins,const uint8_t *names,int slots,int left,int step,in
         darkwatch::center(x,base+4,width,nameFace.height,val,nameFace,gold,panelBlack);
     }
 }
+int chartKeys=2;                    // controls below the chart
+void spectrum();
 void chart(bool success) {
     chartPending=false;
     page=Page::Chart;
@@ -46,10 +48,12 @@ void chart(bool success) {
             bandRow(bins+1,names,14,30,88,76,186,380,assets::data,assets::data);
         }
     } else label(18,140,"Survey failed. Tap Rescan to retry.");
-    button(0,400,"Rescan"); button(400,400,"Back");
+    if (dualband::canWave()) { chartKeys=3; button(0,267,"Rescan"); button(267,266,"Spectrum"); button(533,267,"Back"); }
+    else { chartKeys=2; button(0,400,"Rescan"); button(400,400,"Back"); }
 }
 void startChart() { chartPending=true; bluetooth=false; scan(); }
 void chartAction(int item) {
     if (item==0) startChart();
+    else if (item==1 && chartKeys==3) spectrum();
     else menu();
 }

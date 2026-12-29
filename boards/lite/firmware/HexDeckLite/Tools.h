@@ -194,6 +194,7 @@ void scope(int x,int y,int w,int h) {
     darkwatch::paint(x,y,w,h,[&](int u,int v) { return darkwatch::framePixel(u,v,w,h); });
 }
 void stopFinder();
+namespace spectrum { void drop(); }
 void stopGuard();
 // Ends whatever the open tool was listening to.
 void stop() {
@@ -204,9 +205,13 @@ void stop() {
     longrange::stop();
     arp::running=false;
     live::wantNames=live::wantCameras=live::follow=false;
+#ifdef HEXDECK_LINK_AIR
+    dualband::air::looking=false;
+#endif
     if (dualband::mode[0]) dualband::setMode("");
     if (dualband::assist[0]) dualband::setAssist("");
     fx::polar.drop();
+    spectrum::drop();
 }
 // Bluetooth adverts for the open tool. In demo mode demo::feed() makes them.
 bool hearBle(bool (*want)(const live::Advert &)) {
@@ -241,6 +246,8 @@ struct Turns {
 const char *noC5() {
 #if defined(HEXDECK_NO_C5)
     return "This tool needs the HEXDECK C5 scanner add-on, and this board has no free port for it.";
+#elif defined(HEXDECK_LINK_AIR)
+    return "This tool needs the HEXDECK C5 scanner add-on. Wire it up, or pair one over Bluetooth in Settings, C5 Link. This screen then starts by itself.";
 #else
     if (dualband::helping()) return "The plugged-in radio module has no Wi-Fi, so this tool also needs the HEXDECK C5 scanner add-on. Connect it and this screen starts by itself.";
     return "This tool needs the HEXDECK C5 scanner add-on with up-to-date firmware. Connect it and this screen starts by itself.";
@@ -534,7 +541,7 @@ void listen(uint32_t now) {
     // it themselves. With the module the C5 can stay on Wi-Fi.
     const bool aid=!longrange::Native && dualband::helpFar();
     dualband::setAssist(aid?"RIDL":"");
-    if (c5) dualband::setMode(!longrange::Native && !aid && dualband::canSpot()?"RIDL":"RID");
+    if (c5) dualband::setMode(!longrange::Native && !aid && dualband::canFar()?"RIDL":"RID");
     if (turns.bluetooth(now,c5,4000,3000,channels,1,1000) && now-enteredAt>200) {
         bool far=longrange::Native && !longrange::failed && !demo::enabled;
         if (far && !longrange::running) ble::release();
@@ -1601,11 +1608,205 @@ void draw(uint32_t now,bool text) {
 }
 }
 
+// ---- C5 Link ----
+// Pairs a C5 scanner that sits on a USB charger and talks over Bluetooth.
+#ifdef HEXDECK_LINK_AIR
+namespace pairing {
+using namespace dualband;
+void open() {
+    stop();
+    air::count=0; air::heard.clear();
+    air::tries=0; air::where=0;
+    air::looking=!demo::enabled;
+    frame(Page::Pair,"C5 LINK",Tool::Zigbee);
+    controls(air::paired?"Forget":"Search again");
+}
+void keep() {
+    if (!prefsReady) return;
+    if (air::paired) prefs.putBytes("airlink",&air::mine,sizeof(air::mine)); else prefs.remove("airlink");
+}
+void load() {
+    air::Scanner s{};
+    air::paired=prefsReady && prefs.getBytes("airlink",&s,sizeof(s))==sizeof(s);
+    s.name[sizeof(s.name)-1]=0;
+    if (air::paired) air::mine=s;
+}
+void forgetMine() { air::paired=false; keep(); open(); }
+void pick(int i) {
+    if (demo::enabled || air::paired || i<0 || (i+=offset)>=air::count) return;
+    air::mine=air::near[i].who; air::paired=true;
+    keep(); open();
+}
+void act() { if (air::paired) forgetMine(); else open(); }
+// One line for the settings screen.
+const char *summary() {
+    static char s[64];
+    if (!air::paired) return "C5 link: none paired. Tap C5 Link to go wireless.";
+    snprintf(s,sizeof(s),air::link==air::Link::Up?"C5 link: %s is linked over Bluetooth.":"C5 link: looking for %s.",air::mine.name);
+    return s;
+}
+void draw(uint32_t now,bool text) {
+    air::gather(now);
+    const bool up=air::link==air::Link::Up;
+    fx::Blip b[air::Most]; int n=0;
+    if (air::paired) { if (up) b[n++]=blip(air::mine.mac,6,.35f,gold,true); }
+    else for (;n<air::count;++n) b[n]=blip(air::near[n].who.mac,6,arsenal::range(air::near[n].rssi),gold,!n);
+    fx::radar(BoxX,BoxY,Box,sweep(now,up?5200:2600),{b,n},fresh);
+    if (!text) return;
+    if (demo::enabled) { say("Demo mode is on"); empty("Turn Demo off in Settings to pair a real scanner."); return; }
+    if (!air::paired && !air::count) {
+        say("Searching for scanners");
+        empty("Plug a C5 board with HEXDECK scanner 2.7 or later into any USB charger near this screen, such as a T-Dongle-C5. It shows up here within ten seconds. Tap it to pair.");
+        return;
+    }
+    paged(air::paired?1:air::count);
+    if (!air::paired) say(air::count==1?"Found one. Tap it to pair":"Tap yours to pair. Closest first");
+    else say(up?"Linked over Bluetooth":"Looking for your scanner",up?gold:sand);
+    for (int i=0;i<Cards;++i) {
+        Card c{};
+        const int k=offset+i;
+        if (air::paired && !i) {
+            snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",air::mine.name,air::mine.mac[1],air::mine.mac[0]);
+            snprintf(c.badge,sizeof(c.badge),"%s",up?"LINKED":"...");
+            snprintf(c.note,sizeof(c.note),"%s",!up?"Is it powered and near? It links by itself":
+                     scannerPort==Port::Air && dualband::present()?"2.4 + 5 GHz tools use it now":wiredAt && now-wiredAt<4000?"Standing by. The wired scanner goes first":"Waiting for its first words");
+            if (!up && air::where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d after %d.%d s. Trying on",int(air::tries),char(air::where),int(air::code),int(air::lasted)/1000,int(air::lasted)/100%10);
+        } else if (!air::paired && k<air::count) {
+            auto &s=air::near[k];
+            snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);
+            snprintf(c.badge,sizeof(c.badge),"%d",s.rssi);
+            snprintf(c.note,sizeof(c.note),"%s",s.rssi>-50?"Very close. Tap to pair":s.rssi>-70?"In this room. Tap to pair":"Further away. Tap to pair");
+        } else { card(i,nullptr); continue; }
+        card(i,&c);
+    }
+}
+}
+#endif
+
+// ---- Spectrum ----
+// Everything that transmits in a band, not only Wi-Fi: the C5 scanner measures
+// how strong the air is at each frequency. The latest sweep is drawn as a curve
+// and the ones before it fall away below, a line each.
+namespace spectrum {
+constexpr int N=dualband::Levels, Cell=W>=1200?12:W/N, Wide=N*Cell, Left=(W-Wide)/2;
+constexpr int CurveY=Small?48:168, CurveH=Small?42:150, FallY=CurveY+CurveH+(Small?3:8);
+constexpr int Foot=Small?assets::small.height:assets::data.height, Step=Small?2:5, Lines=std::max(8,(Floor-Foot-4-FallY)/Step);
+uint8_t *past=nullptr;               // Lines sweeps, the newest first
+int kept=0;
+bool five=false, held=false, news=false;
+float now_[N], top[N];               // the curve, and the highest level lately
+float calm[N], busy[N];              // the level between bursts, and how far above it on average (above 18 if that is lower)
+uint16_t heat[64];
+void drop() { free(past); past=nullptr; kept=0; }
+void colours() {
+    for (int v=0;v<64;++v)
+        heat[v]=v<14?black:v<24?fx::mix(black,wine,(v-13)*256/11):v<36?fx::mix(wine,red,(v-24)*256/12):      // noise reaches 14 or so
+                v<50?fx::mix(red,gold,(v-36)*256/14):fx::mix(gold,light,(v-50)*256/14);
+}
+// The 20 MHz channel with the most going on, not the one with the tallest spike.
+// Steady noise is no traffic. The last answer stays until another is clearly ahead.
+int named=0;
+int busiest() {
+    int best=0; float most=-1, held=-1;
+    for (int k=0;k<(five?N/4:13);++k) {
+        const int ch=five?dualband::Channels5[k]:k+1, from=five?4*k:(5*k)*5/4, to=five?from+4:std::min(from+25,N);
+        float sum=0; for (int i=from;i<to;++i) sum+=busy[i];
+        sum/=to-from;
+        if (ch==named) held=sum;
+        if (sum>most) { most=sum; best=ch; }
+    }
+    if (held<0 || most>held+1) named=best;
+    return named;
+}
+void buttons() {
+    button(0,267,five?"Show 2.4 GHz":"Show 5 GHz");
+    button(267,266,held?"Go on":"Hold",held);
+    button(533,267,"Home");
+}
+void open() {
+    stop();
+    past=static_cast<uint8_t*>(calloc(Lines,N));
+    kept=named=0; news=true; held=false;
+    for (int i=0;i<N;++i) { now_[i]=top[i]=busy[i]=0; calm[i]=99; }
+    colours();
+    frame(Page::Spectrum,five?"SPECTRUM 5 GHz":"SPECTRUM 2.4 GHz",Tool::Channel);
+    buttons();
+    auto mark=[](float at,int channel) {
+        char s[8]; snprintf(s,sizeof(s),"%d",channel);
+        const Face &f=Small?Fine:Body; const int w=darkwatch::measure(f,s);
+        darkwatch::text(std::clamp(int(Left+at*Cell)-w/2,0,W-w),FallY+Lines*Step+4,s,f,sand);
+    };
+    if (five) { for (int k:{0,4,8,12,16,20,24}) mark(4*k+2,dualband::Channels5[k]); }
+    else for (int ch=1;ch<=13;ch+=Small?5:2) mark((5+ch*5)/.8f,ch);
+}
+void press(int x) {
+    if (x<267) { five=!five; open(); }
+    else if (x<533) { held=!held; buttons(); }
+    else { stop(); home(); }
+}
+void listen(uint32_t) {
+    if (!dualband::canWave()) return;
+    dualband::setMode(five?"WAVE5":"WAVE");
+    dualband::Sweep s;
+    while (dualband::sweeps.take(s)) {
+        if (held || !past || s.five!=five) continue;
+        memmove(past+N,past,(Lines-1)*N);
+        memcpy(past,s.level,N);
+        kept=std::min(kept+1,Lines); news=true;
+        for (int i=0;i<N;++i) { top[i]=std::max(top[i]-.35f,float(s.level[i])); calm[i]=std::min(calm[i]+.03f,float(s.level[i])); busy[i]+=(s.level[i]-std::min(calm[i],18.f)-busy[i])*.06f; }
+    }
+}
+void draw(uint32_t now,bool text) {
+    if (past) for (int i=0;i<N;++i) now_[i]+=(past[i]-now_[i])*ease(.45f);
+    // The curve, filled, with a thin line where the peaks have been.
+    auto between=[](const float *v,int x) {
+        const int at=std::max(0,x-Cell/2), i=at/Cell; const float f=(at%Cell)/float(Cell);
+        return v[i]+(v[std::min(i+1,N-1)]-v[i])*f;
+    };
+    static int16_t line1[W],line2[W];
+    for (int x=0;x<Wide;++x) {
+        line1[x]=int16_t(CurveH-1-between(now_,x)*(CurveH-2)/63);
+        line2[x]=int16_t(CurveH-1-between(top,x)*(CurveH-2)/63);
+    }
+    const int glint=darkwatch::rain::enabled?int(now%3400)*(Wide+240)/3400-120:-999;
+    darkwatch::paint(Left,CurveY,Wide,CurveH,[&](int x,int y)->uint16_t {
+        uint16_t c=y%(Small?14:37)==0?panelBlack:black;
+        if (y>=line1[x]) c=darkwatch::blend(black,heat[std::clamp((CurveH-1-y)*63/(CurveH-1),0,63)],y-line1[x]<(Small?1:3)?15:9);
+        else if (abs(y-line2[x])<=(Small?0:1)) c=darkwatch::bronze;
+        const int d=abs(x-glint);
+        return d<90 && y>=line1[x]?fx::mix(c,light,(90-d)*2/3):c;
+    });
+    if (past && (news || fresh)) {
+        news=false;
+        darkwatch::paint(Left,FallY,Wide,Lines*Step,[&](int x,int y)->uint16_t {
+            const uint8_t *v=past+y/Step*N;
+            const int at=std::max(0,x-Cell/2), i=at/Cell, f=at%Cell;
+            return heat[(v[i]*(Cell-f)+v[std::min(i+1,N-1)]*f)/Cell];
+        });
+    }
+    if (!text) return;
+    char s[96]; uint16_t ink=sand;
+    if (!past) { snprintf(s,sizeof(s),"Not enough memory for this screen."); ink=red; }
+    else if (!dualband::canWave()) { snprintf(s,sizeof(s),"%s",Tight?"No scanner with spectrum":"Waiting for a C5 scanner that can do this"); ink=red; }
+    else if (dualband::waveFault) { snprintf(s,sizeof(s),Tight?"No samples, code %d":"The scanner's radio gave no samples, code %d",dualband::waveFault); ink=red; }
+    else if (!kept) snprintf(s,sizeof(s),"%s",Tight?"First sweep...":"Waiting for the first sweep...");
+    else {
+        const int ch=busiest(), over=int(*std::max_element(top,top+N))-8;
+        if (over<8) snprintf(s,sizeof(s),"%s",Tight?"The band is quiet":"The band is quiet: nothing stands out");
+        else snprintf(s,sizeof(s),Tight?"Ch %d, %d MHz, +%d dB":"Busiest: channel %d, %d MHz. Peaks %d dB above the quiet",ch,five?5000+5*ch:2407+5*ch,over);
+    }
+    line(Left,Top+(Small?0:6),Wide,held?"Held. Tap Go on for live sweeps":s,Body,held?gold:ink);
+}
+}
+
 // ---- dispatch ----
 bool open(Page p) {
+#ifdef HEXDECK_LINK_AIR
+    if (p==Page::Pair) return true;
+#endif
     return p==Page::Finder || p==Page::Tracker || p==Page::Drone || p==Page::Deauth ||
            p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake ||
-           p==Page::Cams;
+           p==Page::Cams || p==Page::Spectrum;
 }
 void tick(uint32_t now) {
     if (demo::enabled) demo::feed(now);
@@ -1618,6 +1819,7 @@ void tick(uint32_t now) {
     case Page::Guard: guard::listen(now); break;
     case Page::Fake: fake::listen(now); break;
     case Page::Cams: cams::listen(now); break;
+    case Page::Spectrum: spectrum::listen(now); break;
     case Page::Hosts: if (demo::enabled) demo::hostsTick(now); else if (arp::tick(now) && !arp::running) textAt=0; break;
     default: break;
     }
@@ -1650,6 +1852,10 @@ void tick(uint32_t now) {
     case Page::Guard: guard::draw(now,text); break;
     case Page::Fake: fake::draw(now,text); break;
     case Page::Cams: cams::draw(now,text); break;
+    case Page::Spectrum: spectrum::draw(now,text); break;
+#ifdef HEXDECK_LINK_AIR
+    case Page::Pair: pairing::draw(now,text); break;
+#endif
     default: break;
     }
 #ifdef HEXDECK_POCKET
@@ -1658,6 +1864,7 @@ void tick(uint32_t now) {
     fresh=false;
 }
 void tap(int x,int y) {
+    if (page==Page::Spectrum) { if (y>=420) spectrum::press(x); return; }
     if (y<420) {
         int i=cardAt(x,y);
         if (page==Page::Tracker) tracker::pick(i);
@@ -1666,6 +1873,9 @@ void tap(int x,int y) {
         else if (page==Page::Fake) fake::pick(i);
         else if (page==Page::Cams) cams::pick(i);
         else if (page==Page::Hosts) hosts::pick(i);
+#ifdef HEXDECK_LINK_AIR
+        else if (page==Page::Pair) pairing::pick(i);
+#endif
         return;
     }
     if (Large && page==Page::Guard) {              // see controls()
@@ -1685,6 +1895,9 @@ void tap(int x,int y) {
     case Page::Zigbee: if (x<400) zigbee::open(); else home(); return;
     case Page::Fake: if (x<400) fake::open(); else home(); return;
     case Page::Cams: if (x<400) cams::open(); else home(); return;
+#ifdef HEXDECK_LINK_AIR
+    case Page::Pair: if (x<400) pairing::act(); else { stop(); home(); } return;
+#endif
     case Page::Guard:
         if (x<270) { bluetooth=false; scan(); } else if (x>=540 || !guard::sureTap()) home();
         return;

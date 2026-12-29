@@ -1,15 +1,17 @@
-# HEXDECK 2.6.0 · Elecrow CrowPanel Advanced 5″ (ESP32-P4)
+# HEXDECK 2.7.0 · Elecrow CrowPanel Advanced 5″ (ESP32-P4)
 
-Experimental port to the **CrowPanel Advanced 5″ ESP32-P4**: 800 × 480 RGB LCD, GT911 touch, 16 MB flash, 32 MB PSRAM, microSD, and an ESP32-C6 for Wi-Fi and Bluetooth. Written from Elecrow's schematics and examples. **It has not run on hardware yet.**
+Port to the **CrowPanel Advanced 5″ ESP32-P4**: 800 × 480 RGB LCD, GT911 touch, 16 MB flash, 32 MB PSRAM, microSD, and an ESP32-C6 for Wi-Fi and Bluetooth. Written from Elecrow's schematics and examples. It works on a real CrowPanel with the H2 module. Which board revision that was is not recorded, and not every tool has been confirmed one by one.
 
 ![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/crow-menu.png)
+
+**2.7.0** adds a wireless [C5 scanner](../c5-scanner/) and the [spectrum waterfall](../../README.md#channel-map), says why joining Wi-Fi failed, and can update the board's Wi-Fi chip.
 
 ## Which file
 
 | Board version (printed on the back) | Chip | Image |
 | --- | --- | --- |
-| V1.0, V1.2 | ESP32-P4 rev 0.01–1.99 | `HexDeck-CrowPanel-5-P4-V1.x-v2.6.0.bin` |
-| V2.0 | ESP32-P4 rev 3.01–3.99 | `HexDeck-CrowPanel-5-P4-V2.0-v2.6.0.bin` |
+| V1.0, V1.2 | ESP32-P4 rev 0.01–1.99 | `HexDeck-CrowPanel-5-P4-V1.x-v2.7.0.bin` |
+| V2.0 | ESP32-P4 rev 3.01–3.99 | `HexDeck-CrowPanel-5-P4-V2.0-v2.7.0.bin` |
 
 The web installer reads the chip revision and picks the file by itself. The 7″, 9″ and 10.1″ CrowPanels have other screens and are not supported.
 
@@ -22,7 +24,7 @@ The web installer reads the chip revision and picks the file by itself. The 7″
 Manual install:
 
 ~~~sh
-esptool --chip esp32p4 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.6.0.bin
+esptool --chip esp32p4 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.7.0.bin
 ~~~
 
 A full install replaces the firmware and resets internal settings. Later versions install [over Wi-Fi](../../README.md#updates-over-wi-fi). Back up first if you want to return to Elecrow's demo.
@@ -37,15 +39,17 @@ The C6 passes Wi-Fi scans, networking and Bluetooth, but no raw Wi-Fi frames. Tw
 | Zigbee Scan | no | yes | yes |
 | Drone ID | Bluetooth 4 | plus Bluetooth 5 long range | plus Wi-Fi and long range |
 | Camera Finder | Bluetooth | Bluetooth | plus Wi-Fi |
-| Deauth Alarm, Fake AP | no | no | yes |
+| Deauth Alarm, Fake AP, Spectrum | no | no | yes |
 
 - **ESP32-H2 module**: flash it with [its own firmware](../h2-module/), then plug it into the wireless slot with the power off.
-- **C5 scanner or a 3.3 V serial GPS**: UART1-OUT connector (GND, 3V3, TX GPIO47, RX GPIO48, either way round). The small **UART / SPI switch must be on UART**, or the connector is dead. The GPS screen says so if it is not. The H2 module does not depend on the switch.
+- **C5 scanner over Bluetooth**: flash an ESP32-C5 board with the scanner firmware 2.7, power it from any USB charger and pick it in **Settings → C5 Link**. It reconnects by itself. Confirmed with a T-Dongle-C5. Drones come by Wi-Fi only on this link, and Deauth Alarm and Fake AP may miss frames.
+- **C5 scanner by wire, or a 3.3 V serial GPS**: UART1-OUT connector (GND, 3V3, TX GPIO47, RX GPIO48, either way round). The small **UART / SPI switch must be on UART**, or the connector is dead. The GPS screen says so if it is not. The H2 module does not depend on the switch.
 
 ## First boot checklist
 
 - The opening plays, then the home page appears. **Settings → Touch test** checks the corners and the middle.
-- Run Wi-Fi Survey and BLE Explorer. If both fail with “C6 radio error”, the C6 may have old ESP-Hosted firmware. Elecrow publishes an [upgrade guide](https://github.com/Elecrow-RD/-crowpanel-advanced-5inch-esp32-p4-hmi-ai-display-800x480-ips-touch-screen/tree/HEAD/example).
+- Run Wi-Fi Survey and BLE Explorer.
+- **Settings → Update → Wi-Fi chip** shows which firmware the board's ESP32-C6 runs. If it is older than this HEXDECK expects, joining a network may fail while surveys still work. **Install** there updates the C6 from a copy inside HEXDECK, without a network. Installing has not been confirmed on hardware; joining already works on a board whose C6 runs 2.3.0, so an update is optional. Keep the power on meanwhile. If that does not work, Elecrow publishes an [upgrade guide](https://github.com/Elecrow-RD/-crowpanel-advanced-5inch-esp32-p4-hmi-ai-display-800x480-ips-touch-screen/tree/HEAD/example).
 - Insert a FAT32 card and use **Field Logger → Scan + save**.
 - With the H2 module in its slot, open **Zigbee Scan**. The bars should start to move within a few seconds.
 

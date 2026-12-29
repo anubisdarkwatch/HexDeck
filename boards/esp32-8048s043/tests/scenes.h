@@ -146,6 +146,31 @@ static void scenes(std::function<void(const char*)> shoot) {
     }
     assert(tools::zigbee::count==3); shoot("zigbee");
 
+    // Spectrum: no scanner, an old one, no samples, then sweeps that can be held
+    dualband::heardAt=0; tools::spectrum::five=false; tools::spectrum::open(); run(1500); shoot("spectrum-noc5");
+    auto waving=[&] { char s[]="HXS1 HELLO T-Dongle-C5 2.8.0 2.4+5 modes names cams wave"; dualband::handle(s,dualband::Port::Uart); };
+    renewed(); run(600); assert(!dualband::mode[0]);
+    waving(); run(200); assert(!strcmp(dualband::mode,"WAVE"));
+    { char s[]="HXS1 WVERR 3"; dualband::handle(s,dualband::Port::Uart); run(700); shoot("spectrum-fault"); }
+    auto swept=[&](char band,int hump) {
+        char s[128]; int n=snprintf(s,sizeof(s),"HXS1 WV %c 40 ",band);
+        for (int i=0;i<100;++i) s[n+i]=char('0'+std::clamp(48-(i-hump)*(i-hump)/6,9+(i*7+int(clockMs/200))%4,63));
+        s[n+100]=0; dualband::handle(s,dualband::Port::Uart);
+    };
+    for (int t=0;t<20;++t) { waving(); swept('2',44); swept('5',10); run(200); }
+    assert(tools::spectrum::kept==20 && tools::spectrum::busiest()==6);
+    // Bursts on channel 11 count for more than a taller spike on channel 1 and steady noise on 1 to 7.
+    tools::spectrum::open(); waving(); run(200);
+    for (int k=0;k<90;++k) {
+        char s[130]; int n=snprintf(s,sizeof(s),"HXS1 WV 2 40 ");
+        for (int i=0;i<100;++i) s[n++]=char('0'+(k%3==0 && i==6?60:k%3 && i>=63 && i<87?26:i<55?22+(i+k)%3:8));
+        s[n]=0; dualband::handle(s,dualband::Port::Uart); tools::spectrum::listen(millis());
+    }
+    assert(tools::spectrum::busiest()==11);
+    { const int had=tools::spectrum::kept; tools::tap(400,440); swept('2',44); run(200); assert(tools::spectrum::held && tools::spectrum::kept==had); }
+    tools::tap(400,440); tools::tap(100,440); waving(); run(200); assert(!strcmp(dualband::mode,"WAVE5") && !tools::spectrum::kept && !tools::spectrum::held);
+    tools::stop(); assert(!tools::spectrum::past && !dualband::mode[0]);
+
     // Security grades, with a copy-cat network
     struct { const char *n; int a; bool w; } nets[]={{"HomeNet",6,false},{"Office Mesh",7,false},{"Cafe Guest",0,false},{"Cafe Guest",3,false},
         {"NETGEAR-5G-ext",3,true},{"Printer",4,false},{"OldRouter",2,false},{"Lab",3,false},{"Upstairs",3,false},{"IoT",3,false},{"Tower",5,false},{"[Hidden]",3,false}};
@@ -218,7 +243,8 @@ static void scenes(std::function<void(const char*)> shoot) {
     struct { const char *name; void (*open)(); int ms; } tour[]={{"demo-finder",[]{ focus=2; tools::findSelected(); },14000},
         {"demo-tracker",tools::tracker::open,20000},{"demo-drone",tools::drone::open,14000},{"demo-zigbee",tools::zigbee::open,20000},
         {"demo-deauth",tools::deauth::open,16000},{"demo-fake",tools::fake::open,24000},{"demo-guard",tools::guard::open,28000},
-        {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000},{"demo-camera",tools::cams::open,46000}};
+        {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000},{"demo-camera",tools::cams::open,46000},
+        {"demo-spectrum",[]{ tools::spectrum::five=false; tools::spectrum::open(); },14000},{"demo-spectrum5",[]{ tools::spectrum::five=true; tools::spectrum::open(); },14000}};
     for (auto &t:tour) { t.open(); run(t.ms); shoot(t.name); }
     assert(tools::tracker::count==4 && tools::drone::count==3 && tools::zigbee::count==3 && tools::guard::newcomers==1);
     assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6 && tools::cams::count==3);
@@ -233,7 +259,7 @@ static void scenes(std::function<void(const char*)> shoot) {
     auto update=[&](const char *name,ota::State st,int done,int link) {
         page=Page::Settings; WiFi.link=link; ota::state=st; ota::percent=done; ota::problem="The download stopped. Nothing was changed.";
         updater::shown=st; updater::screen();
-        for (int i=0;i<12;++i) { clockMs+=80; if (updater::busy()) updater::bar(clockMs); }
+        for (int i=0;i<12;++i) { clockMs+=80; if (updater::busy()) updater::bar(clockMs,updater::shown==ota::State::Checking,ota::percent); }
         shoot(name);
     };
     update("update-join",ota::State::Idle,0,0);

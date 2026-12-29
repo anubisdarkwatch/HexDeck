@@ -1,15 +1,19 @@
 // HEXDECK C5 scanner: a dual-band (2.4 + 5 GHz) Wi-Fi survey radio for HEXDECK.
-// It scans without pause and answers a HEXDECK over USB or a 3-wire UART link.
+// It scans over and over and answers a HEXDECK over USB, a 3-wire UART link or
+// Bluetooth (Air.h).
 //
 // Between surveys a HEXDECK 2.0 can ask it to listen instead; see Modes.h.
 //
 // Line protocol v1, 115200 baud 8N1, one message per line:
-//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams   (every second)
+//   scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave   (every second)
+//                     HXS1 STEP <channels done> <of>    (while a request waits)
 //                     HXS1 BEGIN <seq>
 //                     HXS1 AP <bssid> <channel> <rssi> <auth> <ssid as hex, or -> [w]   w: WPS on
 //                     HXS1 END <seq> <count>   or   HXS1 FAIL <seq>
 //   host -> scanner   HXS1 SCAN <seq> <host name>
-//                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|TRACK <bssid> <channel>
+//                     HXS1 HI <host name>      keeps a Bluetooth link open
+//                     HXS1 WIDE                Bluetooth: HXS1 PAD, a long packet, came through
+//                     HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|RID|RIDL|CAMS|ZIGBEE|WAVE|WAVE5|TRACK <bssid> <channel>
 // A mode ends 10 seconds after its last MODE line, or at once on a SCAN request.
 // While it runs:
 //   scanner -> host   HXS1 STAT <channel> <frames> <deauths>
@@ -20,6 +24,8 @@
 //                     HXS1 ZB <channel> <frames> <energy dBm>
 //                     HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>
 //                     HXS1 TRK <rssi>
+//                     HXS1 WV <2|5> <gain> <100 levels, 1 dB each, as characters from '0'>   see Waves.h
+//                     HXS1 WVERR <code>        no samples: Fault in Capture.h, or 9: no channel
 // A GPS receiver wired to the scanner is passed on as HXS1 GPS <NMEA sentence>.
 // A SCAN request is answered with the next scan that finishes, on the port it came in on.
 #include <WiFi.h>
@@ -27,14 +33,15 @@
 #include <algorithm>
 #include "Board.h"
 #include "Scan.h"
+#include "Air.h"
 #include "Modes.h"
+#include "Survey.h"
 #if defined(HEXSCAN_TDONGLE)
 #include "Screen.h"
 #endif
 
 ScanState state;
 HardwareSerial &uart=Serial1;
-constexpr uint32_t ChannelTime=150;   // ms per channel, passive
 
 struct Port {
     Stream *io;
@@ -43,7 +50,8 @@ struct Port {
     bool waiting=false;   // a SCAN request is open
     uint32_t seq=0;       // its sequence number
 };
-Port ports[2];
+Port ports[3];                     // USB, UART, Bluetooth
+uint32_t wiredAt=0;                // last request over a wire
 
 // ---- LEDs ----
 void led(uint8_t r,uint8_t g,uint8_t b) {
@@ -83,7 +91,7 @@ void ledTick(uint32_t now) {
 
 // ---- protocol ----
 void hello(Stream &io) {
-    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams\n",BoardName,Version);
+    io.printf("HXS1 HELLO %s %s 2.4+5 modes names cams wave\n",BoardName,Version);
 }
 
 void send(Stream &io,uint32_t seq) {
@@ -102,8 +110,15 @@ void send(Stream &io,uint32_t seq) {
 }
 
 void handle(Port &p,char *line) {
+    if (!strncmp(line,"HXS1 HI ",8)) {
+        snprintf(state.host,sizeof(state.host),"%s",line+8);
+        state.linkAt=millis();
+        return;
+    }
+    if (p.io!=&air::link && !strncmp(line,"HXS1 ",5)) wiredAt=millis();
+    if (p.io==&air::link && !strcmp(line,"HXS1 WIDE")) { air::wide=true; return; }
     if (!strncmp(line,"HXS1 MODE ",10)) {
-        modes::request(line+10,*p.io,millis());
+        modes::request(line+10,*p.io,millis(),p.io==&air::link);
         if (!state.host[0]) strcpy(state.host,"HEXDECK");
         if (modes::wanted!=Mode::Scan) state.linkAt=millis();
         return;
@@ -133,44 +148,21 @@ void poll(Port &p) {
 }
 
 // ---- scanning ----
-void startScan() {
-    WiFi.scanNetworks(true,true,true,ChannelTime);
-    state.scanning=true;
-    state.startedAt=millis();
+void answer() {
+    for (auto &p:ports) if (p.waiting) {
+        if (survey::heard) send(*p.io,p.seq);
+        else p.io->printf("HXS1 FAIL %lu\n",(unsigned long)p.seq);
+        p.waiting=false;
+    }
 }
 
-void finishScan(int found) {
-    uint32_t now=millis();
-    state.scanning=false;
-    state.lastDuration=now-state.startedAt;
-    ++state.seq;
-    if (found<0) {
-        for (auto &p:ports) if (p.waiting) { p.io->printf("HXS1 FAIL %lu\n",(unsigned long)p.seq); p.waiting=false; }
-        return;
-    }
-    int n=std::min(found,MaxNets);
-    // Keep the strongest networks if there are more than fit.
-    static int order[256];
-    int total=std::min(found,256);
-    for (int i=0;i<total;++i) order[i]=i;
-    std::sort(order,order+total,[](int a,int b){ return WiFi.RSSI(a)>WiFi.RSSI(b); });
-    state.band24=state.band5=0;
-    for (int k=0;k<n;++k) {
-        int i=order[k];
-        Net &net=state.nets[k];
-        memcpy(net.bssid,WiFi.BSSID(i),6);
-        net.channel=WiFi.channel(i);
-        net.rssi=WiFi.RSSI(i);
-        net.auth=WiFi.encryptionType(i);
-        auto *record=static_cast<wifi_ap_record_t*>(WiFi.getScanInfoByIndex(i));
-        net.wps=record && record->wps;
-        snprintf(net.ssid,sizeof(net.ssid),"%s",WiFi.SSID(i).c_str());
-        ++(net.channel>14 ? state.band5 : state.band24);
-    }
-    state.count=n;
-    state.finishedAt=now;
-    WiFi.scanDelete();
-    for (auto &p:ports) if (p.waiting) { send(*p.io,p.seq); p.waiting=false; }
+// Tells whoever waits how far the survey is, about once a second.
+void progress() {
+    static int told=-1;
+    const int step=state.scanning?survey::step:0;
+    if (step/5==told) return;
+    told=step/5;
+    if (step) for (auto &p:ports) if (p.waiting) p.io->printf("HXS1 STEP %d %d\n",std::min(step,survey::Channels),survey::Channels);
 }
 
 // ---- GPS relay ----
@@ -209,30 +201,18 @@ void gpsTick(uint32_t) {}
 // ---- radio ----
 // Runs surveys back to back, or the mode the host keeps asking for.
 void radioTick(uint32_t now) {
-    static uint32_t stopping=0;
     if (modes::wanted!=Mode::Scan && now-modes::wantedAt>modes::Patience) modes::wanted=Mode::Scan;
     if (state.mode!=Mode::Scan) {
         if (state.mode!=modes::wanted) modes::leave();
         else { modes::tick(now); return; }
     }
-    if (state.scanning) {
-        int found=WiFi.scanComplete();
-        if (modes::wanted!=Mode::Scan) {
-            // Cut the running survey short and wait for the driver to let go.
-            if (!stopping) { stopping=now?now:1; esp_wifi_scan_stop(); }
-            if (found==WIFI_SCAN_RUNNING && now-stopping<1500) return;
-            WiFi.scanDelete();
-            state.scanning=false;
-        } else if (stopping) {                 // the host changed its mind meanwhile
-            if (found==WIFI_SCAN_RUNNING && now-stopping<1500) return;
-            WiFi.scanDelete();
-            state.scanning=false; stopping=0;
-        } else if (found!=WIFI_SCAN_RUNNING) finishScan(found);
-        else return;
+    if (modes::wanted!=Mode::Scan) {
+        if (survey::halt(now)) modes::enter(modes::wanted,now);
+        return;
     }
-    stopping=0;
-    if (modes::wanted!=Mode::Scan) modes::enter(modes::wanted,now);
-    else startScan();
+    if (survey::tick(now,wiredAt && now-wiredAt<30000)) answer();
+    progress();
+    state.air=air::linked()?air::greeted?3:2:!air::windowAt?0:air::open?1:4;
 }
 
 void setup() {
@@ -241,6 +221,7 @@ void setup() {
     uart.begin(115200,SERIAL_8N1,LinkRx,LinkTx);
     ports[0].io=&Serial;
     ports[1].io=&uart;
+    ports[2].io=&air::link;
 #if defined(HEXSCAN_XIAO)
     pinMode(LedPin,OUTPUT);
 #elif defined(HEXSCAN_TDONGLE)
@@ -249,10 +230,8 @@ void setup() {
     screen::begin();
 #endif
     led(0,0,0);
-    WiFi.mode(WIFI_STA);
-    WiFi.disconnect();
-    WiFi.setBandMode(WIFI_BAND_MODE_AUTO);
-    startScan();
+    survey::radioOn();
+    air::start();
 }
 
 void loop() {
@@ -262,8 +241,10 @@ void loop() {
         lastHello=now;
         hello(Serial);
         hello(uart);
+        if (air::linked()) hello(air::link);
     }
     for (auto &p:ports) poll(p);
+    air::tick(now);
     gpsTick(now);
     radioTick(now);
     ledTick(now);

@@ -2,7 +2,7 @@
 // Shared state between the scanner loop and the T-Dongle screen.
 #include <cstdint>
 
-constexpr const char *Version="2.4.0";
+constexpr const char *Version="2.7.0";
 constexpr int MaxNets=128;
 
 struct Net {
@@ -12,10 +12,11 @@ struct Net {
     uint8_t auth;          // wifi_auth_mode_t
     char ssid[33];
     bool wps;
+    bool old;              // heard in the survey before, not in this one
 };
 
 // What the radio is doing. Everything but Scan is asked for by a HEXDECK 2.0.
-enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track, Names, Names5, DronesFar, Cameras };
+enum class Mode : uint8_t { Scan, Sniff, Sniff5, Drones, Zigbee, Track, Names, Names5, DronesFar, Cameras, Waves, Waves5 };
 
 struct ScanState {
     Net nets[MaxNets];
@@ -39,6 +40,11 @@ struct ScanState {
     int8_t level[16]{};     // energy per 802.15.4 channel, dBm
     uint16_t mesh[12]{};    // PAN IDs heard
     int meshCount=0;
+    uint8_t air=0;          // Bluetooth: 1 can be found, 2 a HEXDECK is joining, 3 linked, 4 no advert
+    uint32_t late=0, refused=0, restarts=0;  // channels that hung, channels not allowed, Wi-Fi restarts
+    bool joining=false;
+    uint8_t wave[100]{};    // the last spectrum sweep
+    uint32_t waves=0;       // sweeps so far
     bool gps=false;         // a GPS receiver is being relayed
 };
 extern ScanState state;

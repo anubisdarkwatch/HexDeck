@@ -27,7 +27,7 @@ struct FakeWifi {
 struct AccessPoint { char name[33], address[18]; int rssi, channel; wifi_auth_mode_t security; bool wps; };
 AccessPoint aps[128];
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams } page;
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum } page;
 constexpr int Capacity=128;
 #ifndef HEXDECK_INK
 constexpr int Rows=5;
@@ -40,6 +40,7 @@ struct {
     std::map<std::string,std::string> kept;
     size_t putBytes(const char *k,const void *p,size_t n) { kept[k].assign(static_cast<const char*>(p),n); return n; }
     size_t getBytes(const char *k,void *p,size_t n) { auto &v=kept[k]; if (v.size()>n) return 0; memcpy(p,v.data(),v.size()); return v.size(); }
+    void remove(const char *k) { kept.erase(k); }
 } prefs;
 bool prefsReady=true;
 bool bluetooth=false, failed=false;

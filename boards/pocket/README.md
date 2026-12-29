@@ -1,4 +1,4 @@
-# HEXDECK 2.6.0 · Seeed Studio 1.47″ Touch Display with XIAO ESP32-S3 Plus
+# HEXDECK 2.7.0 · Seeed Studio 1.47″ Touch Display with XIAO ESP32-S3 Plus
 
 A pocket HEXDECK: ESP32-S3 with 16 MB flash and 8 MB PSRAM, a 1.47″ 320 × 172 colour touchscreen, two buttons, battery, motion sensor and microSD. It works on a real board and passes host tests that run the firmware on a simulated one. Not every tool has been confirmed one by one on hardware, nor have the add-ons and updates over Wi-Fi.
 
@@ -47,7 +47,7 @@ An add-on connects to header pins **D11 (GPIO38)** and **D12 (GPIO39)** plus GND
 Manual install:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Pocket-XIAO-1.47-v2.6.0.bin
+esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Pocket-XIAO-1.47-v2.7.0.bin
 ~~~
 
 A full install replaces the firmware and resets internal settings. The microSD card is not touched. Later versions install [over Wi-Fi](../../README.md#updates-over-wi-fi).

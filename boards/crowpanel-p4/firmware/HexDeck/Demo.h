@@ -165,6 +165,28 @@ void cameras() {
         live::spots.put(s);
     }
 }
+// Routers on 1, 6 and 11 and a microwave oven that comes and goes; on 5 GHz a
+// wide channel at 36 and two others. Bluetooth hops over 2.4 GHz.
+void spectrum() {
+    const bool five=!strcmp(dualband::mode,"WAVE5");
+    if (strncmp(dualband::mode,"WAVE",4)) return;
+    auto hill=[](float d,float w) { return std::clamp((w-std::fabs(d))/1.6f,0.f,1.f); };
+    const uint32_t dice=darkwatch::fx::scramble(beat*977+13);
+    char text[dualband::Levels+1];
+    for (int i=0;i<dualband::Levels;++i) {
+        float v=9+wobble(1)+darkwatch::fx::scramble(beat*131+i)%4;
+        auto on=[&](float at,float wide,float db,int bit) { if (dice>>bit&1) v=std::max(v,db*hill(i-at,wide)+darkwatch::fx::scramble(beat*31+i*7)%6); };
+        if (five) { on(7.5f,8.5f,46,0); on(7.5f,8.5f,40,1); on(33.5f,2.6f,26,2); on(81.5f,4.4f,37,3); on(97.5f,2.6f,22,4); }
+        else {
+            on(12.5f,12,34,0); on(43.7f,12,50,1); on(43.7f,12,46,2); on(75,12,29,3);
+            if (beat%90>45 && beat&1) v=std::max(v,40*hill(i-70-6*std::sin(beat*.21f),9));
+            for (int k=0;k<2;++k) if (abs(i-int(darkwatch::fx::scramble(beat*7+k)%100))<1) v=std::max(v,31.f);
+        }
+        text[i]=char('0'+std::clamp(int(v),1,63));
+    }
+    text[dualband::Levels]=0;
+    scannerSays("WV %c 40 %s",five?'5':'2',text);
+}
 // The signal of whatever Signal Finder is after: a walk there and back.
 int approach(uint32_t now) { return int(-66+24*std::sin((now-openedAt)/6500.f-1.2f)+2*std::sin(now/410.f)); }
 
@@ -191,6 +213,7 @@ void feed(uint32_t now) {
     case Page::Zigbee: meshes(); break;
     case Page::Fake: names(); break;
     case Page::Cams: cameras(); break;
+    case Page::Spectrum: spectrum(); break;
     default: break;
     }
 }

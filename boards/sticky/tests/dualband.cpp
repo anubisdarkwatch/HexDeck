@@ -77,6 +77,14 @@ int main(){
     Zigbee z; assert(energy[4].frames==42 && energy[4].dbm==-61 && meshes.take(z) && z.pan==0x1a62 && z.source==0x0f3c && !z.thread);
     say("HXS1 NAME 6 -47 02:C0:CA:7E:66:6D 436166c3\nHXS1 NAME 6 -47 02:C0:CA:7E:66:6D -\nHXS1 NAME 6 -47 02:C0:CA:7E:66 41\n");
     live::Called c; assert(live::calls.take(c) && c.channel==6 && c.rssi==-47 && c.mac[5]==0x6D && !strcmp(c.name,"Caf\xc3") && !live::calls.take(c));
+    {   // A spectrum sweep, and what is no sweep.
+        char s[128]="HXS1 WV 5 40 "; int n=strlen(s); for (int i=0;i<100;++i) s[n+i]=char('0'+i%64); strcpy(s+n+100,"\n"); say(s);
+        Sweep w; assert(sweeps.take(w) && w.five && w.level[0]==0 && w.level[63]==63 && w.level[99]==35);
+        say("HXS1 WV 2 40 abc\nHXS1 WV 2\n"); assert(!sweeps.take(w));
+        say("HXS1 WVERR 3\n"); assert(waveFault==3); say("HXS1 WVERR\n"); assert(!waveFault && !canWave());
+        say("HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave\n"); assert(canWave());
+        say("HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes\n"); assert(!canWave());
+    }
     pretend=true; say("HXS1 TRK -99\n"); assert(trackRssi!=-99 && canName()); pretend=false; assert(!canName());
     say("HXS1 TRK -44\n"); assert(trackRssi==-44 && trackAt==now);
     say("HXS1 GPS $GNGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*59\n");
@@ -99,5 +107,22 @@ int main(){
     setAssist(""); assert(!assist[0]);
     now+=5000; assert(!helping() && !canMesh() && !present());
     slot("HXS1 RADIO Other 1.0\n"); assert(helping() && !helpMesh() && !helpFar());
+    // Bluetooth: a wired scanner goes first, and lines may come late.
+    auto air=[](const char *p){ for(;*p;++p) feed(airLine,*p,Port::Air); };
+    release(); now+=60000; assert(!present());
+    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n");
+    assert(present() && scannerPort==Port::Air && canSpot() && !canFar());
+    now+=9000; assert(present()); now+=4000; assert(!present());
+    say("HXS1 HELLO XIAO-ESP32C5 2.7.0 2.4+5 modes names cams\n"); air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n");
+    assert(scannerPort==Port::Uart && !strcmp(scanner,"XIAO-ESP32C5") && canFar());
+    lost(Port::Air); assert(present());
+    now+=5000; air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(scannerPort==Port::Air);
+    assert(start("x")); now+=25000; assert(poll()==-1); now+=6000; assert(poll()==-2); release();
+    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(start("x")); lost(Port::Air); assert(poll()==-2 && !present() && strstr(trouble,"broke")); release();
+    // Any news keeps a slow survey going; silence after it ends it, and what came in is still there.
+    air("HXS1 HELLO T-Dongle-C5 2.7.0 2.4+5 modes names cams\n"); assert(start("x"));
+    now+=25000; air("HXS1 STEP 15 38\n"); assert(channelNow==15 && channelsAll==38);
+    now+=25000; { char l[80]; snprintf(l,sizeof(l),"HXS1 BEGIN %u\nHXS1 AP 00:00:00:00:00:01 36 -40 3 41\n",(unsigned)seq); air(l); }
+    now+=25000; assert(poll()==-1); now+=6000; assert(poll()==-2 && resultCount==1 && strstr(trouble,"No answer")); release();
     puts("Dual-band link parser tests passed.");
 }

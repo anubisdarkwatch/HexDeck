@@ -11,7 +11,14 @@
 #include <esp_random.h>
 #include "FieldCard.h"
 #include "DualBand.h"
+#ifdef HEXDECK_LINK_AIR
+#include "AirLink.h"
+#endif
+#ifdef HEXDECK_C6
+#include "C6Radio.h"
+#endif
 #include "Ota.h"
+#include "Join.h"
 #include "Makers.h"
 #include "Ward.h"
 #include <cstdarg>
@@ -29,7 +36,7 @@ constexpr int Rows = 2, RowTop = 104, RowStep = 150, RowTall = 140, RowWide = 80
 constexpr int Rows = 5, RowTop = 138, RowStep = 55, RowTall = 50, RowWide = 548;
 #endif
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -137,11 +144,15 @@ void home() {
     page=Page::Home;
     darkwatch::menu(homePage,touchReady);
 }
+char surveyNote[80]{};                // why this board did the survey instead of the scanner
+bool surveyPart=false;               // the scanner stopped halfway
 void showList() {
     page = Page::List;
     header(bluetooth ? "BLE EXPLORER" : "WI-FI SURVEY");
     char info[96];
     if (failed) snprintf(info,sizeof(info),"Radio error. Tap Rescan to retry.");
+    else if (!bluetooth && surveyNote[0]) snprintf(info,sizeof(info),brief("%s %d APs on 2.4 GHz by this board","%s 2.4 GHz only"),surveyNote,total);
+    else if (!bluetooth && surveyPart) snprintf(info,sizeof(info),brief("The scanner stopped halfway: %d APs, not all","Stopped halfway: %d APs"),total);
     else if (!count) snprintf(info,sizeof(info),"No %s heard. Tap Rescan.",bluetooth?"advertisers":"access points");
     else if (auto alert=bluetooth?nullptr:tools::guard::notice()) snprintf(info,sizeof(info),"%s",alert);
     else if (bluetooth) snprintf(info,sizeof(info),brief("%d advertisers%s  |  %d-%d  |  strongest first","%d devices%s, %d-%d, strongest first"),count,count==ble::Limit?" (limit)":"",first+1,std::min(first+Rows,count));
@@ -191,7 +202,7 @@ void details() {
     snprintf(line,sizeof(line),"Signal    %d dBm",ap.rssi); label(18,304,line);
     snprintf(line,sizeof(line),"Security  %s",security(ap.security)); label(18,354,line);
     auto verb=tools::guard::verb(ap);
-    button(0,200,"Results"); button(200,200,"Find signal"); button(400,200,verb,!strcmp(verb,"Guarded")); button(600,200,"Home");
+    button(0,160,"Results"); button(160,160,brief("Find signal","Find")); button(320,160,verb,!strcmp(verb,"Guarded")); button(480,160,"Join"); button(640,160,"Home");
 
 }
 void scan();
@@ -386,7 +397,7 @@ void tick() {
 namespace net {
 bool mdns=false,chartPending=false;
 uint32_t since=0;
-String note;
+String note, joinNote;                  // joinNote: a second line, after a failed join
 int serviceType=0,serviceCount=0,serviceFirst=0;
 const char *types[]={"http","ipp","airplay"};
 void disconnect() {
@@ -400,7 +411,9 @@ void menu() {
     label(18,145,brief("For LAN tools, type Wi-Fi or use an SD profile.","LAN tools need a Wi-Fi login."));
     label(18,198,"On microSD: /HEXDECK/WIFI.TXT");
     label(18,238,brief("Line 1: exact SSID   Line 2: Wi-Fi password","Line 1: name, line 2: password"));
-    label(18,313,note.c_str());
+    label(18,joinNote.length()?290:313,note.c_str());
+    if (joinNote.length()) label(18,336,joinNote.c_str());
+    joinNote="";
     button(0,200,brief("Channel map","Channels")); button(200,200,"Type Wi-Fi"); button(400,200,"SD profile"); button(600,200,"Home");
 }
 #include "ChannelMap.h"
@@ -442,12 +455,67 @@ bool readProfile(char *ssid,char *pass) {
     if (!buf[0] || strlen(buf)>32 || size>63 || (size && size<8)) return false;
     strcpy(ssid,buf); strcpy(pass,second); return true;
 }
+// What the radio reports while joining. Written by the network task.
+std::atomic<int> joinReason{0},joinTries{0};
+std::atomic<bool> joinLinked{false};
+std::atomic<uint32_t> joinBroke{0};
+bool joinOnly5=false;
+int joinShown=0;
+void watchJoin() {
+    static bool watching=false;
+    if (watching) return;
+    watching=true;
+    WiFi.onEvent([](arduino_event_id_t id,arduino_event_info_t info) {
+        if (id==ARDUINO_EVENT_WIFI_STA_CONNECTED) { joinLinked=true; return; }
+        if (id!=ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
+        const int reason=info.wifi_sta_disconnected.reason;
+#ifdef HEXDECK_C6
+        c6::events=c6::events+1; c6::reason=reason;
+#endif
+        if (reason==joining::Left) return;
+        joinLinked=false; joinReason=reason; joinBroke=millis(); joinTries=joinTries+1;
+    });
+}
+char joinName[33]{},joinPass[64]{};
+bool joinAsked=false,joinAgain=false;
+void forgetJoin() { memset(joinName,0,sizeof(joinName)); memset(joinPass,0,sizeof(joinPass)); }
+// Hands the login to the radio. plain: without the extra wishes, for a second try.
+void askJoin(bool plain) {
+    if (WiFi.scanComplete()==WIFI_SCAN_RUNNING) {        // a login cannot start during a scan
+        esp_wifi_scan_stop();
+        for (int i=0;i<150 && WiFi.scanComplete()==WIFI_SCAN_RUNNING;++i) delay(10);
+        WiFi.scanDelete();
+    }
+    WiFi.setScanMethod(plain?WIFI_FAST_SCAN:WIFI_ALL_CHANNEL_SCAN);       // the strongest access point, not the first
+    WiFi.setMinSecurity(!joinPass[0]?WIFI_AUTH_OPEN:plain?WIFI_AUTH_WPA_PSK:WIFI_AUTH_WPA2_PSK);
+#ifdef HEXDECK_C6
+    c6::wake();
+#endif
+    joinAsked=WiFi.STA.begin() && WiFi.STA.connect(joinName,joinPass[0]?joinPass:nullptr);
+#ifdef HEXDECK_C6
+    c6::answered(joinAsked);
+#endif
+}
 void connectProfile(const char *ssid,const char *pass) {
     page=Page::Join; header("JOIN WI-FI"); label(18,124,ssid,3);
     label(18,202,"Waiting for an IPv4 address..."); button(0,800,"Cancel");
+    present();
+    // This radio is 2.4 GHz only. Did the last survey hear the name there?
+    bool low=false,high=false;
+    if (!bluetooth) for (int i=0;i<count;++i) if (!strcmp(aps[i].name,ssid)) (aps[i].channel>14?high:low)=true;
+    joinOnly5=high && !low;
     if (!radio::station()) { note="Wi-Fi initialization failed."; menu(); return; }
-    WiFi.setMinSecurity(pass[0]?WIFI_AUTH_WPA2_PSK:WIFI_AUTH_OPEN);
-    WiFi.begin(ssid,pass[0]?pass:nullptr);
+#ifdef HEXDECK_LINK_AIR
+    airlink::pause();                    // the link to the C5 scanner shares the radio
+#endif
+    watchJoin();
+    joinReason=joinTries=joinShown=0; joinLinked=false; joinBroke=0; joinNote="";
+#ifdef HEXDECK_C6
+    c6::fresh();
+#endif
+    snprintf(joinName,sizeof(joinName),"%s",ssid); snprintf(joinPass,sizeof(joinPass),"%s",pass);
+    joinAgain=false;
+    askJoin(false);
     since=millis();
 }
 void join() {
@@ -458,7 +526,7 @@ void join() {
     memset(pass,0,sizeof(pass));
 }
 char typedSSID[33]{},typedPass[64]{};
-bool passwordStep=false;
+bool passwordStep=false,showPass=false;
 unsigned layout=0;
 const char *keys[] = {
     "1234567890qwertyuiopasdfghjkl-zxcvbnm.,_",
@@ -466,12 +534,18 @@ const char *keys[] = {
     "1234567890!@#$%^&*()[]{}<>;:'\",.?/\\|+=~`"
 };
 void wipeInput() {
-    memset(typedPass,0,sizeof(typedPass)); memset(typedSSID,0,sizeof(typedSSID));
+    showPass=false; memset(typedPass,0,sizeof(typedPass)); memset(typedSSID,0,sizeof(typedSSID));
 }
 void editLine() {
     display.fillRect(0,60,800,74,black);
     if (passwordStep) {
-        char text[80]; snprintf(text,sizeof(text),"Password: %u characters",(unsigned)strlen(typedPass));
+        // Tap the line to see the password. A long one shows its end.
+#ifdef HEXDECK_POCKET
+        showPass=true;                   // no line to tap, and typing is slow there
+#endif
+        char text[80]; const size_t n=strlen(typedPass), most=darkwatch::fx::Tiny?22:40;
+        if (showPass && n) snprintf(text,sizeof(text),"%s%s",n>most?"...":"",typedPass+(n>most?n-most:0));
+        else snprintf(text,sizeof(text),n?brief("Password: %u characters. Tap here to show","%u characters. Tap to show"):"Type the password",(unsigned)n);
         label(16,81,text);
     } else label(16,81,typedSSID[0]?typedSSID:"Type the network name",2);
 }
@@ -492,6 +566,7 @@ void editTap(int x,int y) {
     char *value=passwordStep?typedPass:typedSSID;
     size_t n=strlen(value),limit=passwordStep?63:32;
     char add=0;
+    if (passwordStep && y>=60 && y<134) { showPass=!showPass; editLine(); return; }
     if (y>=138 && y<398) {
         size_t i=(y-138)/65*10+x/80;
         if (i<strlen(keys[layout])) add=keys[layout][i];
@@ -514,11 +589,52 @@ void editTap(int x,int y) {
     editLine();
 }
 void tickJoin() {
+    const uint32_t now=millis();
+    const int tries=joinTries, reason=joinReason;
+    const auto kind=joining::kind(reason,joinLinked,joinOnly5,joinAsked);
     if (WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0) {
-        note="Connected"; lan();
-    } else if (millis()-since>=18000) {
-        disconnect(); note="Join timed out. Check SSID, password and signal."; menu();
+        forgetJoin(); note="Connected"; lan();
+    } else if (now-since>=30000 || (joinAgain && !joinAsked) || (tries>=3 && now-since>=6000 && kind==joining::Kind::Password)) {
+        disconnect(); forgetJoin();
+        char line[64];
+        if (reason) snprintf(line,sizeof(line),"%s (%d)",joining::what(kind),reason);
+        else snprintf(line,sizeof(line),"%s",joining::what(kind));
+        note=line; joinNote=joining::advice(kind);
+#ifdef HEXDECK_C6
+        if (kind==joining::Kind::Silent || kind==joining::Kind::Stuck || kind==joining::Kind::Weak)
+            joinNote=c6::outdated()?"Old Wi-Fi chip firmware: Settings, Update.":"Details: Settings, Update, Wi-Fi chip.";
+#endif
+#ifdef HEXDECK_POCKET
+        note=String(line)+" "+joining::advice(kind); joinNote="";       // text flows there
+#endif
+        menu();
+    } else {
+        if (tries!=joinShown) {
+            joinShown=tries;
+            char line[64]; snprintf(line,sizeof(line),"%s (%d)",joining::what(kind),reason);
+            display.fillRect(0,250,800,110,black);
+            label(18,262,line); label(18,306,"Trying again...");
+        }
+        // Not a word from the radio: start over once, as simply as possible.
+        if (!tries && !joinLinked && !joinAgain && now-since>=(joinAsked?9000u:1500u)) {
+            display.fillRect(0,250,800,110,black);
+            label(18,306,"Trying again...");
+            joinAgain=true; WiFi.disconnect(false,false); delay(150);
+            askJoin(true);
+        }
+        // Some failures are not retried by the radio itself.
+        if (tries && !joinLinked && now-joinBroke>4000) { joinBroke=now; WiFi.reconnect(); }
     }
+}
+// From the survey: the name is known, only the password is left to type.
+void joinAp(const AccessPoint &ap) {
+    wipeInput(); note=joinNote="";
+    snprintf(typedSSID,sizeof(typedSSID),"%s",ap.name);
+    if (!strcmp(ap.name,"[Hidden]") || strchr(ap.name,'?')) {          // to be typed: "?" may stand for another sign
+        if (ap.name[0]=='[') typedSSID[0]=0;
+        passwordStep=false; layout=0; keyboard();
+    } else if (ap.security==WIFI_AUTH_OPEN) connectProfile(typedSSID,"");
+    else { passwordStep=true; layout=0; keyboard(); }
 }
 std::atomic<bool> pingBusy{false};
 std::atomic<int> pingMs{-1};
@@ -575,7 +691,7 @@ void action(int item) {
         else if (item==2) join();
         else home();
     } else if (page==Page::Chart) { chartAction(item); }
-    else if (page==Page::Join) { disconnect(); note="Join cancelled."; menu(); }
+    else if (page==Page::Join) { disconnect(); forgetJoin(); note="Join cancelled."; menu(); }
     else if (page==Page::Lan) {
         if (item==4) home();
         else if (item==3) { disconnect(); note="Disconnected."; menu(); }
@@ -592,6 +708,7 @@ void action(int item) {
 }
 void readAp(int i,bool dual,AccessPoint &ap);
 #include "Tools.h"
+void net::spectrum() { tools::spectrum::open(); }
 void net::lanScan() { tools::hosts::open(); }
 
 // One network of a finished scan, from the C5 scanner or this board's radio.
@@ -617,7 +734,18 @@ void readAp(int i,bool dual,AccessPoint &ap) {
     for (char *p = ap.name; *p; ++p)
         if ((unsigned char)*p < 32 || (unsigned char)*p > 126) *p = '?';
 }
+// A scanner that did not deliver does not cost the survey: this board's radio
+// takes over. Watching and logging compare rounds, so there it stays an error.
+void ownScan();
 void finishScan(int n) {
+    if (n<0 && dualband::active() && !demo::enabled && !net::chartPending && !tools::audit::pending && !watch::inScan && !logger::active) {
+        if (dualband::resultCount) { surveyPart=true; finishScan(dualband::resultCount); return; }
+        dualband::release();
+        snprintf(surveyNote,sizeof(surveyNote),"%s",dualband::trouble);
+        header("WI-FI SURVEY"); darkwatch::toolMark(0);
+        ownScan();
+        return;
+    }
     failed = n < 0;
     total = std::max(0,n);
     count = std::min(total,Capacity);
@@ -646,6 +774,7 @@ void finishBle(int n) {
     showList();
 }
 void scan() {
+    surveyNote[0]=0; surveyPart=false;
     tools::stop();
     page = Page::Scanning;
     if (watch::inScan) header("WATCH CHECK");
@@ -677,6 +806,10 @@ void scan() {
         present();
         if (dualband::start(BoardName)) return;
     }
+    ownScan();
+}
+// With this board's radio.
+void ownScan() {
     label(18,165,Bands,3);
     label(18,232,"Passive scan in progress...");
 
@@ -717,7 +850,7 @@ void testScreen(int x=-1,int y=-1) {
 }
 void openTest() { touchCount=0; testScreen(); }
 String settingsNote;
-#ifdef HEXDECK_INK
+#if defined(HEXDECK_INK) || defined(HEXDECK_LINK_AIR)
 constexpr int SettingsKeys=8;
 #else
 constexpr int SettingsKeys=7;
@@ -734,8 +867,22 @@ void settingsScreen() {
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,140,text);
     snprintf(text,sizeof(text),"Motion             %s",darkwatch::rain::enabled?"On: glyph rain and screen effects":"Off"); label(18,190,text);
     snprintf(text,sizeof(text),"Demo               %s",demo::enabled?"On: all data is made up":"Off"); label(18,240,text);
+#ifdef HEXDECK_LINK_AIR
+    label(18,298,settingsNote.length()?settingsNote.c_str():tools::pairing::summary());
+#else
     label(18,298,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
+#endif
     label(18,348,HEXDECK_LABEL);
+#ifdef HEXDECK_LINK_AIR
+    button(0,100,"Logger");
+    button(100,100,"Watch");
+    button(200,100,"Motion",darkwatch::rain::enabled);
+    button(300,100,"Demo",demo::enabled);
+    button(400,100,"Touch");
+    button(500,100,"C5 Link",dualband::air::paired);
+    button(600,100,"Update");
+    button(700,100,"Home");
+#else
     button(0,114,"Logger");
     button(114,114,"Watch");
     button(228,114,"Motion",darkwatch::rain::enabled);
@@ -743,6 +890,7 @@ void settingsScreen() {
     button(458,114,"Touch");
     button(572,114,"Update");
     button(686,114,"Home");
+#endif
 #endif
 }
 #include "Updater.h"
@@ -758,6 +906,9 @@ void settingsAction(int i) {
         return;
     }
     if (i>3) --i;
+#elif defined(HEXDECK_LINK_AIR)
+    if (i==5) { settingsNote=""; tools::pairing::open(); return; }
+    if (i>5) --i;
 #endif
     if (i>=6) { home(); return; }
     if (i==5) { updater::open(); return; }
@@ -841,17 +992,18 @@ void tap(int x,int y) {
     } else if (page==Page::Keyboard) { net::editTap(x,y);
     } else if (y>=420 && page==Page::Network) { net::action(x/200);
     } else if (y>=420 && page==Page::Lan) { net::action(x/160);
-    } else if (y>=420 && page==Page::Chart) { net::action(x/400);
+    } else if (y>=420 && page==Page::Chart) { net::action(x*net::chartKeys/800);
     } else if (y>=420 && page==Page::Join) { net::action(0);
     } else if (page==Page::TouchTest) {
         if (y>=420 && x>=400) { settingsScreen(); return; }
         ++touchCount; testScreen(x,y);
     } else if (page == Page::Detail && y >= 420) {
-        int item=bluetooth?x/160:x<200?0:x<400?3:x<600?5:4;
+        int item=bluetooth?x/160:x<160?0:x<320?3:x<480?5:x<640?6:4;
         if (item==0) showList();
         else if (item==5) { tools::guard::press(aps[focus]); if (page==Page::Detail) details(); }
         else if (item==3) tools::findSelected();
         else if (item==4) home();
+        else if (item==6) net::joinAp(aps[focus]);
         else {
             int next=fieldPage+(item==1?-1:1);
             if (next>=0 && next<fieldPages) { fieldPage=next; details(); }
@@ -913,6 +1065,10 @@ void setup() {
     deck::begin();
 #endif
     tools::guard::load();
+#ifdef HEXDECK_LINK_AIR
+    tools::pairing::load();
+    airlink::begin();
+#endif
     darkwatch::boot::begin();
     present();
     touchReady=beginTouch();
@@ -935,6 +1091,9 @@ void loop() {
     if (ready) {
         ota::settle(millis());
         dualband::service();
+#ifdef HEXDECK_LINK_AIR
+        airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update,BoardName);
+#endif
         input();
 #ifdef HEXDECK_INK
         inkTick(page==Page::Home,page==Page::Finder,touchReady);
@@ -970,6 +1129,14 @@ void loop() {
             }
         } else if (page == Page::Scanning) {
             int n = dualband::active() ? dualband::poll() : WiFi.scanComplete();
+#ifndef HEXDECK_INK
+            static int told=0;
+            if (dualband::active() && dualband::channelNow!=told) {
+                told=dualband::channelNow;
+                char line[64]; snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::scanner,told,dualband::channelsAll);
+                if (told) { display.fillRect(0,226,600,44,black); label(18,232,line); }
+            }
+#endif
             if (n != WIFI_SCAN_RUNNING) finishScan(n);
         }
         present();

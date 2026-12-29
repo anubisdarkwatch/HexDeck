@@ -14,9 +14,9 @@ On the DevKitC-1, GPIO11 and GPIO12 are wired to the on-board USB-UART bridge, w
 
 ## What it does
 
-The C5 scans passively, 150 ms per channel, across 2.4 GHz and every 5 GHz channel its regulatory setting allows (about 6 s per sweep), then starts again straight away. It keeps the 128 strongest networks of each sweep. A HEXDECK request is answered with the next finished sweep, on the port it came in on, so a result is never more than one sweep old.
+The C5 scans passively, 150 ms per channel, across 2.4 GHz and every 5 GHz channel its regulatory setting allows (about 6 s per sweep), then starts again straight away. While it serves a HEXDECK over Bluetooth, which shares its radio, it listens for 250 ms per channel. Channels that turn up unexpectedly empty get a second turn, and a network missed once stays listed for that one sweep. It keeps the 128 strongest networks of each sweep. A HEXDECK request is answered with the next finished sweep, on the port it came in on, so a result is never more than one sweep old.
 
-It talks on two ports at once: the USB serial port (USB-Serial-JTAG, so plugging the T-Dongle into a laptop shows the same lines) and the UART link, both at 115200 baud 8N1.
+It talks on these ports at once, and over Bluetooth (below): the USB serial port (USB-Serial-JTAG, so plugging the T-Dongle into a laptop shows the same lines) and the UART link, both at 115200 baud 8N1.
 
 ### Listening modes (2.0)
 
@@ -32,11 +32,22 @@ A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead.
 | `TRACK` | Monitor mode on one channel, signal of one BSSID | Signal Finder at 5 GHz |
 | `ZIGBEE` | Wi-Fi off, 802.15.4 radio on channels 11–26, 220 ms each | Zigbee Scan |
 
+### Bluetooth link (2.7)
+
+The scanner also talks over Bluetooth LE, so it can sit on any USB charger with no wire to the HEXDECK. The CrowPanel is the first board that uses it: **Settings → C5 Link** lists the scanners nearby, and a tap pairs one.
+
+- The lines are the same as on the other ports. They travel as writes to and notifications from one characteristic (service `2ca12ebf-79fb-4129-b7af-2736d84db766`). `HXS1 HI <host name>` every 5 seconds keeps the link open; the scanner hangs up after 20 seconds of silence.
+- It serves one HEXDECK at a time and only advertises while no HEXDECK uses it over a wire. The link is not encrypted: it carries what anyone nearby can hear anyway.
+- Wi-Fi and Bluetooth share the C5's single radio, so Deauth Alarm and Fake AP may miss some frames.
+- `RIDL` works as `RID` over Bluetooth, because long range needs the Bluetooth radio to itself.
+
+A T-Dongle-C5 and a CrowPanel run this link on real hardware, reconnect by themselves and held it for 30 minutes with the spectrum running. Longer runs, and the XIAO and DevKit, are not confirmed.
+
 ### GPS relay (2.0)
 
 The XIAO and DevKit pass on a 3.3 V serial GPS (9600 baud), so a HEXDECK with one link port can have both. Connect the GPS module's TX to either pin: XIAO D4 / D5 (GPIO23 / GPIO24), DevKitC-1 v1.2 header J3 GPIO23 / GPIO24. The scanner only listens on them. The T-Dongle has no spare pins.
 
-The listening modes and the relay have not run on hardware yet.
+Of the listening modes, only the spectrum is confirmed on hardware. The relay has not run on hardware yet.
 
 ## T-Dongle-C5 screen
 
@@ -45,6 +56,10 @@ The listening modes and the relay have not run on hardware yet.
 - **Listening modes:** a radar with a red pulse and a counter for deauths, drones, camera signs or frames read, an energy meter for Zigbee channels, and a large signal reading for Signal Finder.
 - **BOOT button:** tap to switch to the five strongest networks with band tags and signal bars; hold for a second to replay the intro.
 
+## Spectrum (2.7)
+
+`MODE WAVE` and `MODE WAVE5` measure how strong the air is at each frequency, whatever is transmitting. The samples come from a test block in the C5 that Espressif does not document. The [ESP-SDR](https://github.com/ESPARGOS/esp-sdr) project found and described it; `Capture.h` is this project's own code, written from those hardware facts. The receiver always sets its own gain, so the scanner learns the noise at each gain and reports dB above it. The first two or three sweeps only teach it. Levels are not calibrated. Neighbouring stops are caught at different moments, so a burst can leave a small step between them. Both bands work on a T-Dongle-C5.
+
 `tools/preview/preview.cpp` renders the screen on a PC with made-up scan data, and `tools/make_assets.py` rebuilds `C5Assets.h` from the site's wordmark and glyph art.
 
 ## Line protocol v1
@@ -52,13 +67,15 @@ The listening modes and the relay have not run on hardware yet.
 One message per line, `\n` terminated:
 
 ```
-scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams   every second
+scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave   every second
+                  HXS1 STEP <channels done> <of>    (while a request waits)
                   HXS1 BEGIN <seq>
                   HXS1 AP <bssid> <channel> <rssi> <auth> <ssid> [w]   one per network; w: WPS on
                   HXS1 END <seq> <count>     or     HXS1 FAIL <seq>
                   HXS1 GPS <NMEA sentence>
 host -> scanner   HXS1 SCAN <seq> <host name>
-                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
+                  HXS1 HI <host name>                              keeps a Bluetooth link open
+                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|WAVE|WAVE5|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
@@ -68,6 +85,8 @@ scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 ZB <channel> <frames> <energy dBm>
                   HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>    Thread or Zigbee
                   HXS1 TRK <rssi>
+                  HXS1 WV <2|5> <highest gain met> <100 levels as characters from '0', 1 dB apart>
+                  HXS1 WVERR <code>
 ```
 
 `<ssid>` is hex-encoded bytes, or `-` for a hidden network. `<auth>` is the ESP-IDF `wifi_auth_mode_t` number. HEXDECK's side is `DualBand.h` in each board folder; `tests/dualband.cpp` checks its parser.
