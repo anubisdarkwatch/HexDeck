@@ -81,12 +81,13 @@ struct Sweep {
     void open(bool upper) { five=upper; gain=std::min(40,most); wait=0; known=false; begin(); }
     void begin() { memset(power,0,sizeof(power)); noise=~0u; clipped=taken=0; }
     // Samples as the radio delivers them: I in bits 0-9 and Q in bits 10-19, signed.
+    // Its Q is negated. Taken as it is, every stop would come out mirrored.
     void add(int stop,const uint32_t *raw) {
         const Tables &t=tables();
         for (int part=0;part<Samples/Fft;++part,raw+=Fft) {
             int32_t mi=0,mq=0;
             for (int n=0;n<Fft;++n) {
-                re[n]=int32_t(raw[n]<<22)>>22; im[n]=int32_t(raw[n]<<12)>>22;
+                re[n]=int32_t(raw[n]<<22)>>22; im[n]=-(int32_t(raw[n]<<12)>>22);
                 clipped+=abs(re[n])>=510 || abs(im[n])>=510;
                 mi+=re[n]; mq+=im[n];
             }

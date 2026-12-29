@@ -6,13 +6,13 @@
 using namespace waves;
 static std::mt19937 dice(7);
 static uint32_t raw[Samples];
-// Noise, an offset, and a tone this many kHz from the centre.
+// Noise, an offset, and a tone this many kHz from the centre, with Q negated as the C5 does.
 static void air(float khz,float loud,float noise=2.f,float offset=20) {
     std::normal_distribution<float> hiss(0,noise);
     for (int n=0;n<Samples;++n) {
         const float a=6.2831853f*khz*n/KHz;
         auto cut=[](float v) { return std::clamp(int(std::lround(v)),-512,511)&1023; };
-        raw[n]=uint32_t(cut(loud*std::cos(a)+hiss(dice)+offset))|uint32_t(cut(loud*std::sin(a)+hiss(dice)-offset))<<10|40u<<20;
+        raw[n]=uint32_t(cut(loud*std::cos(a)+hiss(dice)+offset))|uint32_t(cut(-loud*std::sin(a)+hiss(dice)-offset))<<10|40u<<20;
     }
 }
 static void sweep(Sweep &s,int mhz,float loud,float noise=2.f) {
@@ -54,6 +54,15 @@ int main() {
     s.open(false);
     for (int k=0;k<stops(false);++k) { air(channel(false,k)==5?7000:0,channel(false,k)==5?60:0,2); s.add(k,raw); }
     s.finish(); assert(channel(false,2)==5 && abs(loudest(s)-int((2432+7-2402)/.8f))<=1 && s.level[loudest(s)]>Quiet+15);
+    // A network on channel 11, 20 MHz wide, shows around channel 11 and not beside it.
+    s.open(false);
+    for (int k=0;k<stops(false);++k) for (int mhz=2453;mhz<2472;mhz+=2) {
+        const int off=mhz-2407-5*channel(false,k);
+        air(1000.f*off,abs(off)<12?60:0); s.add(k,raw);
+    }
+    s.finish();
+    for (int c=0;c<Columns;++c) { const float mhz=2402.4f+.8f*c; if (mhz<2450 || mhz>2474) assert(s.level[c]<Quiet+10); }
+    for (int mhz=2453;mhz<2472;mhz+=2) assert(s.level[int((mhz-2402)/.8f)]>Quiet+15);
     // Only noise and the receiver's offset: a flat floor at the quiet level.
     s.open(false); for (int i=0;i<5;++i) sweep(s,2440,0,3);
     for (int c=0;c<Columns;++c) assert(s.level[c]>=Quiet-6 && s.level[c]<=Quiet+6);
