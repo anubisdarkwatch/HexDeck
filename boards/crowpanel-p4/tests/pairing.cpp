@@ -20,7 +20,6 @@ struct ColorDisplay { static int px(int v) { return v*W/800; } static int py(int
 #include "label.inc" // label() cut from main.cpp by run.sh
 void header(const char *t) { darkwatch::heading(t,page==Page::Detail); }
 void button(int x,int width,const char *name,bool selected=false) { int left=ColorDisplay::px(x); darkwatch::control(left,ColorDisplay::px(x+width)-left,name,selected); }
-namespace net { std::string note; void disconnect() {} void menu() {} }
 #include "print.inc" // printAt() cut from ColorBoard.h by run.sh
 #include "../firmware/HexDeck/Advertisement.h"
 #include "../firmware/HexDeck/Results.h"

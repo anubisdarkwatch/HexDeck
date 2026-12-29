@@ -4,7 +4,13 @@
 #include "Advertisement.h"
 #include "Live.h"
 #include "Ota.h"
-namespace radio { inline bool station() { return true; } }
+namespace radio {
+enum class State { Cold, Starting, Ready, Failed };
+struct Stack { State status=State::Cold; };
+inline Stack wifi;
+inline void begin(Stack &s) { if (s.status==State::Cold) s.status=State::Ready; }
+inline bool station() { return true; }
+}
 namespace ble {
 constexpr int Limit=96, Pending=-1;
 struct Device { char address[18], name[32]; int rssi; bool randomAddress, connectable; uint8_t payload[31], length; };

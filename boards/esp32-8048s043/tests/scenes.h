@@ -325,4 +325,48 @@ static void scenes(std::function<void(const char*)> shoot) {
     update("update-offer",ota::State::Available,0,WL_CONNECTED);
     update("update-run",ota::State::Installing,62,WL_CONNECTED);
     update("update-failed",ota::State::Failed,0,WL_CONNECTED);
+
+    // Auto-check: nothing goes out before it is on, one check a day after that.
+    using updater::quiet::Step;
+    auto &stage=updater::quiet::step;
+    auto tick=[&](uint32_t ms,bool home=true) { clockMs+=ms; updater::quiet::tick(clockMs,home); };
+    ota::state=ota::State::Idle; WiFi.link=0; demo::enabled=false; net::slips=0;
+    for (int i=0;i<200;++i) tick(3600000);
+    assert(!net::slips && prefs.kept["autocheck"].empty());
+    auto press=[] { page=Page::Update; updater::tap(updater::ButtonWide+5); };
+    press(); assert(!updater::automatic());                        // no network, nothing to store
+    WiFi.link=WL_CONNECTED; press(); assert(updater::automatic());
+    update("update-auto",ota::State::Idle,0,WL_CONNECTED);
+    ota::state=ota::State::Idle; page=Page::Home;
+    auto upTo=[&](Step s) { for (int i=0;i<10 && stage!=s;++i) tick(15); assert(stage==s); };
+    // Already on a network: it asks, and stays on that network.
+    int left=net::leaves;
+    upTo(Step::Ask); assert(!net::slips && ota::state==ota::State::Checking);
+    ota::state=ota::State::Current; tick(15); assert(stage==Step::Rest && ota::state==ota::State::Idle && net::leaves==left && WiFi.link);
+#ifdef HEXDECK_INK
+    assert(updater::quiet::today()); updater::quiet::current=0;
+#endif
+    // The next day it joins by itself, and leaves.
+    WiFi.link=0;
+    for (int i=0;i<23;++i) tick(3600000);
+    assert(stage==Step::Rest && !net::slips);
+    tick(3600000); upTo(Step::Join); assert(net::slips==1);
+    WiFi.link=WL_CONNECTED; upTo(Step::Ask);
+    ota::state=ota::State::Available; tick(15); assert(stage==Step::Rest && !WiFi.link && net::leaves==left+1);
+    tick(15); assert(darkwatch::fx::fresh);
+    darkwatch::menu(0,true); shoot("home-update");
+    ota::state=ota::State::Idle; tick(15); assert(!darkwatch::fx::fresh);
+    // Opening a tool takes the radio back, also in the middle of a request.
+    updater::quiet::soon(); upTo(Step::Join); updater::quiet::stop(); assert(stage==Step::Rest && net::leaves==left+2);
+    updater::quiet::soon(); upTo(Step::Join); WiFi.link=WL_CONNECTED; upTo(Step::Ask); tick(15,false);
+    assert(stage==Step::Rest && !WiFi.link && ota::state==ota::State::Checking);
+    updater::quiet::soon(); tick(15); assert(stage==Step::Rest);     // never two at once
+    ota::state=ota::State::Failed; tick(15,false); assert(ota::state==ota::State::Idle);
+    // No such network here: try again in an hour, not at once.
+    upTo(Step::Join); tick(26000); assert(stage==Step::Rest); int tries=net::slips; tick(3500000); assert(net::slips==tries);
+    tick(200000); upTo(Step::Join); assert(net::slips==tries+1); updater::quiet::stop();
+    // Off again: the login is gone.
+    press(); assert(!updater::automatic() && prefs.kept["autocheck"].empty());
+    updater::quiet::soon(); for (int i=0;i<9;++i) tick(15);
+    assert(stage==Step::Rest); WiFi.link=WL_CONNECTED; page=Page::Settings;
 }

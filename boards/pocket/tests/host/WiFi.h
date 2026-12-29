@@ -12,7 +12,7 @@ struct arduino_event_info_t { struct { uint8_t reason; } wifi_sta_disconnected; 
 constexpr int WIFI_FAST_SCAN=0, WIFI_ALL_CHANNEL_SCAN=1;
 // Nothing on the air: every scan ends after a second without a result.
 struct FakeWifi {
-    uint32_t began=0; int link=0;
+    uint32_t began=0; int link=0; uint32_t ip=0;
     int scanNetworks(bool,bool,bool,int,int=0,const char* =nullptr,const uint8_t* =nullptr) { began=millis(); return WIFI_SCAN_RUNNING; }
     int scanComplete() { return millis()-began<1000?WIFI_SCAN_RUNNING:0; }
     void scanDelete() {}
@@ -24,7 +24,7 @@ struct FakeWifi {
     int channel(int=0) { return 6; }
     wifi_auth_mode_t encryptionType(int) { return WIFI_AUTH_OPEN; }
     void *getScanInfoByIndex(int) { return nullptr; }
-    Address localIP() { return {}; } Address gatewayIP() { return {}; } Address subnetMask() { return {}; } Address dnsIP() { return {}; }
+    Address localIP() { return {ip}; } Address gatewayIP() { return {}; } Address subnetMask() { return {}; } Address dnsIP() { return {}; }
     void disconnect(bool,bool) { link=0; }
     // refuse: the radio does not take logins. asks counts the ones handed over.
     struct { bool refuse=false; int asks=0; bool begin() { return true; }

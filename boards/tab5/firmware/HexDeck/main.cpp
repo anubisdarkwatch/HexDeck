@@ -361,7 +361,9 @@ void tick() {
 }
 }
 
+namespace updater { void open(); }
 namespace net {
+void forgetJoin();
 bool mdns=false,chartPending=false;
 uint32_t since=0;
 String note, joinNote;                  // joinNote: a second line, after a failed join
@@ -370,6 +372,7 @@ const char *types[]={"http","ipp","airplay"};
 void disconnect() {
     if (mdns) { MDNS.end(); mdns=false; }
     WiFi.disconnect(false,false);
+    forgetJoin();
 }
 void menu() {
     page=Page::Network; header("NETWORK TOOLS");
@@ -445,7 +448,13 @@ void watchJoin() {
 }
 char joinName[33]{},joinPass[64]{};
 bool joinAsked=false,joinAgain=false;
+bool toUpdate=false;                    // the Update screen asked for the network
 void forgetJoin() { memset(joinName,0,sizeof(joinName)); memset(joinPass,0,sizeof(joinPass)); }
+// The login in use, for as long as the network is joined.
+bool login(char *ssid,char *pass) {
+    strcpy(ssid,joinName); strcpy(pass,joinPass);
+    return joinName[0];
+}
 // Hands the login to the radio. plain: without the extra wishes, for a second try.
 void askJoin(bool plain) {
     if (WiFi.scanComplete()==WIFI_SCAN_RUNNING) {        // a login cannot start during a scan
@@ -463,7 +472,16 @@ void askJoin(bool plain) {
     c6::answered(joinAsked);
 #endif
 }
-void connectProfile(const char *ssid,const char *pass) {
+// Joins without a screen, for Auto-check.
+void slipIn(const char *ssid,const char *pass) {
+#ifdef HEXDECK_LINK_AIR
+    airlink::pause();
+#endif
+    snprintf(joinName,sizeof(joinName),"%s",ssid); snprintf(joinPass,sizeof(joinPass),"%s",pass);
+    askJoin(false);
+}
+void connectProfile(const char *ssid,const char *pass,bool update=false) {
+    toUpdate=update;
     page=Page::Join; header("JOIN WI-FI"); label(18,124,ssid,3);
     label(18,202,"Waiting for an IPv4 address..."); button(0,800,"Cancel");
     // This radio is 2.4 GHz only. Did the last survey hear the name there?
@@ -559,7 +577,8 @@ void tickJoin() {
     const int tries=joinTries, reason=joinReason;
     const auto kind=joining::kind(reason,joinLinked,joinOnly5,joinAsked);
     if (WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0) {
-        forgetJoin(); note="Connected"; lan();
+        note="Connected";
+        if (toUpdate) updater::open(); else lan();
     } else if (now-since>=30000 || (joinAgain && !joinAsked) || (tries>=3 && now-since>=6000 && kind==joining::Kind::Password)) {
         disconnect(); forgetJoin();
         char line[64];
@@ -861,6 +880,7 @@ void settingsAction(int i) {
     settingsScreen();
 }
 void openTool(Tool tool) {
+    updater::quiet::stop();
     switch (tool) {
     case Tool::Wifi: case Tool::Ble: bluetooth=tool==Tool::Ble; scan(); break;
     case Tool::Channel: net::startChart(); break;
@@ -891,7 +911,7 @@ void tap(int x,int y) {
     if (page == Page::Home) {
         if (y>=pages::TabY) {
             int tab=x/pages::TabW;
-            if (tab==pages::Groups) { settingsNote=""; settingsScreen(); }
+            if (tab==pages::Groups) { settingsNote=""; if (darkwatch::fx::fresh) updater::open(); else settingsScreen(); }
             else if (tab!=homePage) { homePage=tab; home(); }
             return;
         }
@@ -985,8 +1005,9 @@ void loop() {
     if (ready) {
         ota::settle(millis());
         dualband::service();
-        airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update,BoardName);
+        airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update && !updater::quiet::busy(),BoardName);
         input();
+        updater::quiet::tick(millis(),page==Page::Home);
         if (page==Page::Home) darkwatch::homeTick(homePage,millis());
         else if (tools::open(page)) tools::tick(millis());
         else {

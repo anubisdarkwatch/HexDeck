@@ -86,7 +86,16 @@ The [H2 module firmware](boards/h2-module/) turns Elecrow's ESP32-H2 wireless mo
 
 ### Updates over Wi-Fi
 
-From 2.1, join Wi-Fi in **Network Tools**, then tap **Settings → Update → Check**. Nothing is contacted before that tap.
+From 2.1, join Wi-Fi in **Network Tools**, then tap **Settings → Update → Check**. Nothing is contacted before that tap, unless you turn on **Auto-check**.
+
+**Auto-check** (next version) is off by default. Turn it on from the same screen while you are on a network:
+
+- It looks for a new version about 20 seconds after the start and then once a day, only while a home page is open. It joins the network, reads `ota.txt` and leaves again. Opening a tool stops it at once.
+- When there is a new version, the **Settings** tab turns into **Update**. Nothing is installed until you tap **Install**.
+- It stores the name and password of that one network in the board's flash, unencrypted. Someone who has the board can read them over USB, so a guest network is the better choice. Turning it off removes the login, but traces can stay in the flash until it is erased.
+- On a CrowPanel or Tab5, C5 scanners linked over Bluetooth drop out for the length of the check and link again after it.
+
+How an update works:
 
 - HEXDECK reads `ota.txt` from the installer site over HTTPS with the certificate checked, and offers a version only if it is newer.
 - The new app goes to the spare app slot. HEXDECK switches to it after the size and SHA-256 match, so a broken download changes nothing.

@@ -26,17 +26,18 @@ static void initialize(void *arg) {
     stack.status.store(ok ? State::Ready : State::Failed);
     vTaskDelete(nullptr);
 }
-inline bool ensure(Stack &stack) {
-    if (wifi.status==State::Starting || bt.status==State::Starting) return false;
-    if (stack.status==State::Ready) return true;
-    if (stack.status==State::Failed) return false;
+inline bool starting() { return wifi.status==State::Starting || bt.status==State::Starting; }
+// Starts a stack without waiting for it.
+inline void begin(Stack &stack) {
+    if (starting() || stack.status!=State::Cold) return;
     stack.status=State::Starting;
-    if (xTaskCreate(initialize,"radio-start",8192,&stack,2,nullptr)!=pdPASS) {
-        stack.status=State::Cold;
-        return false;
-    }
+    if (xTaskCreate(initialize,"radio-start",8192,&stack,2,nullptr)!=pdPASS) stack.status=State::Cold;
+}
+inline bool ensure(Stack &stack) {
     uint32_t began=millis();
-    while (stack.status==State::Starting && millis()-began<10000) delay(15);
+    while (starting() && millis()-began<10000) delay(15);      // the other one may be on its way
+    begin(stack);
+    while (stack.status==State::Starting && millis()-began<20000) delay(15);
     return stack.status==State::Ready;
 }
 inline bool station() {
