@@ -29,6 +29,19 @@ inline Place place(bool five,int column) {
     return {stop,from-10000-10000*stop,from-9200-10000*stop};
 }
 
+// The same column seen from another stop. At 2.4 GHz neighbouring stops overlap,
+// so a burst caught at one of them does not end at a seam. False: out of its reach.
+inline bool seen(bool five,int column,int stop,Place &p) {
+    p=place(five,column);
+    if (p.stop==stop) return true;
+    if (five) return false;
+    const int shift=10000*(p.stop-stop);
+    p={stop,p.from+shift,p.to+shift};
+    return p.from>=-10000 && p.to<=10000;
+}
+// Wi-Fi comes in bursts: more snapshots per stop miss fewer. 5 GHz has too many stops for that.
+inline int shots(bool five) { return five?3:6; }
+
 struct Tables {
     int16_t cosine[Fft], hann[Fft]; uint8_t mirror[Fft];
     Tables() {
@@ -87,8 +100,8 @@ struct Sweep {
             noise=std::min(noise,sum/Fft);
             transform();
             for (int c=0;c<Columns;++c) {
-                const Place p=place(five,c);
-                if (p.stop!=stop) continue;
+                Place p;
+                if (!seen(five,c,stop,p)) continue;
                 uint64_t all=0; int bins=0;
                 // The middle bins hold the receiver's own offset, not a signal.
                 for (int k=bin(p.from);k<bin(p.to);++k) if (k<-1 || k>1) {

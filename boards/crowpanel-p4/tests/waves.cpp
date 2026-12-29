@@ -50,6 +50,10 @@ int main() {
         const int k=int(std::find(stops5,stops5+sizeof(stops5),ch)-stops5);
         assert(loudest(s)==4*k+(off+10)/5);
     }
+    // A burst across channel 6 that is only on the air at one stop has no seam 5 MHz from it.
+    s.open(false);
+    for (int k=0;k<stops(false);++k) { air(channel(false,k)==5?7000:0,channel(false,k)==5?60:0,2); s.add(k,raw); }
+    s.finish(); assert(channel(false,2)==5 && abs(loudest(s)-int((2432+7-2402)/.8f))<=1 && s.level[loudest(s)]>Quiet+15);
     // Only noise and the receiver's offset: a flat floor at the quiet level.
     s.open(false); for (int i=0;i<5;++i) sweep(s,2440,0,3);
     for (int c=0;c<Columns;++c) assert(s.level[c]>=Quiet-6 && s.level[c]<=Quiet+6);
