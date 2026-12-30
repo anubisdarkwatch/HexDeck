@@ -2,7 +2,7 @@
 // Shared state between the scanner loop and the T-Dongle screen.
 #include <cstdint>
 
-constexpr const char *Version="2.8.0";
+constexpr const char *Version="2.9.0";
 constexpr int MaxNets=128;
 
 struct Net {
@@ -43,6 +43,7 @@ struct ScanState {
     uint8_t air=0;          // Bluetooth: 1 can be found, 2 a HEXDECK is joining, 3 linked, 4 no advert
     uint32_t late=0, refused=0, restarts=0;  // channels that hung, channels not allowed, Wi-Fi restarts
     bool joining=false;
+    uint8_t share=0;        // see SHARE in main.cpp
     uint8_t wave[100]{};    // the last spectrum sweep
     uint32_t waves=0;       // sweeps so far
     uint16_t videoMhz=0;    // analog video: the best of the last round, 0 for none

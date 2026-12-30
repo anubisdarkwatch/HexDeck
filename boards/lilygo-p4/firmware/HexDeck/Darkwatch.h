@@ -277,7 +277,7 @@ inline void menu(int group,bool touchReady) {
     }
 #endif
     for (int i=0;i<=pages::Groups;++i)
-        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group,true);
+        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:fx::fresh?"UPDATE":"SETTINGS",i==group || (fx::fresh && i==pages::Groups),true);
     rain::begin(millis(),pages::firstWide(group));
 }
 // Panel with cut corners: a bright corner edge, a fine rail and a flat

@@ -19,10 +19,20 @@ constexpr uint8_t two[]={1,6,11,2,7,12,3,8,13,4,9,5,10};
 constexpr uint8_t five[]={36,40,44,48,149,153,157,161,165,52,56,60,64,100,104,108,112,116,120,124,128,132,136,140,144};
 constexpr uint8_t drones[]={6,149,6,1,6,44,6,11};   // Remote ID beacons favour 6; NAN uses 6, 44 and 149
 constexpr uint8_t cameras[]={11,6,1,149,11,6,1,36};     // they search mostly on 2.4 GHz
+// The same for one of several scanners. Cameras are worth a look by all.
+constexpr uint8_t drones2[]={6,1,6,11}, drones5[]={149,44}, cameras2[]={11,6,1}, cameras5[]={149,6,36,11};
+// What share 3 or 4 has of a list for 5 GHz.
+void start5(const uint8_t *list,int n,int cut,int ms) {
+    if (state.share==3) n=cut; else if (state.share==4) { list+=cut; n-=cut; }
+    sniff::start(list,n,ms);
+}
 uint8_t both[sizeof(two)+sizeof(five)];
 
 Mode wanted=Mode::Scan;
 uint32_t wantedAt=0;
+uint8_t half=0;                        // state.share when the mode began
+// Another share was given meanwhile. Tracking and the spectrum have none.
+bool moved() { return half!=state.share && state.mode!=Mode::Track && state.mode!=Mode::Waves && state.mode!=Mode::Waves5 && state.mode!=Mode::Video; }
 uint8_t target[6]{}, targetChannel=0;
 Print *host=nullptr;                   // the port that asked
 bool onAir=false;                      // which is the Bluetooth link
@@ -75,8 +85,13 @@ void request(char *words,Print &port,uint32_t now,bool wireless=false) {
     wanted=m; wantedAt=now; host=&port; onAir=wireless;
 }
 
+void droneChannels() {
+    if (half==1) sniff::start(drones2,sizeof(drones2),500);
+    else if (half) start5(drones5,sizeof(drones5),1,500);
+    else sniff::start(drones,sizeof(drones),500);
+}
 void enter(Mode m,uint32_t now) {
-    state.mode=m; state.modeAt=now;
+    state.mode=m; state.modeAt=now; half=state.share;
     breathing=false; breathAt=now;
     state.heard=state.alerts=0; state.trackRssi=-128;
     state.meshCount=0;
@@ -88,14 +103,24 @@ void enter(Mode m,uint32_t now) {
     seenFrames=seenKicks=0; statAt=now; trackBest=-128;
     switch (m) {
     case Mode::Sniff: case Mode::Names:
+        if (half) { if (half==1) sniff::start(two,sizeof(two),200); else start5(five,sizeof(five),13,200); break; }
         memcpy(both,two,sizeof(two)); memcpy(both+sizeof(two),five,sizeof(five));
         sniff::start(both,sizeof(both),200);
         break;
-    case Mode::Sniff5: case Mode::Names5: sniff::start(five,sizeof(five),200); break;
+    case Mode::Sniff5: case Mode::Names5:
+        // Only 5 GHz is wanted, so the one for 2.4 GHz helps.
+        if (half==1 || half==2) sniff::start(half==1?five:five+12,half==1?12:sizeof(five)-12,200);
+        else if (half) start5(five+9,sizeof(five)-9,8,200);
+        else sniff::start(five,sizeof(five),200);
+        break;
     case Mode::DronesFar: air::stop();             // long range runs the controller itself
         [[fallthrough]];
-    case Mode::Drones: turnAt=now; sniff::start(drones,sizeof(drones),500); break;
-    case Mode::Cameras: sniff::start(cameras,sizeof(cameras),300); break;
+    case Mode::Drones: turnAt=now; droneChannels(); break;
+    case Mode::Cameras:
+        if (half==1) sniff::start(cameras2,sizeof(cameras2),300);
+        else if (half) start5(cameras5,sizeof(cameras5),2,300);
+        else sniff::start(cameras,sizeof(cameras),300);
+        break;
     case Mode::Track: {
         wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT|WIFI_PROMIS_FILTER_MASK_DATA};
         esp_wifi_set_promiscuous_filter(&filter);
@@ -119,6 +144,8 @@ void enter(Mode m,uint32_t now) {
         break; }
     case Mode::Zigbee:
         esp_wifi_stop();
+        { constexpr uint8_t from[]={11,11,19,17,22}, to[]={26,18,26,21,26};
+          mesh154::first=from[half]; mesh154::last=to[half]; }
         mesh154::begin();
         break;
     default: break;
@@ -162,7 +189,7 @@ void takeTurns(uint32_t now) {
     turnAt=now;
     if (longrange::listening) longrange::pause();
     else { sniff::stop(); if (longrange::start(true)) return; }
-    sniff::start(drones,sizeof(drones),500);
+    droneChannels();
 }
 void wifiTick(uint32_t now) {
     if (now-statAt>=200) stat(now);              // before the hop, so it names the channel it counted on

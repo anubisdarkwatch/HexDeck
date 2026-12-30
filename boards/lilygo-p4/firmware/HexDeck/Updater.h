@@ -1,5 +1,5 @@
 // The Update screen. Included by main.cpp inside its namespace, after Tools.h.
-// Nothing is contacted until the user taps Check.
+// Nothing is contacted until the user taps Check, or turns Auto-check on.
 namespace updater {
 #ifdef HEXDECK_OTA
 constexpr bool Supported=true;
@@ -13,15 +13,139 @@ bool online=false;
 bool joined() { return WiFi.status()==WL_CONNECTED; }
 // On boards with a separate Wi-Fi chip, a second view shows and updates its firmware.
 #ifdef HEXDECK_C6
-constexpr int ButtonWide=300;
+constexpr int ButtonWide=240, AutoWide=190;
 bool chip=false;
 c6::State chipShown=c6::State::Idle;
 bool chipBusy() { return chip && (chipShown==c6::State::Working || chipShown==c6::State::Done); }
 #else
-constexpr int ButtonWide=540;
+constexpr int ButtonWide=400, AutoWide=200;
 constexpr bool chipBusy() { return false; }
 #endif
+constexpr int AutoEnd=ButtonWide+AutoWide;
+#ifdef HEXDECK_C6
+constexpr int BackLeft=620;
+#else
+constexpr int BackLeft=AutoEnd;
+#endif
 bool busy() { return page==Page::Update && (chipBusy() || shown==State::Checking || shown==State::Installing || shown==State::Done); }
+
+// ---- Auto-check: off unless the user turns it on, which stores one Wi-Fi login ----
+struct Login { char name[33], pass[64]; };
+constexpr char LoginKey[]="autocheck";
+bool stored(Login &l) {
+    if (!prefsReady || prefs.getBytes(LoginKey,&l,sizeof(l))!=sizeof(l)) return false;
+    return l.name[0] && !l.name[32] && !l.pass[63];
+}
+bool reread=false;
+bool automatic() {
+    static int known=-1;
+    if (known<0 || reread) { Login l{}; known=stored(l); memset(&l,0,sizeof(l)); reread=false; }
+    return known;
+}
+#ifdef HEXDECK_OTA
+// The check behind the home pages: soon after the start, then once a day. It
+// joins the stored network, reads the list and leaves again. Whoever opens a
+// tool meanwhile gets the radio at once. It never installs anything.
+namespace quiet {
+enum class Step : uint8_t { Rest, Radio, Join, Ask };
+constexpr uint32_t Day=86400000, Hour=3600000;
+Step step=Step::Rest;
+uint32_t since=0, wait=20000;
+bool ours=false;                 // this joined the network, so this leaves it
+bool unheard=false;              // a request nobody waits for any more
+#ifdef HEXDECK_INK
+#ifndef RTC_DATA_ATTR
+#define RTC_DATA_ATTR
+#endif
+RTC_DATA_ATTR time_t current=0;  // e-paper boards restart whenever they wake; this clock runs on
+bool today() { auto t=time(nullptr)-current; return current && t>=0 && t<86400; }
+#else
+constexpr bool today() { return false; }
+#endif
+bool busy() { return step!=Step::Rest; }
+void go(Step s,uint32_t now) { step=s; since=now; }
+void rest(uint32_t now,uint32_t ms) {
+    if (ours) { ours=false; net::disconnect(); }
+    go(Step::Rest,now); wait=ms;
+}
+void stop() {
+    if (!busy()) return;
+    const bool left=ours;
+    unheard=step==Step::Ask;
+    rest(millis(),Hour/6);
+    if (left) delay(120);        // a scan cannot start while the radio is still leaving
+}
+void soon() { since=millis(); wait=0; }
+void ask(uint32_t now) { go(Step::Ask,now); ota::start(State::Checking); }
+void tick(uint32_t now,bool home) {
+    if (unheard && ota::state!=State::Checking) {
+        unheard=false;
+        if (ota::state!=State::Available) ota::state=State::Idle;
+    }
+    const bool fresh=ota::state==State::Available;
+    if (fresh!=darkwatch::fx::fresh) {
+        darkwatch::fx::fresh=fresh;
+#ifndef HEXDECK_POCKET
+        if (home) ::home();
+#endif
+    }
+    if (!home || demo::enabled) { stop(); return; }
+    const uint32_t spent=now-since;
+    switch (step) {
+    case Step::Rest:
+        if (spent<wait || unheard || ota::state!=State::Idle || today() || !automatic()) return;
+        go(Step::Radio,now);
+        return;
+    case Step::Radio:
+        radio::begin(radio::wifi);
+        if (radio::wifi.status==radio::State::Failed || spent>20000) rest(now,Hour);
+        else if (radio::wifi.status==radio::State::Ready) {
+            if (joined()) { ask(now); return; }
+            Login l{};
+            if (!stored(l)) { rest(now,Day); return; }
+            ours=true; go(Step::Join,now);
+            net::slipIn(l.name,l.pass);
+            memset(&l,0,sizeof(l));
+        }
+        return;
+    case Step::Join:
+        if (joined() && uint32_t(WiFi.localIP())) ask(now);
+        else if (spent>25000) rest(now,Hour);
+        return;
+    case Step::Ask:
+        if (ota::state==State::Checking) { if (spent>60000) stop(); return; }
+        const bool answered=ota::state==State::Current || ota::state==State::Available;
+#ifdef HEXDECK_INK
+        if (ota::state==State::Current) current=time(nullptr);
+#endif
+        if (ota::state!=State::Available) ota::state=State::Idle;
+        rest(now,answered?Day:Hour);
+        return;
+    }
+}
+}
+#else
+namespace quiet {
+constexpr bool busy() { return false; }
+inline void stop() {}
+inline void tick(uint32_t,bool) {}
+}
+#endif
+const char *autoNote=nullptr;    // why Auto-check could not be changed
+#ifdef HEXDECK_OTA
+void turnAuto() {
+    autoNote=nullptr;
+    if (automatic()) prefs.remove(LoginKey);
+    else {
+        Login l{};
+        if (!net::login(l.name,l.pass)) autoNote="Join the network again, then turn it on.";
+        else if (!prefsReady || prefs.putBytes(LoginKey,&l,sizeof(l))!=sizeof(l)) autoNote="Could not store the login.";
+        else quiet::soon();
+        memset(&l,0,sizeof(l));
+    }
+    reread=true;
+}
+#endif
 
 #ifdef HEXDECK_C6
 void chipScreen() {
@@ -97,20 +221,37 @@ void screen() {
         break;
     }
     if (busy()) return;
+    if (shown!=State::Available || !darkwatch::fx::Tiny) {
+        using darkwatch::fx::brief;
+        if (automatic()) {
+            Login l{}; stored(l);
+            label(18,250,darkwatch::fx::Tiny?"Checks daily, through":brief("Auto-check is on: once a day, through","Auto-check: once a day, through"));
+            label(18,290,demo::enabled?demo::LanName:l.name);
+            memset(&l,0,sizeof(l));
+        } else if (darkwatch::fx::Tiny) {
+            label(18,250,autoNote?autoNote:online?"Auto-check would store this Wi-Fi login.":"Auto-check is off.");
+        } else {
+            label(18,250,"Auto-check is off.");
+            label(18,290,autoNote?autoNote:online?brief("Turning it on stores this Wi-Fi login here.","It would store this login."):"It needs a Wi-Fi network.");
+        }
+    }
     if (!online) button(0,ButtonWide,"Join Wi-Fi");
     else if (shown==State::Available) button(0,ButtonWide,"Install",true);
     else button(0,ButtonWide,"Check");
 #ifdef HEXDECK_C6
-    button(ButtonWide,240,"Wi-Fi chip",c6::outdated());
+    button(AutoEnd,BackLeft-AutoEnd,"Wi-Fi chip",c6::outdated());
 #endif
-    button(540,260,"Back");
+    button(ButtonWide,AutoWide,"Auto-check",automatic());
+    button(BackLeft,800-BackLeft,"Back");
 }
 void open() {
     tools::stop();
 #ifdef HEXDECK_C6
     chip=false;
 #endif
-    if (!busy() && ota::state!=State::Available) ota::state=State::Idle;
+    autoNote=nullptr;
+    // A check that is still under way goes on, and its answer shows here.
+    if (!busy() && ota::state!=State::Available && ota::state!=State::Checking) ota::state=State::Idle;
     screen();
 }
 // A gilded bar: a light runs along it while waiting, and it fills while installing.
@@ -166,10 +307,16 @@ void tap(int x) {
         else chipOpen();
         return;
     }
-    if (x>=ButtonWide && x<540) { chipOpen(); return; }
+    if (x>=AutoEnd && x<BackLeft) { chipOpen(); return; }
 #endif
-    if (!Supported || x>=540) { settingsScreen(); return; }
+    if (!Supported || x>=BackLeft) { settingsScreen(); return; }
 #ifdef HEXDECK_OTA
+    if (x>=ButtonWide && (automatic() || joined())) { turnAuto(); screen(); return; }
+    if (Login l{}; !joined() && stored(l)) {     // the login is here: join and come back
+        net::connectProfile(l.name,l.pass,true);
+        memset(&l,0,sizeof(l));
+        return;
+    }
     if (!joined()) { net::note="Join a network, then open Settings, Update."; net::menu(); return; }
     ota::start(ota::state==State::Available?State::Installing:State::Checking);
     screen();

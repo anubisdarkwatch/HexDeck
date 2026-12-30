@@ -369,7 +369,7 @@ void back() {
 void openHere() {
     auto p=darkwatch::carousel::place(darkwatch::carousel::at);
     if (p.group<pages::Groups) { homePage=p.group; openTool(p.tool); }
-    else { settingsNote=""; settingsScreen(); }
+    else { settingsNote=""; if (darkwatch::fx::fresh) updater::open(); else settingsScreen(); }
 }
 void type(int id) {
     if (id>=20) { int i=id-20; press((i%10)*80+40,138+(i/10)*65+30); openGroup=-1; }

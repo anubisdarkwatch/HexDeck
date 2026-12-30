@@ -4,6 +4,7 @@
 // so the same file runs on the 1280 x 720 canvas and the 320 x 240 Lite panels.
 // Each pixel is computed once per frame and pushed in rows, so nothing flickers.
 namespace fx {
+inline bool fresh=false;           // a newer HEXDECK is waiting: the home pages say so
 constexpr bool Small=W<400;
 #ifdef HEXDECK_INK
 constexpr bool Large=true;     // e-paper: larger type, so fewer things per page

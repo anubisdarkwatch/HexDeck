@@ -11,6 +11,7 @@
 #include <esp_random.h>
 #include "FieldCard.h"
 #include "DualBand.h"
+#include "AirLink.h"
 #ifdef HEXDECK_C6
 #include "C6Radio.h"
 #endif
@@ -26,7 +27,7 @@ namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Spectrum, Fpv, Crowd };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -360,7 +361,9 @@ void tick() {
 }
 }
 
+namespace updater { void open(); }
 namespace net {
+void forgetJoin();
 bool mdns=false,chartPending=false;
 uint32_t since=0;
 String note, joinNote;                  // joinNote: a second line, after a failed join
@@ -369,6 +372,7 @@ const char *types[]={"http","ipp","airplay"};
 void disconnect() {
     if (mdns) { MDNS.end(); mdns=false; }
     WiFi.disconnect(false,false);
+    forgetJoin();
 }
 void menu() {
     page=Page::Network; header("NETWORK TOOLS");
@@ -444,7 +448,13 @@ void watchJoin() {
 }
 char joinName[33]{},joinPass[64]{};
 bool joinAsked=false,joinAgain=false;
+bool toUpdate=false;                    // the Update screen asked for the network
 void forgetJoin() { memset(joinName,0,sizeof(joinName)); memset(joinPass,0,sizeof(joinPass)); }
+// The login in use, for as long as the network is joined.
+bool login(char *ssid,char *pass) {
+    strcpy(ssid,joinName); strcpy(pass,joinPass);
+    return joinName[0];
+}
 // Hands the login to the radio. plain: without the extra wishes, for a second try.
 void askJoin(bool plain) {
     if (WiFi.scanComplete()==WIFI_SCAN_RUNNING) {        // a login cannot start during a scan
@@ -462,7 +472,16 @@ void askJoin(bool plain) {
     c6::answered(joinAsked);
 #endif
 }
-void connectProfile(const char *ssid,const char *pass) {
+// Joins without a screen, for Auto-check.
+void slipIn(const char *ssid,const char *pass) {
+#ifdef HEXDECK_LINK_AIR
+    airlink::pause();
+#endif
+    snprintf(joinName,sizeof(joinName),"%s",ssid); snprintf(joinPass,sizeof(joinPass),"%s",pass);
+    askJoin(false);
+}
+void connectProfile(const char *ssid,const char *pass,bool update=false) {
+    toUpdate=update;
     page=Page::Join; header("JOIN WI-FI"); label(18,124,ssid,3);
     label(18,202,"Waiting for an IPv4 address..."); button(0,800,"Cancel");
     // This radio is 2.4 GHz only. Did the last survey hear the name there?
@@ -558,7 +577,8 @@ void tickJoin() {
     const int tries=joinTries, reason=joinReason;
     const auto kind=joining::kind(reason,joinLinked,joinOnly5,joinAsked);
     if (WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0) {
-        forgetJoin(); note="Connected"; lan();
+        note="Connected";
+        if (toUpdate) updater::open(); else lan();
     } else if (now-since>=30000 || (joinAgain && !joinAsked) || (tries>=3 && now-since>=6000 && kind==joining::Kind::Password)) {
         disconnect(); forgetJoin();
         char line[64];
@@ -764,7 +784,7 @@ void scan() {
     }
     if (dualband::present()) {
         char line[64];
-        snprintf(line,sizeof(line),"Dual-band scan by %s...",dualband::scanner);
+        snprintf(line,sizeof(line),"Dual-band scan by %s...",dualband::who());
         label(18,165,dualband::Bands,3);
         label(18,232,line);
         if (dualband::start(BoardName)) return;
@@ -820,18 +840,21 @@ void settingsScreen() {
     snprintf(text,sizeof(text),"Watch interval     %d seconds between checks",watchSeconds()); label(18,140,text);
     snprintf(text,sizeof(text),"Motion             %s",darkwatch::rain::enabled?"On: glyph rain and screen effects":"Off"); label(18,190,text);
     snprintf(text,sizeof(text),"Demo               %s",demo::enabled?"On: all data is made up":"Off"); label(18,240,text);
-    label(18,298,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
+    label(18,298,settingsNote.length()?settingsNote.c_str():tools::pairing::summary());
     label(18,348,"HEXDECK " HEXDECK_VERSION "   /   Tab5   /   Anubis Darkwatch");
-    button(0,114,"Logger");
-    button(114,114,"Watch");
-    button(228,114,"Motion",darkwatch::rain::enabled);
-    button(342,116,"Demo",demo::enabled);
-    button(458,114,"Touch");
-    button(572,114,"Update");
-    button(686,114,"Home");
+    button(0,100,"Logger");
+    button(100,100,"Watch");
+    button(200,100,"Motion",darkwatch::rain::enabled);
+    button(300,100,"Demo",demo::enabled);
+    button(400,100,"Touch");
+    button(500,100,"C5 Link",dualband::air::paired()>0);
+    button(600,100,"Update");
+    button(700,100,"Home");
 }
 #include "Updater.h"
 void settingsAction(int i) {
+    if (i==5) { settingsNote=""; tools::pairing::open(); return; }
+    if (i>5) --i;
     if (i>=6) { home(); return; }
     if (i==5) { updater::open(); return; }
     if (i==4) { openTest(); return; }
@@ -857,6 +880,7 @@ void settingsAction(int i) {
     settingsScreen();
 }
 void openTool(Tool tool) {
+    updater::quiet::stop();
     switch (tool) {
     case Tool::Wifi: case Tool::Ble: bluetooth=tool==Tool::Ble; scan(); break;
     case Tool::Channel: net::startChart(); break;
@@ -887,7 +911,7 @@ void tap(int x,int y) {
     if (page == Page::Home) {
         if (y>=pages::TabY) {
             int tab=x/pages::TabW;
-            if (tab==pages::Groups) { settingsNote=""; settingsScreen(); }
+            if (tab==pages::Groups) { settingsNote=""; if (darkwatch::fx::fresh) updater::open(); else settingsScreen(); }
             else if (tab!=homePage) { homePage=tab; home(); }
             return;
         }
@@ -904,7 +928,7 @@ void tap(int x,int y) {
         watch::target();
     } else if (y>=420 && (page==Page::Settings || page==Page::Watch || page==Page::Services)) {
         int item=x/200;
-        if (page==Page::Settings) settingsAction(x*7/800);
+        if (page==Page::Settings) settingsAction(x*8/800);
         else if (page==Page::Watch) watch::action(item);
         else net::action(item);
     } else if (y>=420 && page==Page::Update) { updater::tap(x);
@@ -959,6 +983,8 @@ void setup() {
         darkwatch::rain::enabled=prefs.getBool("glyphRain",true);
     }
     tools::guard::load();
+    tools::pairing::load();
+    airlink::begin();
     darkwatch::boot::begin();
     touchReady=beginTouch();
     // Reading touch takes a moment on some panels, so it only gets some of the passes.
@@ -979,7 +1005,9 @@ void loop() {
     if (ready) {
         ota::settle(millis());
         dualband::service();
+        airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update && !updater::quiet::busy(),BoardName);
         input();
+        updater::quiet::tick(millis(),page==Page::Home);
         if (page==Page::Home) darkwatch::homeTick(homePage,millis());
         else if (tools::open(page)) tools::tick(millis());
         else {
@@ -1015,7 +1043,7 @@ void loop() {
             static int told=0;
             if (dualband::active() && dualband::channelNow!=told) {
                 told=dualband::channelNow;
-                char line[64]; snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::scanner,told,dualband::channelsAll);
+                char line[64]; snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::who(),told,dualband::channelsAll);
                 if (told) { display.fillRect(0,226,600,44,black); label(18,232,line); }
             }
 #endif

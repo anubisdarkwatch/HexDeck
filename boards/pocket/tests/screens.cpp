@@ -129,6 +129,29 @@ int main(int argc,char **) {
     survey(); { char l[90]; snprintf(l,sizeof(l),"HXS1 BEGIN %u\nHXS1 AP 00:00:00:00:00:01 36 -40 3 41\n",(unsigned)dualband::seq); say(l); }
     dualband::lost(Port::Uart); run(300); assert(page==Page::List && !failed && surveyPart && count==1 && aps[0].channel==36); shoot("survey-part"); toHome(); count=0;
 
+    // Auto-check: turn it on after joining, and it asks from the menu.
+    snprintf(ap.name,sizeof(ap.name),"Nile"); join(); WiFi.link=WL_CONNECTED; WiFi.ip=1; run(200); assert(page==Page::Lan);
+    settingsScreen(); run(50); updater::open(); run(300); pagesOf("auto-off");
+    updater::tap(updater::ButtonWide); run(300); assert(updater::automatic()); pagesOf("auto-on");
+    updater::Login kept{}; assert(updater::stored(kept) && !strcmp(kept.name,"Nile") && !strcmp(kept.pass,"papyrus1"));
+    toHome(); run(300); assert(ota::state==ota::State::Checking);
+    ota::state=ota::State::Current; run(100); assert(ota::state==ota::State::Idle && WiFi.link);
+    WiFi.link=0; WiFi.STA.asks=0; updater::quiet::soon(); run(200); assert(WiFi.STA.asks==1 && page==Page::Home);
+    WiFi.link=WL_CONNECTED; run(100); assert(ota::state==ota::State::Checking);
+    ota::release={}; snprintf(ota::release.version,sizeof(ota::release.version),"9.9.9"); ota::state=ota::State::Available;
+    run(100); assert(!WiFi.link && darkwatch::fx::fresh && !net::joinName[0]);
+    while (darkwatch::carousel::place(darkwatch::carousel::at).tool!=Tool::Settings) push(pocket::Next);
+    run(400); shoot("home-update"); touch(160,80); assert(page==Page::Update);
+    // The stored login joins from here, and the offer is still there after it.
+    updater::tap(0); run(100); assert(page==Page::Join); WiFi.link=WL_CONNECTED; run(300);
+    assert(page==Page::Update && ota::state==ota::State::Available);
+    updater::tap(updater::ButtonWide); assert(!updater::automatic());
+    // Opening a tool in the middle of a check frees the radio.
+    ota::state=ota::State::Idle; updater::tap(updater::ButtonWide); WiFi.link=0; toHome(); run(200);
+    assert(updater::quiet::step==updater::quiet::Step::Join);
+    openTool(Tool::Wifi); assert(!updater::quiet::busy() && page==Page::Scanning); run(2500); toHome();
+    prefs.remove(updater::LoginKey); updater::reread=true; WiFi.ip=0;
+
     // Updating.
     tools::setDemo(true); WiFi.link=WL_CONNECTED;
     settingsScreen(); run(50); updater::open(); run(300); pagesOf("update");

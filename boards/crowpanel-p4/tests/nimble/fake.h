@@ -83,6 +83,7 @@ namespace fake {
 inline BLEServer server; inline BLEAdvertising adverts;
 constexpr uint8_t Mac[6]={0x1f,0x82,0x33,0x22,0x11,0xa0};
 inline ble_gap_event_fn *listener=nullptr, *link=nullptr;
+inline void *whose=nullptr;          // what was given with the call
 inline int breaks=0;                 // connections that break before they are reported
 inline bool scanning=false, calling=false, joined=false, inRange=true;
 inline int blocks=24, notes=0, mtu=23, dialled=0;
@@ -94,23 +95,48 @@ inline void drop() {
     if (!joined) return;
     joined=false; mtu=23;
     ble_gap_conn_desc d{7}; if (!quiet) server.callbacks->onDisconnect(&server,&d);
-    ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.conn.conn_handle=7; link(&e,nullptr);
+    ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.conn.conn_handle=7; link(&e,whose);
 }
+// The second and third scanner: each takes a call at once, keeps what it is sent, and says what it is told to.
+struct Box {
+    uint8_t mac[6]; uint16_t handle; int rssi; bool there=false, joined=false, calling=false; std::string got;
+    ble_gap_event_fn *link=nullptr; void *whose=nullptr;
+    void say(const std::string &text) {
+        for (size_t i=0;joined && i<text.size();i+=20) {
+            std::string part=text.substr(i,20); os_mbuf m{reinterpret_cast<uint8_t*>(&part[0]),uint16_t(part.size()),nullptr};
+            ble_gap_event e{}; e.type=BLE_GAP_EVENT_NOTIFY_RX; e.notify_rx.om=&m; e.notify_rx.conn_handle=handle; e.notify_rx.attr_handle=43; link(&e,whose);
+        }
+    }
+    void drop() { if (!joined) return; joined=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.conn.conn_handle=handle; link(&e,whose); }
+};
+inline Box box{{0x9c,0x41,1,2,3,4},8,-61}, box3{{0x07,0xd3,5,6,7,8},9,-70};
+inline Box *boxes[]={&box,&box3};
+inline Box *boxOf(uint16_t h) { for (auto b:boxes) if (b->handle==h) return b; return nullptr; }
 // What the radios do between two passes of the loops.
 inline void air() {
     blocks=24;
+    for (auto b:boxes) {
+    if (scanning && b->there && !b->joined) {
+        ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISC; memcpy(e.disc.addr.val,b->mac,6); e.disc.rssi=b->rssi; e.disc.data=adverts.raw.data(); e.disc.length_data=adverts.raw.size();
+        listener(&e,nullptr);
+    }
+    if (b->calling && b->there) {
+        b->calling=false; b->joined=true;
+        ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.conn_handle=b->handle; b->link(&e,b->whose);
+    }
+    }
     if (scanning && adverts.on && inRange) {
         ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISC; memcpy(e.disc.addr.val,Mac,6); e.disc.rssi=-44; e.disc.data=adverts.raw.data(); e.disc.length_data=adverts.raw.size();
         listener(&e,nullptr);
     }
     if (calling && adverts.on && inRange && breaks) {
         --breaks; calling=false;
-        ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.reason=574; e.disconnect.conn.conn_handle=9; link(&e,nullptr);
+        ble_gap_event e{}; e.type=BLE_GAP_EVENT_DISCONNECT; e.disconnect.reason=574; e.disconnect.conn.conn_handle=9; link(&e,whose);
     }
     if (calling && adverts.on && inRange) {
         calling=false; joined=true; adverts.on=false;
         ble_gap_conn_desc d{7}; if (!quiet) server.callbacks->onConnect(&server,&d);
-        ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.conn_handle=7; link(&e,nullptr);
+        ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.conn_handle=7; link(&e,whose);
     }
     if (onMtu) { auto f=onMtu; onMtu=nullptr; mtu=256; ble_gatt_error e{0}; f(7,&e,256,nullptr); }
 }
@@ -126,21 +152,28 @@ inline int ble_gap_event_listener_unregister(ble_gap_event_listener*) { return 0
 inline bool ble_hs_synced() { return true; }
 inline int ble_hs_id_infer_auto(int,uint8_t *t) { *t=0; return 0; }
 inline int ble_gap_disc_active() { return fake::scanning; }
-inline int ble_gap_conn_active() { return fake::calling; }
+inline int ble_gap_conn_active() { return fake::calling || fake::box.calling || fake::box3.calling; }
+inline int ble_gap_conn_rssi(uint16_t h,int8_t *r) { auto b=fake::boxOf(h); *r=b?b->rssi:-44; return 0; }
 inline int ble_gap_conn_find(uint16_t h,ble_gap_conn_desc *d) { if (!fake::joined || h!=7) return 7; *d={h}; return 0; }
 inline int ble_gap_adv_active() { return fake::adverts.on; }
 inline int ble_gap_disc(uint8_t,int,ble_gap_disc_params*,ble_gap_event_fn *f,void*) { if (fake::scanning || fake::calling) return 15; fake::scanning=true; fake::listener=f; return 0; }
 inline int ble_gap_disc_cancel() { fake::scanning=false; return 0; }
-inline int ble_gap_connect(uint8_t,const ble_addr_t *a,int,ble_gap_conn_params*,ble_gap_event_fn *f,void*) {
-    if (fake::scanning || fake::calling || fake::joined) return 15;
+inline int ble_gap_connect(uint8_t,const ble_addr_t *a,int,ble_gap_conn_params*,ble_gap_event_fn *f,void *arg) {
+    if (fake::scanning || ble_gap_conn_active()) return 15;
+    for (auto b:fake::boxes) if (!memcmp(a->val,b->mac,6)) { assert(!b->joined); b->link=f; b->whose=arg; b->calling=true; return 0; }
+    if (fake::joined) return 15;
+    fake::whose=arg;
     ++fake::dialled; fake::link=f; fake::calling=!memcmp(a->val,fake::Mac,6); return 0; }
-inline int ble_gap_conn_cancel() { if (!fake::calling) return 2; fake::calling=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.status=9; fake::link(&e,nullptr); return 0; }
-inline int ble_gap_terminate(uint16_t,int) { fake::drop(); return 0; }
+inline int ble_gap_conn_cancel() { for (auto b:fake::boxes) if (b->calling) { b->calling=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.status=9; b->link(&e,b->whose); return 0; }
+    if (!fake::calling) return 2; fake::calling=false; ble_gap_event e{}; e.type=BLE_GAP_EVENT_CONNECT; e.connect.status=9; fake::link(&e,fake::whose); return 0; }
+inline int ble_gap_terminate(uint16_t h,int) { if (auto b=fake::boxOf(h)) b->drop(); else fake::drop(); return 0; }
 inline int ble_gap_set_data_len(uint16_t,int,int) { return 0; }
-inline int ble_att_mtu(uint16_t) { return fake::mtu; }
+inline int ble_att_mtu(uint16_t h) { if (fake::boxOf(h)) return 256;
+    return fake::mtu; }
 inline int os_msys_num_free() { return fake::blocks; }
-inline int ble_gattc_exchange_mtu(uint16_t,ble_gatt_mtu_fn *f,void*) { fake::onMtu=f; return 0; }
-inline int ble_gattc_write_no_rsp_flat(uint16_t,uint16_t to,const void *p,uint16_t n) {
+inline int ble_gattc_exchange_mtu(uint16_t h,ble_gatt_mtu_fn *f,void*) { if (fake::boxOf(h)) return 0; fake::onMtu=f; return 0; }
+inline int ble_gattc_write_no_rsp_flat(uint16_t h,uint16_t to,const void *p,uint16_t n) {
+    if (auto b=fake::boxOf(h)) { assert(to==43 && b->joined); b->got.append(static_cast<const char*>(p),n); return 0; }
     assert(to==42 && n<=fake::mtu-3);
     if (!fake::joined) return 7;
     auto &c=fake::server.service.chr; c.value.assign(static_cast<const char*>(p),n); ble_gap_conn_desc d{7}; c.callbacks->onWrite(&c,&d); return 0; }
@@ -148,5 +181,5 @@ inline os_mbuf *ble_hs_mbuf_from_flat(const void *p,uint16_t n) { auto d=new uin
 inline int ble_gatts_notify_custom(uint16_t,uint16_t chr,os_mbuf *m) {
     assert(chr==42 && m->om_len<=fake::mtu-3);
     ble_gap_event e{}; e.type=BLE_GAP_EVENT_NOTIFY_RX; e.notify_rx.om=m; e.notify_rx.conn_handle=7; e.notify_rx.attr_handle=chr; fake::longest=std::max<int>(fake::longest,m->om_len);
-    --fake::blocks; ++fake::notes; if (fake::joined && !(fake::shortOnly && m->om_len>20)) fake::link(&e,nullptr);
+    --fake::blocks; ++fake::notes; if (fake::joined && !(fake::shortOnly && m->om_len>20)) fake::link(&e,fake::whose);
     delete[] m->om_data; delete m; return 0; }

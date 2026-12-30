@@ -252,7 +252,7 @@ inline void menu(int group,bool touchReady) {
     markIndex=-1;
     for (int i=0;i<pages::groups[group].count;++i) tile(group,i);
     for (int i=0;i<=pages::Groups;++i)
-        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:"SETTINGS",i==group);
+        control(i*pages::TabW*W/800,pages::TabW*W/800,i<pages::Groups?pages::groups[i].name:fx::fresh?"UPDATE":"SETTINGS",i==group || (fx::fresh && i==pages::Groups));
     rain::begin(millis(),pages::firstWide(group));
 }
 // Panel with cut corners: a bright corner edge, a fine rail and a flat

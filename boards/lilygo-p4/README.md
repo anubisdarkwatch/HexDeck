@@ -1,4 +1,6 @@
-# HEXDECK 2.8.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.9.0 · LILYGO T-Display-P4 AMOLED
+
+**2.9.0** adds [Crowd Alarm and possible-spoof marks in Drone ID](../../README.md#crowd-alarm), a fourth home page and [Auto-check](../../README.md#updates-over-wi-fi) for updates.
 
 **2.8.0** adds [FPV Video](../../README.md#fpv-video), which finds analog 5.8 GHz video with a [C5 scanner](../c5-scanner/). Experimental: it has not met a real transmitter yet.
 

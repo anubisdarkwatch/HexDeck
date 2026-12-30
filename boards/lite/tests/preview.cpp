@@ -40,7 +40,6 @@ void menu(){}
 bool chartPending=false;
 #include "Results.h"
 #include "ChannelMap.h"
-namespace net { std::string note; void disconnect() {} void menu() {} }
 #include "Tools.h"
 #include "Updater.h"
 #include "../../esp32-8048s043/tests/scenes.h"

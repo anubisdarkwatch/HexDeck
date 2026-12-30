@@ -47,7 +47,20 @@ bool bluetooth=false, failed=false;
 int first=0, count=0, total=0, focus=0, fieldPage=0;
 inline void esp_wifi_scan_stop() {}
 constexpr char BoardName[]="test";
-namespace radio { inline bool station() { return true; } }
+namespace radio {
+enum class State { Cold, Starting, Ready, Failed };
+struct Stack { State status=State::Cold; } wifi;
+void begin(Stack &s) { if (s.status==State::Cold) s.status=State::Ready; }
+inline bool station() { return true; }
+}
+namespace net {
+std::string note;
+int slips=0, leaves=0;
+void disconnect() { WiFi.link=0; ++leaves; } void menu() {}
+void slipIn(const char *,const char *) { ++slips; }
+void connectProfile(const char *,const char *,bool=false) {}
+bool login(char *ssid,char *pass) { strcpy(ssid,"HomeNet"); strcpy(pass,"open sesame"); return WiFi.link==WL_CONNECTED; }
+}
 namespace ble {
 struct Device { char address[18],name[32]; int rssi; bool randomAddress,connectable; uint8_t payload[31],length; };
 Device devices[8];
@@ -69,7 +82,7 @@ std::atomic<State> state{State::Idle};
 std::atomic<int> percent{0};
 std::atomic<const char*> problem{""};
 Release release{};
-void start(State) {}
+void start(State what) { state=what; }
 }
 #define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to GPIO17 and GPIO18. TX and RX can go either way round. Then take it where it can see the sky."
 #include "LongRange.h"

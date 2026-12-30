@@ -13,7 +13,7 @@ inline Place place(int i) {
         if (i<pages::groups[g].count) return {g,i,pages::groups[g].tools[i].tool,pages::groups[g].tools[i].title};
         i-=pages::groups[g].count;
     }
-    return {pages::Groups,0,Tool::Settings,"SETTINGS"};
+    return {pages::Groups,0,Tool::Settings,fx::fresh?"UPDATE READY":"SETTINGS"};
 }
 inline void turn(int step) { at+=step; stale=true; }
 // To the first tool of the next or previous group.
