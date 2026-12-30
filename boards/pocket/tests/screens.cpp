@@ -55,13 +55,13 @@ int main(int argc,char **) {
     int was=darkwatch::carousel::at;
     nextPage(); assert(darkwatch::carousel::at==was+1); prevPage(); touch(300,90); assert(darkwatch::carousel::at==was+1);
     touch(10,90); assert(darkwatch::carousel::at==was);
-    swipe(160,140,160,60); shoot("home-group"); swipe(160,140,160,60); shoot("home-field"); swipe(160,60,160,140); swipe(160,60,160,140); assert(darkwatch::carousel::at==was);
+    swipe(160,140,160,60); shoot("home-group"); swipe(160,140,160,60); shoot("home-defense"); swipe(160,140,160,60); shoot("home-field"); for (int i=0;i<3;++i) swipe(160,60,160,140); assert(darkwatch::carousel::at==was);
     fake::finger=true; at(160,80); run(60); shots=0;
     fake::finger=false; run(500); assert(page!=Page::Home); toHome();
 
     // Without data every tool explains itself.
     struct { Tool t; const char *n; } all[]={{Tool::Wifi,"wifi"},{Tool::Ble,"ble"},{Tool::Channel,"channel"},{Tool::Security,"security"},{Tool::Finder,"finder"},{Tool::Tracker,"tracker"},
-        {Tool::Drone,"drone"},{Tool::Camera,"camera"},{Tool::Fpv,"fpv"},{Tool::Deauth,"deauth"},{Tool::Zigbee,"zigbee"},{Tool::Guard,"guard"},{Tool::Fake,"fake"},{Tool::Lan,"lan"},{Tool::Gps,"gps"},
+        {Tool::Drone,"drone"},{Tool::Camera,"camera"},{Tool::Fpv,"fpv"},{Tool::Crowd,"crowd"},{Tool::Deauth,"deauth"},{Tool::Zigbee,"zigbee"},{Tool::Guard,"guard"},{Tool::Fake,"fake"},{Tool::Lan,"lan"},{Tool::Gps,"gps"},
         {Tool::Watch,"watch"},{Tool::Logger,"logger"},{Tool::Network,"network"}};
     assert(int(std::size(all))+1==darkwatch::carousel::Count);
     for (auto &a:all) { openTile(a.t); run(3500); pagesOf(std::string("none-")+a.n); }

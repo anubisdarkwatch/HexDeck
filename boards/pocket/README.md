@@ -14,7 +14,7 @@ The screen is 33 mm wide and packs 247 pixels into an inch. So each page shows o
 | Go back one | swipe right | hold NEXT |
 | Open or choose | tap | OK (USR2) |
 | Leave a page | tap **‹**, or swipe right on its first page | hold OK |
-| Jump between Survey, Defense, Field and Settings | swipe up or down in the menu | hold NEXT in the menu |
+| Jump between Survey, Detect, Defense, Field and Settings | swipe up or down in the menu | hold NEXT in the menu |
 
 - A tool opens on its live picture. Its list or an explanation follows, then its actions as large tiles.
 - **Typing:** eight tiles hold five signs each. Tap a tile, then the sign. For a long password, use a microSD card instead: put the network name on line 1 and the password on line 2 of `/HEXDECK/WIFI.TXT`, then choose **Network Tools → SD profile**.

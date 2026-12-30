@@ -1,7 +1,7 @@
 // Included in main.cpp after the network tools. The tools added in HEXDECK 2.0:
 // Signal Finder, Drone ID, Zigbee Scan, Security Check, Tracker Finder, Deauth
 // Alarm, LAN Scan and GPS, in 2.2 Home Guard and Fake AP, and in 2.3 Camera
-// Finder, and in 2.8 FPV Video. All of them listen only; LAN Scan asks ARP questions on a network the
+// Finder, in 2.8 FPV Video, and in 2.9 Crowd Alarm. All of them listen only; LAN Scan asks ARP questions on a network the
 // user joined.
 //
 // Every screen has an instrument on the left and a column of text or cards on
@@ -170,6 +170,7 @@ float ease(float step) { return darkwatch::rain::enabled?step:1; }
 int sweep(uint32_t now,unsigned period=3600) {
     return darkwatch::rain::enabled?int((now%period)*256/period):-1;
 }
+fx::Blip dots[84];           // one tool draws at a time, and the CYDs and the Core2 are short of memory
 fx::Blip blip(const uint8_t *key,int n,float r,uint16_t color,bool strong) {
     // Radios here cannot tell direction: the angle only keeps marks apart.
     float a=(arsenal::hash(key,n)%628)/100.f, R=Box*.5f*(.10f+.76f*r);
@@ -502,19 +503,23 @@ void pick(int i) {
 
 // ---- Drone ID ----
 namespace drone {
-constexpr int Max=8;
+constexpr int Max=16;
 arsenal::Drone list[Max]; int count=0, view=0;
+int made=0, alike=0;                // how many look made up, and how many share a strength
+uint32_t madeAt=0;
 Turns turns;
 uint8_t order[Max];
 const uint8_t channels[]={6};
 bool wanted(const live::Advert &a) { return arsenal::bleRemoteId(a.payload,a.length)!=nullptr; }
 void open() {
     stop();
-    count=view=0; turns.open(millis());
+    count=view=made=alike=0; turns.open(millis());
     live::rids.clear();
     frame(Page::Drone,"DRONE ID",Tool::Drone);
     controls("Show position");
 }
+// The list keeps its order, so cards stay where they are.
+void drop(int i) { std::move(list+i+1,list+count,list+i); --count; }
 void message(const uint8_t *mac,int rssi,live::Link link,const uint8_t *m,uint32_t now) {
     int i=0;
     while (i<count && memcmp(list[i].mac,mac,6)) ++i;
@@ -531,7 +536,7 @@ void message(const uint8_t *mac,int rssi,live::Link link,const uint8_t *m,uint32
         if (k!=i && !strcmp(list[k].id,d.id)) {
             auto &old=list[k];
             memcpy(old.mac,d.mac,6); old.rssi=d.rssi; old.link=link; old.seen=now;
-            list[i]=list[--count];
+            drop(i);
             break;
         }
 }
@@ -552,7 +557,8 @@ void listen(uint32_t now) {
         if (auto m=arsenal::bleRemoteId(a.payload,a.length)) message(a.mac,a.rssi,live::Bluetooth,m,now);
     live::Rid r;
     while (live::rids.take(r)) message(r.mac,r.rssi,r.link,r.message,now);
-    for (int i=0;i<count;) if (now-list[i].seen>60000) list[i]=list[--count]; else ++i;
+    for (int i=0;i<count;) if (now-list[i].seen>60000) drop(i); else ++i;
+    if (now-madeAt>=500) { madeAt=now; made=arsenal::spoofs(list,count,arsenal::current(live::gps,now)?&live::gps:nullptr,alike); }
 }
 void distanceText(char *out,size_t n,double metres) {
     if (metres<1000) snprintf(out,n,"%d m",int(metres)); else snprintf(out,n,"%.1f km",metres/1000);
@@ -568,8 +574,8 @@ void draw(uint32_t now,bool text) {
         auto &d=list[i];
         trouble+=d.emergency;
         b[i]=here && d.located
-            ? compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon),arsenal::distance(g.lat,g.lon,d.lat,d.lon)/far,d.emergency?red:gold,true)
-            : blip(d.mac,6,arsenal::range(d.rssi),d.emergency?red:gold,d.airborne || d.emergency);
+            ? compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon),arsenal::distance(g.lat,g.lon,d.lat,d.lon)/far,d.emergency || d.spoof?red:gold,true)
+            : blip(d.mac,6,arsenal::range(d.rssi),d.emergency || d.spoof?red:gold,d.airborne || d.emergency);
     }
     fx::radar(BoxX,BoxY,Box,sweep(now,3000),{b,count},fresh);
     if (!text) return;
@@ -581,9 +587,11 @@ void draw(uint32_t now,bool text) {
     char s[60],far1[12];
     distanceText(far1,sizeof(far1),far);
     if (trouble) snprintf(s,sizeof(s),Tight?"%d in EMERGENCY":trouble==1?"%d drone reports an EMERGENCY":"%d drones report an EMERGENCY",trouble);
+    else if (alike) snprintf(s,sizeof(s),Tight?"%d alike: spoof?":"%d equally strong: possible spoof",alike);
+    else if (made) snprintf(s,sizeof(s),Tight?"%d too strong: spoof?":"%d too strong for its place: spoof?",made);
     else if (here) snprintf(s,sizeof(s),Tight?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
     else snprintf(s,sizeof(s),Tight?"%d heard":"%d heard. Angle is not a direction",count);
-    say(s,trouble?red:sand); warn(trouble);
+    say(s,trouble || made?red:sand); warn(trouble+(made>0));
     // Emergencies first, then in the order they were heard.
     for (int i=0;i<count;++i) order[i]=i;
     std::stable_sort(order,order+count,[](int a,int b) { return list[a].emergency && !list[b].emergency; });
@@ -612,12 +620,12 @@ void draw(uint32_t now,bool text) {
                 distanceText(part,sizeof(part),arsenal::distance(g.lat,g.lon,d.lat,d.lon));
                 snprintf(where,sizeof(where),"%s %s  ",part,arsenal::compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon)));
             }
-            int n=snprintf(c.note,sizeof(c.note),"%s%s",where,d.faulty?"Remote ID fault":!d.airborne?"On the ground":Tight && where[0]?"":"Flying");
+            int n=snprintf(c.note,sizeof(c.note),"%s%s%s",d.spoof?"Spoof?  ":"",where,d.faulty?"Remote ID fault":!d.airborne?"On the ground":Tight && where[0]?"":"Flying");
             float up=std::isnan(d.height)?d.alt:d.height;
             if (!std::isnan(up)) n+=snprintf(c.note+n,sizeof(c.note)-n,"  %d m up",int(up));
-            if (!std::isnan(d.speed) && !(Tight && where[0])) snprintf(c.note+n,sizeof(c.note)-n,"  %d km/h",int(d.speed*3.6f));
+            if (!std::isnan(d.speed) && !(Tight && (where[0] || (Small && d.spoof)))) snprintf(c.note+n,sizeof(c.note)-n,"  %d km/h",int(d.speed*3.6f));
         }
-        c.hot=d.emergency;
+        c.hot=d.emergency || d.spoof;
         card(i,&c);
     }
 }
@@ -1268,7 +1276,8 @@ void listen(uint32_t now) {
 void draw(uint32_t now,bool text) {
     // Every radio is a dot. A caught one wears its names as a ring of rubies.
     constexpr int Most=ward::Roster::Max+3*ward::Slots;
-    static fx::Blip b[Most]; int n=0, caught=0;
+    static_assert(Most<=int(std::size(dots)),"room for every dot");
+    auto &b=dots; int n=0, caught=0;
     for (int i=0;i<roster.count;++i) caught+=roster.list[i].caught();
     for (int pass=0;pass<2;++pass) for (int i=0;i<roster.count;++i) {
         auto &r=roster.list[i];
@@ -1395,7 +1404,8 @@ void listen(uint32_t now) {
 void draw(uint32_t now,bool text) {
     // A likely camera is a ruby inside a turning ring, like a lens being focused.
     constexpr int Ring=6;
-    static fx::Blip b[Max*(Ring+1)]; int n=0, likely=0;
+    static_assert(Max*(Ring+1)<=int(std::size(dots)),"room for every dot");
+    auto &b=dots; int n=0, likely=0;
     for (int i=0;i<count;++i) {
         auto &c=list[i];
         bool sure=info(c).likely, live=now-c.last<20000;
@@ -1486,7 +1496,8 @@ void finish() {
     guard::newcomers=newcomers();
 }
 void draw(uint32_t now,bool text) {
-    static fx::Blip b[arp::Max];
+    static_assert(arp::Max<=int(std::size(dots)),"room for every dot");
+    auto &b=dots;
     for (int i=0;i<arp::found;++i) {
         // The angle is the last part of the address: .0 at the top, clockwise.
         auto &h=arp::hosts[i];
@@ -1938,6 +1949,90 @@ void draw(uint32_t now,bool text) {
 }
 }
 
+// ---- Crowd Alarm ----
+// Bluetooth popup spam: one gadget that shows up as dozens of devices. They all
+// arrive equally strong, so they light one ring of the radar.
+namespace crowd {
+arsenal::Crowd here;
+uint32_t alarmAt=0, judged=0;
+uint8_t heat[64];
+const char *const kinds[]={"","Apple popups","Android Fast Pair","Windows Swift Pair","Samsung popups","Item trackers"};
+bool wanted(const live::Advert &) { return true; }
+void open() {
+    stop();
+    here.start(millis()); alarmAt=0; judged=0; memset(heat,0,sizeof(heat));
+    frame(Page::Crowd,"CROWD ALARM",Tool::Crowd);
+    controls("Start over");
+}
+void listen(uint32_t now) {
+    if (now-enteredAt>200) hearBle(wanted);
+    live::Advert a;
+    while (live::adverts.take(a)) here.hear(arsenal::hash(a.mac,6)*2+a.random,a.rssi,arsenal::popup(a.payload,a.length),now);
+    if (now-judged<250) return;
+    judged=now;
+    here.judge(now);
+    if (here.level==2) alarmAt=now?now:1;
+    // The ring where the new ones are, brighter the more there are.
+    memset(heat,0,sizeof(heat));
+    if (here.level) for (int i=0;i<64;++i) {
+        const float r=std::sqrt((i+.5f)/64.f), d=std::fabs(r-(.10f+.76f*arsenal::range(here.mid)));
+        heat[i]=uint8_t(std::max(0.f,1-d/.17f)*(here.level==2?14:8));
+    }
+}
+void draw(uint32_t now,bool text) {
+    constexpr int Most=48;
+    static_assert(Most<=int(std::size(dots)),"room for every dot");
+    auto &b=dots;
+    int n=0;
+    // The newest are at the end of the list, and they matter most.
+    for (int i=here.count-1;i>=0 && n<Most;--i) {
+        auto &o=here.list[i];
+        if (now-o.last>20000) continue;
+        const bool hot=here.level && here.inside(o,now);
+        b[n++]=blip(reinterpret_cast<const uint8_t*>(&o.key),4,arsenal::range(o.rssi),hot?red:gold,hot || arsenal::Crowd::counts(o,now));
+    }
+    fx::radar(BoxX,BoxY,Box,sweep(now,2600),{b,n},fresh,heat);
+    if (!text) return;
+    const bool ready=here.settled(now);
+    say(here.level==2?"Likely popup spam":here.level?"Possible popup spam":!ready?(Tight?"Learning...":"Learning who is here..."):Tight?"All quiet":"All quiet, no burst of new devices",here.level?red:sand);
+    warn(here.level==2);
+    if (!here.count) {
+        empty("Popup spam makes one gadget look like dozens of new Bluetooth devices. They all arrive equally strong, and that is what sets this alarm off. It only listens.");
+        return;
+    }
+    Card list[5]{}; int cards=0;
+    auto add=[&](const char *title,int badge,bool hot)->Card& { auto &c=list[cards++]; snprintf(c.title,sizeof(c.title),"%s",title); snprintf(c.badge,sizeof(c.badge),"%d",badge); c.hot=hot; return c; };
+    int top=1;
+    for (int k=2;k<arsenal::Popups;++k) if (here.kinds[k]>here.kinds[top]) top=k;
+    {
+        auto &c=add(Tight?"New in 10 s":"New in 10 seconds",here.fresh,false);
+        snprintf(c.note,sizeof(c.note),"%s",!ready?(Tight?"Counting soon":"Counted once it knows who is here"):here.fresh>=12?"More than usual":"A few are normal");
+    }
+    {
+        auto &c=add(Tight?"Same strength":"Equally strong",here.same,here.level);
+        if (here.same>1) snprintf(c.note,sizeof(c.note),Tight?"Near %d dBm":"Of the new ones, near %d dBm",here.mid);
+        else snprintf(c.note,sizeof(c.note),"%s",Tight?"Many: one sender":"Many would mean one transmitter");
+    }
+    if (here.level && here.kinds[top]) {
+        auto &c=add(kinds[top],here.kinds[top],true);
+        snprintf(c.note,sizeof(c.note),"%s",Tight?"What they imitate":"What the new ones pretend to be");
+    }
+    if (alarmAt && here.level<2) {
+        auto &c=add("Last alarm",0,false); const unsigned ago=(now-alarmAt)/1000;
+        snprintf(c.badge,sizeof(c.badge),ago<120?"%u s":"%u min",ago<120?ago:ago/60);
+        snprintf(c.note,sizeof(c.note),"%s",Tight?"It has stopped":"The burst has stopped");
+    }
+    {
+        auto &c=add("Around you",here.count,false);
+        snprintf(c.note,sizeof(c.note),"%s",Tight?"In one minute":"Addresses heard in the last minute");
+    }
+    // An alarm comes first.
+    if (here.level) std::swap(list[0],list[1]);
+    paged(cards);
+    for (int i=0;i<Cards;++i) card(i,offset+i<cards?&list[offset+i]:nullptr);
+}
+}
+
 // ---- dispatch ----
 bool open(Page p) {
 #ifdef HEXDECK_LINK_AIR
@@ -1945,7 +2040,7 @@ bool open(Page p) {
 #endif
     return p==Page::Finder || p==Page::Tracker || p==Page::Drone || p==Page::Deauth ||
            p==Page::Zigbee || p==Page::Security || p==Page::Hosts || p==Page::Gps || p==Page::Guard || p==Page::Fake ||
-           p==Page::Cams || p==Page::Spectrum || p==Page::Fpv;
+           p==Page::Cams || p==Page::Spectrum || p==Page::Fpv || p==Page::Crowd;
 }
 void tick(uint32_t now) {
     if (demo::enabled) demo::feed(now);
@@ -1960,6 +2055,7 @@ void tick(uint32_t now) {
     case Page::Cams: cams::listen(now); break;
     case Page::Spectrum: spectrum::listen(now); break;
     case Page::Fpv: fpv::listen(now); break;
+    case Page::Crowd: crowd::listen(now); break;
     case Page::Hosts: if (demo::enabled) demo::hostsTick(now); else if (arp::tick(now) && !arp::running) textAt=0; break;
     default: break;
     }
@@ -1994,6 +2090,7 @@ void tick(uint32_t now) {
     case Page::Cams: cams::draw(now,text); break;
     case Page::Spectrum: spectrum::draw(now,text); break;
     case Page::Fpv: fpv::draw(now,text); break;
+    case Page::Crowd: crowd::draw(now,text); break;
 #ifdef HEXDECK_LINK_AIR
     case Page::Pair: pairing::draw(now,text); break;
 #endif
@@ -2022,7 +2119,7 @@ void tap(int x,int y) {
     if (Large && page==Page::Guard) {              // see controls()
         if (x>=400 && x<600) { turnPage(); return; }
         x=x<200?0:x<400?300:700;
-    } else if (Large && (page==Page::Tracker || page==Page::Drone || page==Page::Zigbee || page==Page::Fake || page==Page::Cams || page==Page::Fpv)) {
+    } else if (Large && (page==Page::Tracker || page==Page::Drone || page==Page::Zigbee || page==Page::Fake || page==Page::Cams || page==Page::Fpv || page==Page::Crowd)) {
         if (x>=300 && x<550) { turnPage(); return; }
         x=x<300?0:700;
     }
@@ -2037,6 +2134,7 @@ void tap(int x,int y) {
     case Page::Fake: if (x<400) fake::open(); else home(); return;
     case Page::Cams: if (x<400) cams::open(); else home(); return;
     case Page::Fpv: if (x<400) fpv::open(); else home(); return;
+    case Page::Crowd: if (x<400) crowd::open(); else home(); return;
 #ifdef HEXDECK_LINK_AIR
     case Page::Pair: if (x<400) pairing::act(); else { stop(); home(); } return;
 #endif

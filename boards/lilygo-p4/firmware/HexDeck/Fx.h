@@ -111,12 +111,13 @@ struct Blip { int x,y; uint16_t color; bool strong; };    // offsets from the ce
 struct Hits { const Blip *list; int count; };
 // Rings, bezel and a sweep that leaves a fading trail. sweep<0 draws it at
 // rest. Between full draws only the quadrants the trail crosses are painted.
+// heat, 64 steps of 0-15 by the square of the distance, makes rings glow red.
 constexpr int trail=72;
 inline int swept=0;
-inline void radar(int left,int top,int size,int sweep,Hits hits,bool full) {
+inline void radar(int left,int top,int size,int sweep,Hits hits,bool full,const uint8_t *heat=nullptr) {
     int R=size/2;
     if (!polar.fit(R+1)) { if (full) panel.fillRect(left,top,size,size,black); return; }
-    int dot=Small?2:6, near[12], nears=0;
+    int dot=Small?2:6, near[16], nears=0;
     const float rim=R*(Small?.94f:.955f);
     const int rim2=int(rim*rim), out2=R*R;
     int ring[3][2];
@@ -136,13 +137,14 @@ inline void radar(int left,int top,int size,int sweep,Hits hits,bool full) {
             int dx=px+ox-R,dy=py+oy-R,r2=dx*dx+dy*dy;
             if (!px) {
                 nears=0;
-                for (int i=0;i<hits.count && nears<12;++i)
+                for (int i=0;i<hits.count && nears<16;++i)
                     if (abs(hits.list[i].y-dy)<=dot*2) near[nears++]=i;
             }
             if (r2>=out2) return black;
             uint8_t a=polar.at(dx,dy);
             if (r2>=rim2) return metal(a,(std::sqrt(float(r2))-rim)/(R-rim));
             uint16_t c=mix(black,wine,80+r2/(out2/140+1));
+            if (heat) if (int h=heat[r2*64/out2]) c=blend(c,h>9?0xFA00:red,h);
             for (auto &k:ring) if (r2>=k[0] && r2<k[1]) c=blend(c,bronze,7);
             if (!dx || !dy) c=blend(c,bronze,5);
             // Tick marks inside the bezel.
@@ -305,6 +307,109 @@ inline void strip(Tool tool,int left,int top,int w,int h,uint32_t now) {
             float q=dx*dx*(a*a)/(b*b)+dy*dy;
             if (q<.13f) c=blend(gold,bronze,level(std::fabs(dx*a/b+dy)*1.6f));
             return c;
+        });
+        break; }
+    case Tool::Finder: {
+        // Rings close in on a ruby.
+        const float cx=w*.5f, cy=h*.5f, reach=w*.48f;
+        paint(left,top,w,h,[&](int x,int y)->uint16_t {
+            const float dx=std::fabs(x-cx), dy=std::fabs(y-cy)*1.6f, d=std::sqrt(dx*dx+dy*dy);
+            if (dx+std::fabs(y-cy)<h*.20f) return dx+std::fabs(y-cy)<h*.09f?light:red;
+            if (d>reach || d<h*.30f) return black;
+            const float at=fraction(d/(w*.13f)+t*.8f);
+            return at<(Small?.34f:.20f)?blend(black,at<.07f?light:gold,level(.95f-d/reach*.85f)):black;
+        });
+        break; }
+    case Tool::Zigbee: {
+        // A honeycomb whose cells pass a message on.
+        const float r=h/(Small?3.f:4.4f), tall=r*1.5f, wide=r*1.732f;
+        const unsigned slot=now/380; const float into=(now%380)/380.f;
+        paint(left,top,w,h,[&](int x,int y)->uint16_t {
+            // The nearest of the two rows of centres around this pixel.
+            const int r0=int(std::floor(y/tall)); int bc=0,br=0; float best=1e9f;
+            for (int k=r0;k<=r0+1;++k) {
+                const float off=k&1?wide*.5f:0; const int c=int(std::lround((x-off)/wide));
+                const float dx=x-off-c*wide, dy=y-k*tall, d=dx*dx+dy*dy;
+                if (d<best) { best=d; bc=c; br=k; }
+            }
+            const float dx=std::fabs(x-(br&1?wide*.5f:0)-bc*wide), dy=std::fabs(y-br*tall);
+            const float edge=std::max(dx,dx*.5f+dy*.866f)/(wide*.5f);
+            if (edge>(Small?.80f:.88f)) return black;
+            auto on=[&](unsigned s) { return scramble(s*911+bc*37+br*11)%6==0?1.f:.10f; };
+            const float g=on(slot)*(1-into)+on(slot+1)*into;
+            return blend(black,scramble(bc*17+br*5)%7==0?red:gold,level(g*(.55f+edge*.45f)));
+        });
+        break; }
+    case Tool::Tracker: {
+        // Someone walks ahead and a tag keeps the same distance behind.
+        const float mid=h*.5f, swing=h*.32f, turn=6.2832f/(w*.46f);
+        const float head=fraction(t*.075f)*(w*1.35f), tag=head-w*.26f;
+        auto path=[&](float x) { return mid+swing*std::sin(x*turn); };
+        const float hy=path(head), ty=path(tag);
+        paint(left,top,w,h,[&](int x,int y)->uint16_t {
+            const float a=std::fabs(x-head)+std::fabs(y-hy), b=std::fabs(x-tag)+std::fabs(y-ty);
+            if (a<h*.15f) return a<h*.06f?light:gold;
+            if (b<h*.15f) return b<h*.06f?light:red;
+            if (b<h*.34f) return blend(black,red,level((.34f-b/h)*1.6f));
+            const int pitch=Small?5:14;
+            if (x>head || x%pitch>=pitch/2 || std::fabs(y-path(x))>(Small?.8f:2.2f)) return black;
+            return blend(black,x<tag?red:gold,level(1.f-(head-x)/(w*1.1f)));
+        });
+        break; }
+    case Tool::Camera: {
+        // An eye looks from side to side and blinks.
+        const float cx=w*.5f, cy=h*.5f, half=w*.30f;
+        const float look=std::sin(t*.9f)*w*.13f, lid=std::min(1.f,std::fabs(fraction(t*.21f)-.5f)*22);
+        paint(left,top,w,h,[&](int x,int y)->uint16_t {
+            const float u=(x-cx)/half, dy=std::fabs(y-cy);
+            if (std::fabs(u)>=1) {
+                // Light on both sides, like a lens being swept.
+                const float far=(std::fabs(x-cx)-half)/(w*.5f-half);
+                return dy<(Small?.8f:1.6f)?blend(black,gold,level((1-far)*.8f)):black;
+            }
+            const float open=h*.46f*(1-u*u)*std::max(.08f,lid), edge=open-dy;
+            if (edge<0) return black;
+            if (edge<(Small?1.3f:3)) return gold;
+            const float dx=x-cx-look, d=std::sqrt(dx*dx+dy*dy);
+            if (d<h*.09f) return light;
+            if (d<h*.24f) return blend(red,ruby,level(d/(h*.24f)));
+            if (d<h*.29f) return brass;
+            return blend(black,wine,9);
+        });
+        break; }
+    case Tool::Drone: {
+        // Lights cross the sky above the pyramids.
+        const float base=h-1;
+        struct Peak { float x,tall; }; const Peak peaks[]={{w*.24f,h*.44f},{w*.47f,h*.62f},{w*.70f,h*.36f}};
+        float px[3],py[3];
+        for (int i=0;i<3;++i) { const float p=fraction(t*(.05f+.017f*i)+i*.37f); px[i]=(i==1?1-p:p)*w; py[i]=h*(.12f+.11f*i)+h*.05f*std::sin(t*2+i*2); }
+        const bool wink=now%900<450;
+        paint(left,top,w,h,[&](int x,int y)->uint16_t {
+            for (int i=0;i<3;++i) {
+                const float dx=std::fabs(x-px[i]), dy=std::fabs(y-py[i]);
+                if (dx+dy<h*.055f+.6f) return i==1 && wink?light:red;
+                if (dy<(Small?.6f:1.2f) && dx<h*.20f) return gold;          // the arms
+            }
+            for (auto &p:peaks) {
+                const float side=(x-p.x)/1.5f, up=base-y, left1=p.tall-up-std::fabs(side);
+                if (left1<0) continue;
+                if (left1<(Small?1:2)) return gold;
+                return blend(black,side<0?gold:bronze,level(side<0?.55f:.30f));
+            }
+            return y>=h-(Small?1:2)?darkGold:black;
+        });
+        break; }
+    case Tool::Fpv: {
+        // Picture lines: a sync notch, then the brightness of each line.
+        const int line=std::max(12,w/5), roll=int(t*(Small?16:52));
+        paint(left,top,w,h,[&](int x,int y)->uint16_t {
+            const int p=x+roll, n=p/line, k=p%line;
+            const float u=k/float(line);
+            float v=u<.10f?.95f:u<.18f?.72f:.42f-.30f*std::sin((u-.18f)*3.83f)-.07f*std::sin(u*21+n*1.7f+t);
+            const float d=std::fabs(y-v*(h-1));
+            if (u<.10f) return y>=v*(h-1)-(Small?1:2)?red:blend(black,red,2);
+            if (d<(Small?1:2)) return light;
+            return y>v*(h-1) && y<h*.72f?blend(black,gold,level(.75f-(y-v*(h-1))/h)):black;
         });
         break; }
     default: break;

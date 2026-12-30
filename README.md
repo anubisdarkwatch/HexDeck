@@ -2,7 +2,9 @@
 
 **COMMAND THE SPECTRUM.** · Anubis Darkwatch
 
-HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5, Elecrow CrowPanel Advanced 5″, Seeed reTerminal Sticky (e-paper), the pocket-size Seeed 1.47″ Touch Display with XIAO ESP32-S3 Plus, and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers, drones and plate cameras, grade Wi-Fi security, watch for deauth attacks, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
+HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5, Elecrow CrowPanel Advanced 5″, Seeed reTerminal Sticky (e-paper), the pocket-size Seeed 1.47″ Touch Display with XIAO ESP32-S3 Plus, and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers, drones and plate cameras, grade Wi-Fi security, watch for deauth attacks and Bluetooth popup spam, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
+
+**New in 2.9:** two warnings about gadgets that pretend to be many. [Crowd Alarm](#crowd-alarm) spots Bluetooth popup spam, and [Drone ID](#drone-id) marks possible spoofed drones. The tools now sit on four home pages, with the new **Detect** page for drones, video, trackers and cameras.
 
 **New in 2.8:** [FPV Video](#fpv-video) finds analog 5.8 GHz video from drones and wireless cameras with a C5 scanner. It is **experimental**: it runs on hardware and passes tests with made-up signals, but has not met a real transmitter yet.
 
@@ -105,7 +107,7 @@ The LILYGO T-Display-P4 uses its built-in GPS. The reTerminal Sticky has no port
 
 ## What each tool does
 
-Every board runs the same tools, grouped on three home pages with a settings tab. HEXDECK Lite draws them for 320 × 240 screens, and the pocket board shows them one at a time. HEXDECK only listens, apart from the network tools you use on a Wi-Fi network you joined. On its own radio it hears 2.4 GHz; a [C5 scanner](#dual-band-wi-fi-the-c5-scanner-add-on) adds 5 GHz and Zigbee. The [installer page](https://anubisdarkwatch.github.io/HexDeck/#tools) has the same descriptions with screenshots.
+Every board runs the same tools, grouped on four home pages with a settings tab. HEXDECK Lite draws them for 320 × 240 screens, and the pocket board shows them one at a time. HEXDECK only listens, apart from the network tools you use on a Wi-Fi network you joined. On its own radio it hears 2.4 GHz; a [C5 scanner](#dual-band-wi-fi-the-c5-scanner-add-on) adds 5 GHz and Zigbee. The [installer page](https://anubisdarkwatch.github.io/HexDeck/#tools) has the same descriptions with screenshots.
 
 ### Survey
 
@@ -137,19 +139,48 @@ Walk toward one Wi-Fi access point or Bluetooth device.
 - A large gauge shows the signal as it changes, with a hint such as *Getting warmer* or *Right here*, a trace of the last readings and the best one so far.
 - Finding a 5 GHz network needs the C5 scanner.
 
+#### Zigbee Scan
+Look at the smart-home radio band. Needs the C5 scanner or an ESP32-H2 module.
+- Shows the energy on 802.15.4 channels 11–26, so you can spot a clear one for a Zigbee or Thread hub.
+- Lists the Zigbee and Thread (Matter) networks it hears, with their channel, signal and how many devices spoke. It never joins or decrypts them.
+
+### Detect
+
 #### Drone ID
 Show drones that broadcast Remote ID, the licence plate many countries now require.
 - Listens for the open standard (ASTM F3411) over Bluetooth and Wi-Fi, and shows the serial number, height, speed and whether it is flying.
 - A drone that reports an emergency turns red and moves to the top of the list.
+- Warns about made-up drones, as **possible spoof** and in red: four or more equally strong ones, which looks like one transmitter, or one that arrives too strong for where it says it is. Real drones that take off together can look alike too.
 - Tap the button to switch to the drone's position, the pilot's position, then the message the pilot set for the flight.
 - With a GPS, the radar turns into a map: north up, each drone at its real direction and distance.
 - Bluetooth 5 long range works on the Sunton S3 boards and CoreS3 by themselves. The CYDs, Core2 and Tab5 need a C5 scanner with version 2.3 or an ESP32-H2 module for it, the CrowPanel too, and the T-Display-P4 cannot hear it.
 - Drones that do not broadcast Remote ID are not heard.
 
-#### Zigbee Scan
-Look at the smart-home radio band. Needs the C5 scanner or an ESP32-H2 module.
-- Shows the energy on 802.15.4 channels 11–26, so you can spot a clear one for a Zigbee or Thread hub.
-- Lists the Zigbee and Thread (Matter) networks it hears, with their channel, signal and how many devices spoke. It never joins or decrypts them.
+#### FPV Video
+**Experimental:** not yet tested with a real transmitter.
+
+Find analog 5.8 GHz video, as many FPV drones and wireless cameras send it. Needs a C5 scanner with version 2.8.
+- Sweeps 5490 to 5895 MHz. An obelisk stands for each 20 MHz, as tall as the signal there, in dB above the quiet.
+- A steady signal that moves over several MHz is listed as possible once it has stayed for three sweeps. Once its picture lines are found it turns red as analog video, NTSC or PAL, and boards with a speaker sound their alarm.
+- Each entry shows the frequency, within a few MHz, and the FPV channels near it, such as R5, A4 and B5.
+- It finds the transmitter, and does not show its picture.
+- Digital video (DJI, Walksnail, HDZero) looks like Wi-Fi to it and is not found; [Drone ID](#drone-id) covers drones that broadcast their identity. Channels outside the range, such as R8, E6 to E8 and L1 to L3, are out of the C5's reach.
+
+#### Tracker Finder
+Find item trackers near you: AirTags and other Find My items, Tile, Galaxy SmartTag, Google Find Hub tags and Chipolo.
+- The closer a tag sits to the middle of the radar, the stronger its signal.
+- Marks a tag red when it has stayed near for 10 minutes. With a GPS, it also marks tags that moved more than 300 m with you.
+- Tap a tag to walk toward it with Signal Finder.
+- Tags change their address from time to time, so a missing alert is no proof that nothing is following you.
+
+#### Camera Finder
+Look for Flock-style licence plate cameras near the road.
+- Listens for the maker's own address, the camera's network name, the way it searches for Wi-Fi, and the Bluetooth of its battery and of Raven sound sensors.
+- Red entries read *Flock camera*, *Camera battery* or *Raven sensor*: the sign is specific to the maker, so it is likely one. *Maybe a camera* means a radio with the same parts, which many other devices also use.
+- Tap an entry to walk toward it with Signal Finder.
+- The board's own radio covers 2.4 GHz Wi-Fi and Bluetooth, and a C5 scanner with version 2.3 adds 5 GHz. The Tab5 needs the scanner for the Wi-Fi part. The T-Display-P4 hears only the Bluetooth part.
+- It only listens, and never connects to a camera. These cameras are mostly found in the US, sleep a lot and change over time, so an empty list does not mean there are none.
+- The signs come from the open-source [flock-you](https://github.com/colonelpanichacks/flock-you) project and the researchers it credits; see [credits](docs/credits.txt).
 
 ### Defense
 
@@ -173,12 +204,13 @@ Spot a radio that pretends to be many networks.
 - Covers 2.4 GHz on the board's own radio and adds 5 GHz with a C5 scanner. The Tab5 needs the scanner, version 2.2 or later, for both bands. The T-Display-P4 cannot run this tool.
 - It only listens, and never sends bait of its own. A fake that copies a single name does not show up here: Home Guard and Security Check look for those.
 
-#### Tracker Finder
-Find item trackers near you: AirTags and other Find My items, Tile, Galaxy SmartTag, Google Find Hub tags and Chipolo.
-- The closer a tag sits to the middle of the radar, the stronger its signal.
-- Marks a tag red when it has stayed near for 10 minutes. With a GPS, it also marks tags that moved more than 300 m with you.
-- Tap a tag to walk toward it with Signal Finder.
-- Tags change their address from time to time, so a missing alert is no proof that nothing is following you.
+#### Crowd Alarm
+Warns when one gadget pretends to be dozens of Bluetooth devices, as popup spam does.
+- Spam tools take a new address for every few adverts, but send them all from one spot, so they arrive equally strong. On the radar they light one ring, while real devices are spread out.
+- After 6 seconds of learning who is here it watches for new addresses. Many new ones at one strength within 10 seconds read *Possible popup spam*, then *Likely popup spam*, and boards with a speaker sound their alarm.
+- Names what the new ones imitate: Apple popups, Android Fast Pair, Windows Swift Pair, Samsung popups or item trackers.
+- Uses the board's own Bluetooth, with no add-on.
+- Simulated homes, streets and busy stations do not set it off, but it has not met a real spam gadget yet. Weak signals, below −84 dBm, are not judged. It only listens, and cannot stop the spam.
 
 #### Deauth Alarm
 Warns when devices are being kicked off Wi-Fi.
@@ -208,15 +240,6 @@ List the devices on a network you joined.
 - Shows who made each device. On the network you set as home in Home Guard, the first scan becomes the list of known devices and later ones mark newcomers **NEW**. Tap one to trust it.
 - Opens no ports and sends nothing beyond those ARP questions.
 
-#### Camera Finder
-Look for Flock-style licence plate cameras near the road.
-- Listens for the maker's own address, the camera's network name, the way it searches for Wi-Fi, and the Bluetooth of its battery and of Raven sound sensors.
-- Red entries read *Flock camera*, *Camera battery* or *Raven sensor*: the sign is specific to the maker, so it is likely one. *Maybe a camera* means a radio with the same parts, which many other devices also use.
-- Tap an entry to walk toward it with Signal Finder.
-- The board's own radio covers 2.4 GHz Wi-Fi and Bluetooth, and a C5 scanner with version 2.3 adds 5 GHz. The Tab5 needs the scanner for the Wi-Fi part. The T-Display-P4 hears only the Bluetooth part.
-- It only listens, and never connects to a camera. These cameras are mostly found in the US, sleep a lot and change over time, so an empty list does not mean there are none.
-- The signs come from the open-source [flock-you](https://github.com/colonelpanichacks/flock-you) project and the researchers it credits; see [credits](docs/credits.txt).
-
 #### Field Logger
 Record survey rounds to microSD and see what changed.
 - **Scan + save** runs a Wi-Fi survey and a BLE scan, then writes one CSV file per round to a new session folder, `/HEXDECK/<session>/R000001.CSV`.
@@ -229,16 +252,6 @@ See your position and the satellites overhead.
 - A sky map places each satellite where it is, brighter with a stronger signal. Beside it: position, altitude, speed, direction and UTC time.
 - The LILYGO uses its built-in GPS. Other boards take a 3.3 V serial GPS on the link pins, or on a XIAO or DevKit C5 scanner.
 - The position feeds Field Logger, Drone ID and Tracker Finder.
-
-#### FPV Video
-**Experimental:** not yet tested with a real transmitter.
-
-Find analog 5.8 GHz video, as many FPV drones and wireless cameras send it. Needs a C5 scanner with version 2.8.
-- Sweeps 5490 to 5895 MHz. An obelisk stands for each 20 MHz, as tall as the signal there, in dB above the quiet.
-- A steady signal that moves over several MHz is listed as possible once it has stayed for three sweeps. Once its picture lines are found it turns red as analog video, NTSC or PAL, and boards with a speaker sound their alarm.
-- Each entry shows the frequency, within a few MHz, and the FPV channels near it, such as R5, A4 and B5.
-- It finds the transmitter, and does not show its picture.
-- Digital video (DJI, Walksnail, HDZero) looks like Wi-Fi to it and is not found; [Drone ID](#drone-id) covers drones that broadcast their identity. Channels outside the range, such as R8, E6 to E8 and L1 to L3, are out of the C5's reach.
 
 ### Settings
 

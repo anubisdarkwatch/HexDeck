@@ -57,7 +57,7 @@ int main(){
     rain::enabled=true;
     splash(); dump("splash.ppm");
     page=Page::Home;
-    for(int g=0;g<3;++g){ menu(g,true); for(unsigned t=0;t<4200;t+=35) homeTick(g,t); char n[16]; snprintf(n,16,"home%d.ppm",g); dump(n); }
+    for(int g=0;g<pages::Groups;++g){ menu(g,true); for(unsigned t=0;t<4200;t+=35) homeTick(g,t); char n[16]; snprintf(n,16,"home%d.ppm",g); dump(n); }
     page=Page::List; count=5; focus=1; header("WI-FI SURVEY");
     label(15,72,"5 APs heard  |  1-5 of 5  |  strongest first"); surveyRows();
     button(0,160,"Home"); button(160,240,"Rescan"); button(400,200,"Prev page"); button(600,200,"Next page"); dump("list.ppm");

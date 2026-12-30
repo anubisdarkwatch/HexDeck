@@ -104,6 +104,42 @@ static void scenes(std::function<void(const char*)> shoot) {
         tools::stop(); dualband::helperAt=0;
     }
 
+    // Eight made-up drones from one spot
+    dualband::heardAt=0; live::gps={}; tools::drone::open(); run(400);
+    for (int t=0;t<6;++t) {
+        for (int k=0;k<8;++k) {
+            live::Rid r{}; for (int i=0;i<6;++i) r.mac[i]=k*31+i*7; r.rssi=-48-(k+t)%3; r.link=live::Wifi;
+            r.message[0]=0x02; r.message[1]=0x12; if (k%3) { snprintf(reinterpret_cast<char*>(r.message+2),21,"FAKE%d%d",k,k*7919); live::rids.put(r); }
+            memset(r.message,0,25); r.message[0]=0x12; r.message[1]=0x10; live::rids.put(r);
+            run(70);
+        }
+    }
+    run(900); assert(tools::drone::count==8 && tools::drone::alike==8 && tools::warnings==1); shoot("drone-spoof");
+    for (int i=0;i<8;++i) assert(tools::drone::list[i].mac[0]==i*31);       // the order they came in
+
+    // Crowd Alarm: nobody, a street, a flood of popups, and after it
+    tools::crowd::open(); run(2500); shoot("crowd-empty");
+    auto passer=[&](uint32_t who,int rssi,bool asks) {
+        live::Advert a{}; uint32_t m[2]={fx::scramble(who),fx::scramble(who+5000)}; memcpy(a.mac,m,6); a.random=true; a.rssi=rssi;
+        const uint8_t bytes[]={2,1,6,7,0xFF,0x4C,0,0x0F,5,0xC1,3};
+        a.length=asks?11:3; memcpy(a.payload,bytes,a.length);
+        live::offer(a);
+    };
+    int step=0;
+    auto street=[&](int steps,bool flood) {
+        for (int e=step+steps;step<e;++step) {
+            for (int k=0;k<4;++k) passer((step*4+k)%26,-45-int(fx::scramble((step*4+k)%26)%50),false);
+            if (step%20==0) passer(100+step,-50-step%40,false);
+            if (flood) passer(9000+step,-48-step%4,true);
+            run(200);
+        }
+    };
+    tools::crowd::open(); run(400); street(10,false); shoot("crowd-learning"); street(60,false);
+    assert(!tools::crowd::here.level && tools::crowd::here.count>25 && !tools::warnings); shoot("crowd-quiet");
+    street(45,true); assert(tools::crowd::here.level==2 && tools::warnings==1); run(300); shoot("crowd");
+    street(70,false); assert(!tools::crowd::here.level && tools::crowd::alarmAt && !tools::warnings); shoot("crowd-after");
+    tools::tap(100,440); assert(!tools::crowd::here.count && !tools::crowd::alarmAt); tools::stop();
+
     // Camera finder: nothing, then sure and unsure signs
     dualband::heardAt=0; tools::cams::open(); run(2500); shoot("camera-empty");
     auto spot=[&](arsenal::Sign s,int channel,int rssi,int k) {
@@ -264,9 +300,11 @@ static void scenes(std::function<void(const char*)> shoot) {
         {"demo-tracker",tools::tracker::open,20000},{"demo-drone",tools::drone::open,14000},{"demo-zigbee",tools::zigbee::open,20000},
         {"demo-deauth",tools::deauth::open,16000},{"demo-fake",tools::fake::open,24000},{"demo-guard",tools::guard::open,28000},
         {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000},{"demo-camera",tools::cams::open,46000},
-        {"demo-spectrum",[]{ tools::spectrum::five=false; tools::spectrum::open(); },14000},{"demo-spectrum5",[]{ tools::spectrum::five=true; tools::spectrum::open(); },14000}};
+        {"demo-spectrum",[]{ tools::spectrum::five=false; tools::spectrum::open(); },14000},{"demo-spectrum5",[]{ tools::spectrum::five=true; tools::spectrum::open(); },14000},
+        {"demo-crowd",tools::crowd::open,18000}};
     for (auto &t:tour) { t.open(); run(t.ms); shoot(t.name); }
     assert(tools::tracker::count==4 && tools::drone::count==3 && tools::zigbee::count==3 && tools::guard::newcomers==1);
+    assert(tools::crowd::here.level==2);
     assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6 && tools::cams::count==3);
     tools::setDemo(false);
     assert(kept==prefs.kept && !count && !arp::found && !live::gps.valid && !dualband::canListen());
