@@ -56,7 +56,7 @@ A CrowPanel or Tab5 can link up to three scanners over Bluetooth. Pair the first
 - If one drops out, a survey that was running ends with what came in, and the others take over its channels.
 - An older scanner can be paired but only stands by.
 
-A CrowPanel has linked a T-Dongle-C5 and a Waveshare ESP32-C5-Zero (DevKit firmware) at once. With a second Zero it held three links and drew the map, which put a router about where it was. How long the links hold and the merged survey are not confirmed on hardware, nor is any of this on a Tab5.
+A CrowPanel has linked a T-Dongle-C5 and a Waveshare ESP32-C5-Zero (DevKit firmware) at once. With a second Zero it held three links and drew the map, which put a router about where it was. How long the links hold and the merged survey are not confirmed on hardware. Scanners have also linked to a Tab5 over Bluetooth; the map has not been tried there.
 
 ### GPS relay (2.0)
 
