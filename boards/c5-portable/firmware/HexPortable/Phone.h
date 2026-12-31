@@ -111,12 +111,23 @@ inline void wordmark(int y0) {
     fill(x0-4,y0-3,m.w+8,m.h+6,Black,200);
     for (int j=0;j<m.h;++j) for (int i=0;i<m.w;++i) if (const uint16_t p=m.pixels[j*m.w+i]) { uint16_t &q=fb[(y0+j)*W+x0+i]; q=lighter(q,p); }
 }
-constexpr uint16_t White=0xFFFF;
+// A phone's camera overexposes a small bright code. So the backlight goes down for
+// it, and the words beside it are dark on light: black there made the camera open
+// up even more. BOOT tries the other levels.
+constexpr uint16_t Paper=rgb(208,208,208), DarkRed=rgb(130,10,8);
+constexpr int CodeLight[]={12,4,35}, Full=100; // percent
+inline int dim=0;
+inline bool coded=false;                       // a code is on the screen
+inline void backlight(int percent) {
+    static int is=-1;
+    if (is==percent) return;
+    is=percent; ledcWrite(lcd::Backlight,1023-1023*percent/100);      // on when low
+}
 // HTTP://192.168.4.1 as a QR code of 21 x 21, small enough for three pixels a dot.
 constexpr uint32_t PageCode[21]={0x1fd37f,0x104b41,0x17515d,0x17445d,0x174f5d,0x105f41,0x1fd57f,0x000100,0x146825,0x1798d5,0x005fca,
                                  0x1a38ba,0x1deb9b,0x0017ab,0x1fd7e7,0x104dae,0x174972,0x174b44,0x175527,0x104f4d,0x1fd703};
 inline void pageCode() {
-    fill(0,0,80,80,White);
+    coded=true; fill(0,0,W,H,Paper);
     for (int y=0;y<21;++y) for (int x=0;x<21;++x) if (PageCode[y]>>(20-x)&1) fill(8+3*x,8+3*y,3,3,Black);
 }
 // The login for the Wi-Fi network. False if the password is too long for it.
@@ -132,7 +143,7 @@ inline bool wifiCode(const char *ssid,const char *pass) {
     if (strlen(s)>qr::Most) return false;
     if (strcmp(s,made)) { strcpy(made,s); good=qr::write(s,code); }
     if (!good) return false;
-    fill(0,0,80,80,White);
+    coded=true; fill(0,0,W,H,Paper);
     for (int y=0;y<qr::Size;++y) for (int x=0;x<qr::Size;++x) if (code.dark[y][x]) fill(11+2*x,11+2*y,2,2,Black);
     return true;
 }
@@ -144,18 +155,19 @@ inline void waiting(const Now &c,uint32_t now,uint32_t frame) {
     if (c.saved) { rain(120,frame); wordmark(12); centred(44,"Password saved.",assets::tiny,Light); centred(58,"Join again with it.",assets::tiny,Gold); return; }
     if (c.joined) {
         pageCode();
-        text(86,2,"OPEN PAGE",assets::small,Gold);
-        wrapped(86,18,W-87,"Scan the code, or type",Light,2);
-        text(86,42,"http://",assets::tiny,Dim); text(86,53,"192.168.4.1",assets::tiny,Light);
-        if (!c.own) text(86,67,"No https",assets::tiny,Dim);
+        text(86,2,"OPEN PAGE",assets::small,DarkRed);
+        wrapped(86,18,W-87,"Scan the code, or type",Black,2);
+        text(86,42,"http://",assets::tiny,Black); text(86,53,"192.168.4.1",assets::tiny,DarkRed);
+        text(86,67,"BOOT: dimmer",assets::tiny,Black);
         return;
     }
     const bool reveal=codeAt && now-codeAt<20000;
     if ((!c.own || reveal) && wifiCode(c.ssid,c.pass)) {
-        text(86,2,"JOIN WIFI",assets::small,Gold);
-        wrapped(86,18,W-87,"Scan the code, or join",Light,2);
-        text(86,43,c.ssid,assets::tiny,Red);
-        if (!c.own) text(86,56,c.pass,assets::tiny,Light);
+        text(86,2,"JOIN WIFI",assets::small,DarkRed);
+        wrapped(86,18,W-87,"Scan the code, or join",Black,2);
+        text(86,43,c.ssid,assets::tiny,DarkRed);
+        if (!c.own) text(86,55,c.pass,assets::tiny,DarkRed);
+        text(86,67,"BOOT: dimmer",assets::tiny,Black);
         return;
     }
     rain(120,frame); wordmark(8);
@@ -205,24 +217,32 @@ inline void mirror(const Now &c,uint32_t now,uint32_t frame) {
     }
     }
 }
-inline void begin() { introLine="PORTABLE"; screen::begin(); }
+inline void begin() {
+    introLine="PORTABLE"; screen::begin();
+    ledcAttach(lcd::Backlight,10000,10); backlight(Full);
+}
 // BOOT, pressed for a short time.
-inline void press(uint32_t now) { other=!other; codeAt=codeAt && now-codeAt<20000?0:now?now:1; }
+inline void press(uint32_t now) {
+    if (coded) { dim=(dim+1)%3; if (codeAt) codeAt=now; return; }
+    other=!other; codeAt=now?now:1;
+}
 inline void tick(const Now &c,uint32_t now) {
     static uint32_t last=0, frame=0;
     // The same core serves the page, so fewer frames once a phone is here.
     if (now-last<(c.joined?66u:40u)) return;
-    last=now; ++frame;
+    last=now; ++frame; coded=false;
     std::fill(fb,fb+W*H,Black);
     const uint32_t t=now-introStart;
     if (t<3200) intro(t,frame);
     else if (c.browser && !c.saved) mirror(c,now,frame);
     else waiting(c,now,frame);
     if (c.held>900) {
-        fill(0,24,W,32,Black); fill(0,24,W,1,Gold); fill(0,55,W,1,Gold);
+        coded=false; fill(0,24,W,32,Black); fill(0,24,W,1,Gold); fill(0,55,W,1,Gold);
         centred(27,"Hold on to forget everything",assets::tiny,Light);
         fill(10,43,140,6,DeepRed); fill(10,43,int(std::min<uint32_t>(c.held,5000)*140/5000),6,Red);
     }
+    if (coded) backlight(CodeLight[dim]);       // down before a code appears, up after it has gone
     push();
+    if (!coded) backlight(Full);
 }
 }

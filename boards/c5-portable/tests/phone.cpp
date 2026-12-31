@@ -31,9 +31,9 @@ static void run(const char *as,int ms=1500) {
 }
 int main(int argc,char **argv) {
     if (argc>1) dir=argv[1];
-    fakeNow=1; phone::begin(); run("00-intro",2500); run("01-join",1200);
+    fakeNow=1; phone::begin(); run("00-intro",2500); run("01-join",1200); const int first=fakeLight; assert(first>800); phone::press(fakeNow); run(""); assert(fakeLight>first); phone::press(fakeNow); phone::press(fakeNow); run(""); assert(fakeLight==first);
     c.joined=true; run("02-page"); c.saved=true; run("03-saved"); c.saved=c.joined=false; c.own=true; c.pass="my own:password"; run("04-own");
-    phone::press(fakeNow); run("05-own-code"); phone::press(fakeNow); c.pass="a password that is far too long for the small code, really"; phone::press(fakeNow); run("06-too-long"); phone::press(fakeNow);
+    assert(!fakeLight); phone::press(fakeNow); run("05-own-code"); assert(fakeLight==first); run("",21000); assert(!fakeLight); c.pass="a password that is far too long for the small code, really"; phone::press(fakeNow); run("06-too-long");
     c.joined=c.browser=true; run("10-home"); c.links=2;
     assert(hear(tool(phone::Plain,0,-128,"SETTINGS",""))); run("11-settings");
     phone::other=false; c.links=0; c.channel=44; assert(hear(tool(phone::Sweeping,0,-128,"WI-FI SURVEY",""))); run("12-sweep"); c.channel=0;

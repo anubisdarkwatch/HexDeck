@@ -31,6 +31,7 @@ Any USB-A power bank or charger powers the dongle. Its screen first shows a code
 
 **BOOT**, pressed briefly:
 
+- on a code: another brightness, if the camera cannot read it.
 - while it waits for a phone: shows the login code with your own password for 20 seconds. Whoever sees it can join.
 - on a finished survey: bars or the list of the strongest.
 
