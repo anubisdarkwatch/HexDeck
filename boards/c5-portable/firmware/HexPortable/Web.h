@@ -44,8 +44,8 @@ inline esp_err_t file(httpd_req_t *r) {
     httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
     httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
     httpd_resp_set_hdr(r,"Connection","close");
-    httpd_resp_set_hdr(r,"Cache-Control",which==3?"no-store":"no-cache");
-    if (which!=3) {
+    httpd_resp_set_hdr(r,"Cache-Control",which==3 || !which?"no-store":"no-cache");
+    if (which==1 || which==2) {            // a kept page could show without the C5 being there
         char known[16]="";
         httpd_resp_set_hdr(r,"ETag",tag);
         if (httpd_req_get_hdr_value_str(r,"If-None-Match",known,sizeof(known))==ESP_OK && !strcmp(known,tag)) {

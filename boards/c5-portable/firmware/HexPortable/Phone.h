@@ -229,7 +229,7 @@ inline void press(uint32_t now) {
 inline void tick(const Now &c,uint32_t now) {
     static uint32_t last=0, frame=0;
     // The same core serves the page, so fewer frames once a phone is here.
-    if (now-last<(c.joined?66u:40u)) return;
+    if (now-last<(coded?400u:c.joined?66u:40u)) return;       // a code stands still
     last=now; ++frame; coded=false;
     std::fill(fb,fb+W*H,Black);
     const uint32_t t=now-introStart;

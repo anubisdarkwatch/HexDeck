@@ -42,6 +42,7 @@ Preferences prefs;
 char ssid[24], pass[64];
 bool adverts=false;
 std::atomic<int> leftWhy{0};           // Wi-Fi's reason for the last phone that left, 0 after one has joined
+std::atomic<unsigned> asked{0}, came{0}, refused{0};     // phones: looked for us, joined, failed the password check
 unsigned lowest() { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT); }
 
 void keep() {
@@ -74,13 +75,29 @@ void setup() {
     WiFi.mode(WIFI_AP_STA);
     WiFi.setBandMode(WIFI_BAND_MODE_AUTO);
     uint8_t mac[6]; WiFi.softAPmacAddress(mac);
+#if defined(HEXPORTABLE_TDONGLE)
+    snprintf(ssid,sizeof(ssid),"HEXDONGLE-%02X%02X",mac[4],mac[5]);     // not to be mistaken for another portable
+#else
     snprintf(ssid,sizeof(ssid),"HEXDECK-%02X%02X",mac[4],mac[5]);
+#endif
+    esp_event_handler_register(WIFI_EVENT,ESP_EVENT_ANY_ID,[](void*,esp_event_base_t,int32_t id,void*) {
+        if (id==WIFI_EVENT_AP_PROBEREQRECVED) ++asked;
+        if (id==WIFI_EVENT_AP_WRONG_PASSWORD) { ++refused; Serial.println("Phone failed the password check"); }
+    },nullptr);
     WiFi.onEvent([](arduino_event_id_t id,arduino_event_info_t info) {
-        if (id==ARDUINO_EVENT_WIFI_AP_STACONNECTED) { leftWhy=0; Serial.println("Phone joined"); }
+        if (id==ARDUINO_EVENT_WIFI_AP_STACONNECTED) { leftWhy=0; ++came; Serial.println("Phone joined"); }
         if (id==ARDUINO_EVENT_WIFI_AP_STADISCONNECTED) { leftWhy=info.wifi_ap_stadisconnected.reason; Serial.printf("Phone left, reason %d. Lowest free memory: %u\n",int(leftWhy),lowest()); }
     });
     const bool on=WiFi.softAP(ssid,pass,6,0,4);
+#if defined(HEXPORTABLE_TDONGLE)
+    // The phone is close by, and full power is a strain on a small board on a USB
+    // port. Bluetooth starts when the page is open: until then Wi-Fi has the radio
+    // and the memory to itself.
+    WiFi.setTxPower(WIFI_POWER_11dBm);
+    esp_wifi_set_event_mask(WIFI_EVENT_MASK_NONE);         // tell of phones that look around, for the bottom line
+#else
     radio::begin(radio::bt);
+#endif
     airlink::begin();
     const bool serving=web::begin();
     Serial.printf("HEXDECK portable %s on %s\nWi-Fi %s: %s\nServer: %s\n%s\n",HEXDECK_VERSION,Board,on?"network":"FAILED",ssid,serving?"http://192.168.4.1":"FAILED",
@@ -107,6 +124,7 @@ void command(const frames::Bytes &f) {
 }
 // A new browser. With a screen of our own, ask it what it shows.
 void greet() {
+    radio::begin(radio::bt);               // does nothing if it runs already
     Serial.printf("Browser connected. Lowest free memory: %u\n",lowest());
 #if defined(HEXPORTABLE_TDONGLE)
     phone::forget();
@@ -117,10 +135,14 @@ void greet() {
 void show(uint32_t now,uint32_t held,bool saved) {
     static uint32_t askedAt=0; static bool joined=false;
     if (now-askedAt>=500) { askedAt=now; joined=WiFi.softAPgetStationNum()>0; }
-    // For the bottom line when something went wrong: how the chip started, why the phone left, the least free memory.
+    // The bottom line of the codes takes turns: Phones that looked around, Joined,
+    // eXcluded by the password; how the chip started (Reset), Why the last one left, least free memory.
     static char why[24]="";
-    const int start=esp_reset_reason(), left=leftWhy;
-    if (left || (start>=ESP_RST_PANIC && start<=ESP_RST_BROWNOUT && start!=ESP_RST_DEEPSLEEP)) snprintf(why,sizeof(why),"R%d W%d %uk",start,left,lowest()/1024); else why[0]=0;
+    switch (now/3000%3) {
+    case 0: why[0]=0; break;
+    case 1: snprintf(why,sizeof(why),"P%u J%u X%u",asked%1000,came%100,refused%100); break;
+    default: snprintf(why,sizeof(why),"R%d W%d %uk",int(esp_reset_reason()),int(leftWhy),lowest()/1024);
+    }
     int links=0;
     for (auto &s:air::slots) links+=s.paired && s.link==air::Link::Up;
     const bool sweeping=survey::running && !survey::one && survey::step<survey::many;

@@ -24,11 +24,11 @@ static Bytes tool(int kind,int warnings,int level,const char *title,const char *
     return f;
 }
 static bool hear(const Bytes &f) { return phone::heard(f.data(),f.size()); }
-static phone::Now c{"HEXDECK-12AB","hexdeck-setup",false,false,false,false,0,0,0};
+static phone::Now c{"HEXDONGLE-12AB","hexdeck-setup",false,false,false,false,0,0,0};
 static void run(const char *as,int ms=1500) {
     name.clear();
     for (int i=0;i<ms/40;++i) phone::tick(c,fakeNow+=40);
-    name=as; phone::tick(c,fakeNow+=80); name.clear();
+    name=as; phone::tick(c,fakeNow+=400); name.clear();
 }
 int main(int argc,char **argv) {
     if (argc>1) dir=argv[1];

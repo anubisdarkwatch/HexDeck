@@ -17,7 +17,7 @@ The browser runs the same `main.cpp` as the other boards, compiled to WebAssembl
 ## First start
 
 1. Power the board. Its light blinks red.
-2. Join the Wi-Fi network `HEXDECK-xxxx`. The first password is `hexdeck-setup`. If the phone says that there is no internet, stay connected.
+2. Join the Wi-Fi network `HEXDECK-xxxx` (`HEXDONGLE-xxxx` on a T-Dongle). The first password is `hexdeck-setup`. If the phone says that there is no internet, stay connected.
 3. Open `http://192.168.4.1` in the browser. Type the `http://`, or some browsers look for a secure page that is not there.
 4. Choose your own password. The board restarts with it. Join again and reload the page. The light is gold while a browser is connected.
 
@@ -34,6 +34,8 @@ Any USB-A power bank or charger powers the dongle. Its screen first shows a code
 - on a code: another brightness, if the camera cannot read it.
 - while it waits for a phone: shows the login code with your own password for 20 seconds. Whoever sees it can join.
 - on a finished survey: bars or the list of the strongest.
+
+The bottom line of the codes also tells how joining goes: `P` phones that looked around, `J` joined, `X` failed the password check, then `R` how the chip started, `W` why the last phone left, and the least free memory.
 
 Holding it shows how long until everything is forgotten.
 
