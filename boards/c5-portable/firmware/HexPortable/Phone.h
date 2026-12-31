@@ -219,11 +219,12 @@ inline void mirror(const Now &c,uint32_t now,uint32_t frame) {
     }
 }
 inline void begin() {
-    introLine="PORTABLE"; screen::begin();
+    introLine="PORTABLE"; twinLine="BOOT: change to SCANNER"; screen::begin();
     ledcAttach(lcd::Backlight,10000,10); backlight(Full);
 }
 // BOOT, pressed for a short time.
 inline void press(uint32_t now) {
+    if (changeFirmware(now)) return;
     if (coded) { dim=(dim+1)%3; if (codeAt) codeAt=now; return; }
     other=!other; codeAt=now?now:1;
 }
@@ -234,7 +235,7 @@ inline void tick(const Now &c,uint32_t now) {
     last=now; ++frame; coded=false;
     std::fill(fb,fb+W*H,Black);
     const uint32_t t=now-introStart;
-    if (t<3200) intro(t,frame);
+    if (t<introLength()) intro(t,frame);
     else if (c.browser && !c.saved) mirror(c,now,frame);
     else waiting(c,now,frame);
     if (c.held>900) {

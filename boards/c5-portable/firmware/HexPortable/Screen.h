@@ -8,7 +8,12 @@
 // strongest networks. When a HEXDECK asks for a listening mode the screen shows
 // that mode instead. BOOT button: switch to the strongest-networks list;
 // hold it to replay the intro.
+//
+// A T-Dongle can hold two firmwares, the scanner and the portable C5, each in a
+// slot of its own (c5-portable/dongle_both.py). Then the intro stays longer, and
+// BOOT, pressed during it, starts the other one.
 #include <SPI.h>
+#include <esp_ota_ops.h>
 #include <algorithm>
 #include <cmath>
 #include "Board.h"
@@ -151,10 +156,31 @@ void rain(int strength,uint32_t frame) {
     }
 }
 
+// ---- the other firmware ----
+const char *twinLine="BOOT: change to PORTABLE";
+const esp_partition_t *twin=nullptr;
+void findTwin() {
+    const esp_partition_t *p=esp_ota_get_next_update_partition(nullptr);
+    esp_app_desc_t about;
+    twin=p && p!=esp_ota_get_running_partition() && esp_ota_get_partition_description(p,&about)==ESP_OK?p:nullptr;
+}
+uint32_t introStart=0;
+uint32_t introLength() { return twin?6000:3200; }
+// True if the press was meant for this.
+bool changeFirmware(uint32_t now) {
+    if (!twin || now-introStart>=introLength()) return false;
+    std::fill(fb,fb+W*H,Black);
+    text(8,34,"Changing...",assets::small,Gold); push();
+    if (esp_ota_set_boot_partition(twin)==ESP_OK) esp_restart();       // it checks the other one first
+    else { twin=nullptr; introStart=now-3200; }
+    return true;
+}
+
 // ---- intro ----
 const char *introLine="DUAL-BAND SCANNER";
 void intro(uint32_t t,uint32_t frame) {
-    // t: ms since the intro began, 0..3200
+    // t: ms since the intro began, 0..introLength()
+    if (twin && t>2600) t=t<5400?2600:t-2800;
     int rainStrength=t<2600 ? 200 : 200*(3200-(int)t)/600;
     rain(std::max(0,rainStrength),frame);
     const auto &m=assets::wordmark;
@@ -182,8 +208,8 @@ void intro(uint32_t t,uint32_t frame) {
         text((W-width(assets::small,sub))/2,y0+m.h+6,buf,assets::small,Gold);
     }
     if (t>2200) {
-        const char *band="ESP32-C5  /  2.4 + 5 GHz";
-        int k=std::min(255,(int)(t-2200)/3);
+        const char *band=twin?twinLine:"ESP32-C5  /  2.4 + 5 GHz";
+        int k=std::min(255,(int)(t-2200)/(twin?1:3));
         fill(0,H-12,W,12,Black,220);
         text((W-width(assets::tiny,band))/2,H-12,band,assets::tiny,Red,k);
     }
@@ -462,14 +488,13 @@ void listening(uint32_t now,uint32_t frame) {
 }
 
 // ---- main ----
-uint32_t introStart=0;
 int view=0;   // 0 live, 1 strongest
 
 void begin() {
 #ifdef HEXSCREEN_HEAP
     fb=static_cast<uint16_t*>(malloc(W*H*2));      // blocks of this size land there
 #endif
-    panelInit();
+    panelInit(); findTwin();
     for (auto &d:drops) newDrop(d,true);
     std::fill(fb,fb+W*H,Black);
     push();
@@ -485,7 +510,7 @@ void button(uint32_t now) {
     else if (pressed && down && !held && now-since>900) { held=true; introStart=now; view=0; }
     else if (!pressed && down) {
         down=false;
-        if (!held && now-since>30) view^=1;
+        if (!held && now-since>30 && !changeFirmware(now)) view^=1;
     }
 }
 
@@ -497,12 +522,13 @@ void tick(uint32_t now) {
     ++frame;
     std::fill(fb,fb+W*H,Black);
     uint32_t t=now-introStart;
-    if (t<3200) intro(t,frame);
+    const uint32_t ends=introLength();
+    if (t<ends) intro(t,frame);
     else if (state.mode!=Mode::Scan) listening(now,frame);
     else if (view==0) live(now,frame);
     else strongest(now,frame);
     // Cross-fade the first frames of the live view in from black.
-    if (t>=3200 && t<3600) fill(0,0,W,H,Black,255-(int)(t-3200)*255/400);
+    if (t>=ends && t<ends+400) fill(0,0,W,H,Black,255-(int)(t-ends)*255/400);
     push();
 }
 }

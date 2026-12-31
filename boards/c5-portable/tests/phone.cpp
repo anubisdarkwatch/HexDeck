@@ -32,7 +32,11 @@ static void run(const char *as,int ms=1500) {
 }
 int main(int argc,char **argv) {
     if (argc>1) dir=argv[1];
-    fakeNow=1; phone::begin(); run("00-intro",2500); run("01-join",1200); c.why="R1 W15 43k"; run("01b-refused"); c.why=""; const int first=fakeLight; assert(first>800); phone::press(fakeNow); run(""); assert(fakeLight>first); phone::press(fakeNow); phone::press(fakeNow); run(""); assert(fakeLight==first);
+    // With the scanner's firmware in the other slot, BOOT changes to it, but only during the intro.
+    fakeTwin=true; fakeNow=1; free(screen::fb); phone::begin(); run("00-both",4500); phone::press(fakeNow); assert(fakeBoot==1 && fakeRestarts==1);
+    run("",3000); phone::press(fakeNow); assert(fakeRestarts==1);
+    fakeTwin=false; fakeNow=1; free(screen::fb); phone::begin(); phone::press(fakeNow); assert(fakeRestarts==1); phone::other=false; phone::codeAt=0; phone::dim=0;
+    fakeNow=1; free(screen::fb); phone::begin(); run("00-intro",2500); run("01-join",1200); c.why="R1 W15 43k"; run("01b-refused"); c.why=""; const int first=fakeLight; assert(first>800); phone::press(fakeNow); run(""); assert(fakeLight>first); phone::press(fakeNow); phone::press(fakeNow); run(""); assert(fakeLight==first);
     c.joined=true; run("02-page"); c.saved=true; run("03-saved"); c.saved=c.joined=false; c.own=true; c.pass="my own:password"; run("04-own");
     assert(!fakeLight); phone::press(fakeNow); run("05-own-code"); assert(fakeLight==first); run("",21000); assert(!fakeLight); c.pass="a password that is far too long for the small code, really"; phone::press(fakeNow); run("06-too-long");
     c.why="P999 J12 C14"; c.browser=true; c.links=1; run("07-dropped"); c.why=""; c.browser=false; c.links=0;

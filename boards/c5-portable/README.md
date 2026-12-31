@@ -35,6 +35,8 @@ Any USB-A power bank or charger powers the dongle. Its screen first shows a code
 - while it waits for a phone: shows the login code with your own password for 20 seconds. Whoever sees it can join.
 - on a finished survey: bars or the list of the strongest.
 
+A T-Dongle has room for this firmware and the scanner's: `dongle_both.py` puts both into one image. The portable starts first. Press BOOT during the start animation, while the screen says so, to change to the other one; it stays that way until you change back. The password and the links are kept, also when a new image of this kind is flashed.
+
 The bottom line of the codes also tells how joining goes: `P` phones that looked around, `J` joined, `X` failed the password check (`C`, times a page connected, once one has), then `R` how the chip started, `W` why the last phone left, and the least free memory. After a dropped connection it also shows below PHONE CONNECTED.
 
 Holding it shows how long until everything is forgotten.
