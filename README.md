@@ -197,11 +197,11 @@ Find item trackers near you: AirTags and other Find My items, Tile, Galaxy Smart
 #### Camera Finder
 Look for Flock-style licence plate cameras near the road.
 - Listens for the maker's own address, the camera's network name, the way it searches for Wi-Fi, and the Bluetooth of its battery and of Raven sound sensors.
-- Red entries read *Flock camera*, *Camera battery* or *Raven sensor*: the sign is specific to the maker, so it is likely one. *Maybe a camera* means a radio with the same parts, which many other devices also use.
+- Red entries read *Flock camera*, *Camera battery* or *Raven sensor*: the sign is specific to the maker, so it is likely one. *Maybe a camera* means a radio with the same parts, which many other devices also use, or a name that fits: `FlockCam`, `PigVision`, `FS-` and a number, `RWLS-`, or the brands Axon, WatchGuard and Genetec. Other things can have such names too. The looser names are new since 2.9.0, on the HEXDECK and on the C5 scanner.
 - Tap an entry to walk toward it with Signal Finder.
 - The board's own radio covers 2.4 GHz Wi-Fi and Bluetooth, and a C5 scanner with version 2.3 adds 5 GHz. The Tab5 needs the scanner for the Wi-Fi part. The T-Display-P4 hears only the Bluetooth part.
 - It only listens, and never connects to a camera. These cameras are mostly found in the US, sleep a lot and change over time, so an empty list does not mean there are none.
-- The signs come from the open-source [flock-you](https://github.com/colonelpanichacks/flock-you) project and the researchers it credits; see [credits](docs/credits.txt).
+- The signs come from the open-source [flock-you](https://github.com/colonelpanichacks/flock-you) project and the researchers it credits, and the looser names from [Scout](https://github.com/kernelpanic0x11/scout); see [credits](docs/credits.txt).
 
 ### Defense
 
