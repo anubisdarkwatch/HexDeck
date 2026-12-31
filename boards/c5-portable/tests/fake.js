@@ -36,7 +36,7 @@ exports.start=(dir,port=8130)=>{
   sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+crypto.createHash('sha1').update(q.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')+'\r\n\r\n');
   let buf=Buffer.alloc(0);sock.on('error',()=>{});sock.on('close',()=>{if(client===sock)client=null});
   sock.on('data',d=>{buf=Buffer.concat([buf,d]);for(;;){if(buf.length<6)return;let n=buf[1]&127,o=2;if(n===126){n=buf.readUInt16BE(2);o=4}if(buf.length<o+4+n)return;
-   const k=buf.subarray(o,o+4),b=Buffer.from(buf.subarray(o+4,o+4+n));for(let i=0;i<n;i++)b[i]^=k[i&3];const op=buf[0]&15;buf=buf.subarray(o+4+n);if(op===2&&n){if(b[0]===116){if(!ticket||b.subarray(1).toString()!==ticket)return sock.destroy();ticket='';client=sock;adverts=looking=false;status()}else if(client===sock)told(b)}if(op===8)sock.end()}})});
+   const k=buf.subarray(o,o+4),b=Buffer.from(buf.subarray(o+4,o+4+n));for(let i=0;i<n;i++)b[i]^=k[i&3];const op=buf[0]&15;buf=buf.subarray(o+4+n);if(op===2&&n){if(b[0]===116){if(!ticket||b.subarray(1).toString()!==ticket)return sock.destroy();ticket='';client=sock;adverts=looking=false;frame([68]);status()}else if(client===sock)told(b)}if(op===8)sock.end()}})});
  const timer=setInterval(()=>{status();slots.forEach((s,i)=>{if(s.paired&&s.link===2){say(i,`HXS1 HELLO ${s.name} 2.9.0 2.4+5 modes names cams wave fpv share`);if(s.mode==='SNIFF')say(i,'HXS1 STAT 6 40 0')}})},1000);
  const air=setInterval(()=>{if(adverts)frame([66,...advert([0xd0,1,2,3,4,5],true,-50,'1eff4c001219'+'00'.repeat(25)),...advert([0x10,0x7b,0x44,9,9,9],false,-62,'02010605094e696c65')])},300);
  server.listen(port);

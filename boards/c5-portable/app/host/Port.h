@@ -22,6 +22,7 @@ void clock(char *to,size_t n);                      // the phone's own date and 
 //   L  slot, the bytes a scanner sent
 //   S  three slots: paired, link, where, code (2), tries, lasted (2), rssi, address (6), type, name (12);
 //      then the scanners nearby, each: address (6), type, name (12), rssi
+//   D  it has a screen of its own, and wants d, n and v
 // To the C5:
 //   t  the ticket from GET /ticket, before anything else (page.html)
 //   b  1 on | 0 off             Bluetooth adverts
@@ -29,4 +30,5 @@ void clock(char *to,size_t n);                      // the phone's own date and 
 //   l  slot, a line for a scanner
 //   p  three slots: paired, address (6), type, name (12)
 //   k  1 | 0                    list the scanners nearby
+//   d  the open tool;  n  the survey list;  v  a spectrum, video or Zigbee levels: see Mirror.h
 namespace port { inline void tell(std::initializer_list<uint8_t> b) { std::vector<uint8_t> v(b); send(v.data(),v.size()); } }

@@ -12,17 +12,25 @@
 #include "Web.h"
 #include "Survey.h"
 #include "Version.h"
-#if defined(HEXPORTABLE_XIAO)
-constexpr char Board[]="XIAO ESP32C5";
+#include "Board.h"
+#if defined(HEXPORTABLE_TDONGLE)
+#include "Phone.h"
+ScanState state;
+void led(uint8_t r,uint8_t g,uint8_t b) {
+    auto out=[](uint8_t v) { for (int i=7;i>=0;--i) { digitalWrite(LedData,(v>>i)&1); digitalWrite(LedClock,HIGH); digitalWrite(LedClock,LOW); } };
+    for (int i=0;i<4;++i) out(0);
+    out(0xE0|4); out(b); out(g); out(r);
+    for (int i=0;i<4;++i) out(0xFF);
+}
+void ledBegin() { pinMode(LedClock,OUTPUT); pinMode(LedData,OUTPUT); }
+#elif defined(HEXPORTABLE_XIAO)
 void led(uint8_t r,uint8_t g,uint8_t b) { digitalWrite(27,(r|g|b)?HIGH:LOW); }
 void ledBegin() { pinMode(27,OUTPUT); }
 #else
-constexpr char Board[]="ESP32-C5";
 void led(uint8_t r,uint8_t g,uint8_t b) { rgbLedWrite(27,r,g,b); }
 void ledBegin() {}
 #endif
 namespace web { extern const char SetupPassword[]="hexdeck-setup"; }
-constexpr int BootButton=28;
 constexpr const char *Keys[]={"airlink","airlink2","airlink3"};
 namespace air=dualband::air;
 Preferences prefs;
@@ -46,8 +54,11 @@ void load() {
 }
 void setup() {
     Serial.begin(115200);
-    pinMode(BootButton,INPUT_PULLUP);
+    pinMode(ButtonPin,INPUT_PULLUP);
     ledBegin(); led(8,0,0);
+#if defined(HEXPORTABLE_TDONGLE)
+    phone::begin();
+#endif
     prefs.begin("hexportable",false);
     load();
     if (prefs.getString("pass",pass,sizeof(pass))>1 && frames::password(pass)) web::own=true;
@@ -70,6 +81,9 @@ void command(const frames::Bytes &f) {
     case 'w': survey::begin(f); break;
     case 'x': survey::halt(); break;
     case 'k': air::looking=f.size()>1 && f[1]; if (air::looking) { air::count=0; air::heard.clear(); } break;
+#if defined(HEXPORTABLE_TDONGLE)
+    case 'd': case 'n': case 'v': phone::heard(f.data(),f.size()); break;
+#endif
     case 'p': if (frames::pair(f.data(),f.size())) keep(); break;
     case 'l':
         if (f.size()>2 && f.size()<200 && f[1]<air::Slots) {
@@ -80,11 +94,29 @@ void command(const frames::Bytes &f) {
         break;
     }
 }
+// A new browser. With a screen of our own, ask it what it shows.
+void greet() {
+    Serial.printf("Browser connected. Free memory: %u, lowest %u\n",unsigned(ESP.getFreeHeap()),unsigned(ESP.getMinFreeHeap()));
+#if defined(HEXPORTABLE_TDONGLE)
+    phone::forget();
+    frames::Bytes f{'D'}; web::send(f);
+#endif
+}
+#if defined(HEXPORTABLE_TDONGLE)
+void show(uint32_t now,uint32_t held,bool saved) {
+    static uint32_t askedAt=0; static bool joined=false;
+    if (now-askedAt>=500) { askedAt=now; joined=WiFi.softAPgetStationNum()>0; }
+    int links=0;
+    for (auto &s:air::slots) links+=s.paired && s.link==air::Link::Up;
+    const bool sweeping=survey::running && !survey::one && survey::step<survey::many;
+    phone::tick({ssid,pass,web::own,joined,web::client>=0,saved,links,sweeping?survey::channels[survey::step]:0,held},now);
+}
+#endif
 void loop() {
     const uint32_t now=millis();
     static uint32_t statusAt=0, advertAt=0, pressedAt=0, restartAt=0;
     static bool served=false;
-    if (web::fresh.exchange(false)) { adverts=air::looking=false; survey::halt(); statusAt=now-1000; served=true; for (auto &s:air::slots) s.tail=s.head.load(); }
+    if (web::fresh.exchange(false)) { adverts=air::looking=false; survey::halt(); statusAt=now-1000; served=true; for (auto &s:air::slots) s.tail=s.head.load(); greet(); }
     if (served && web::client<0) { served=false; adverts=air::looking=false; survey::halt(); }
     frames::Bytes f;
     for (int i=0;i<16 && web::take(f);++i) command(f);
@@ -119,8 +151,16 @@ void loop() {
       if (web::wanted[0] && !restartAt) { prefs.putString("pass",web::wanted); memset(web::wanted,0,sizeof(web::wanted)); restartAt=now+1500; } }
     if (restartAt && int32_t(now-restartAt)>=0) ESP.restart();
     // BOOT held for 5 s: back to the first password, and the scanners are forgotten.
-    if (digitalRead(BootButton)) pressedAt=0;
+    if (digitalRead(ButtonPin)) {
+#if defined(HEXPORTABLE_TDONGLE)
+        if (pressedAt && now-pressedAt>30 && now-pressedAt<900) phone::press(now);
+#endif
+        pressedAt=0;
+    }
     else if (!pressedAt) pressedAt=now?now:1;
     else if (now-pressedAt>5000) { prefs.clear(); led(16,16,16); delay(1000); ESP.restart(); }
+#if defined(HEXPORTABLE_TDONGLE)
+    show(now,pressedAt?now-pressedAt:0,restartAt!=0);
+#endif
     delay(2);
 }

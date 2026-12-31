@@ -67,6 +67,9 @@ for name in ['Arsenal.h', 'Live.h', 'LongRange.h', 'Version.h']:
 for name in ['DualBand.h', 'Live.h', 'Arsenal.h', 'Version.h']:
     if (root / 'c5-portable/firmware/HexPortable' / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
         errors.append(f'c5-portable/{name} differs from esp32-8048s043')
+for name, home in [('Screen.h', 'c5-scanner/firmware/HexScanC5'), ('Scan.h', 'c5-scanner/firmware/HexScanC5'), ('C5Assets.h', 'c5-scanner/firmware/HexScanC5'), ('Qr.h', 'crowpanel-p4/' + str(fw))]:
+    if (root / 'c5-portable/firmware/HexPortable' / name).read_bytes() != (root / home / name).read_bytes():
+        errors.append(f'c5-portable/{name} differs from {home}')
 if (root / 'c5-portable/firmware/HexPortable/AirLink.h').read_bytes() != (root / 'crowpanel-p4' / fw / 'AirLink.h').read_bytes():
     errors.append('c5-portable/AirLink.h differs from crowpanel-p4')
 if (root / 'h2-module/firmware/HexRadioH2/Mesh154.h').read_bytes() != (root / 'c5-scanner/firmware/HexScanC5/Mesh154.h').read_bytes():

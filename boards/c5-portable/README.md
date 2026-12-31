@@ -1,8 +1,8 @@
 # HEXDECK portable C5 (prototype)
 
-An ESP32-C5 board on a power bank becomes a pocket HEXDECK without a screen of its own. It opens a Wi-Fi network, and the phone, tablet or laptop that joins it shows the full HEXDECK in the browser. Nothing is installed on the phone and no internet is needed.
+An ESP32-C5 board on a power bank becomes a pocket HEXDECK that needs no big screen. It opens a Wi-Fi network, and the phone, tablet or laptop that joins it shows the full HEXDECK in the browser. Nothing is installed on the phone and no internet is needed.
 
-**Prototype.** It compiles, and the app passes tests in a real browser with a made-up C5. It has not run on hardware yet and is not in the web installer.
+**Prototype.** It works on a Waveshare ESP32-C5-Zero: the page, the first password, and finding scanners. The T-Dongle version has not run on hardware yet. Neither is in the web installer.
 
 The browser runs the same `main.cpp` as the other boards, compiled to WebAssembly. The C5 only does the radio work and passes on what it hears.
 
@@ -12,6 +12,7 @@ The browser runs the same `main.cpp` as the other boards, compiled to WebAssembl
 |---|---|---|
 | Waveshare ESP32-C5-Zero, Espressif ESP32-C5-DevKitC-1, similar 4 MB boards | `./build.sh devkit` | 4 MB |
 | Seeed Studio XIAO ESP32C5 | `./build.sh xiao` | 8 MB |
+| LilyGO T-Dongle-C5, uses its screen | `./build.sh tdongle` | 16 MB |
 
 ## First start
 
@@ -23,6 +24,17 @@ The browser runs the same `main.cpp` as the other boards, compiled to WebAssembl
 The first password is the same on every board, so do this at home, not in a crowd. HEXDECK does not open until you have your own.
 
 Hold **BOOT** for 5 seconds to go back to the first password. That also forgets paired scanners.
+
+## The T-Dongle's screen
+
+Any USB-A power bank or charger powers the dongle. Its screen first shows a code that joins the phone to the Wi-Fi network, then one that opens the page. After that it follows the phone: channel bars and the strongest networks for a survey, a radar for the alarms, the strength of the followed signal, the spectrum, video and Zigbee. The red squares are linked scanners.
+
+**BOOT**, pressed briefly:
+
+- while it waits for a phone: shows the login code with your own password for 20 seconds. Whoever sees it can join.
+- on a finished survey: bars or the list of the strongest.
+
+Holding it shows how long until everything is forgotten.
 
 ## One C5 or several
 
@@ -51,7 +63,7 @@ Network Tools and LAN Scan stay off, because the C5 runs its own network and joi
 |---|---|
 | `app/` | The browser app: stand-ins for the hardware around the Sunton S3 `main.cpp`. `app/build.sh` needs [Emscripten](https://emscripten.org/) and writes `firmware/HexPortable/App.h`, which is kept in Git. |
 | `firmware/HexPortable/` | The C5's side: the network, the web server, surveys, Bluetooth, and the links to scanners. |
-| `tests/` | `run.sh` checks the frames between both sides and runs the app in Chromium against `fake.js`. |
+| `tests/` | `run.sh` checks the frames between both sides and runs the app in Chromium against `fake.js`. It also draws the T-Dongle's screen. |
 
 After a change to the shared sources, run `app/build.sh`, or the browser keeps the older app. To look at the app without a C5: `app/build.sh /tmp/app && node tests/fake.js /tmp/app`, then open `http://localhost:8130/`.
 

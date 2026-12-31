@@ -1,6 +1,6 @@
 // Runs the app in Chromium against fake.js. node browser.js <app directory> [picture directory]
 // Needs Playwright.
-const {chromium}=require('playwright'),assert=require('assert'),fake=require('./fake.js');
+const {chromium}=require('playwright'),assert=require('assert'),fs=require('fs'),path=require('path'),fake=require('./fake.js');
 (async()=>{
  const [,,dir,out]=process.argv,c5=fake.start(dir,8130),b=await chromium.launch();
  const p=await b.newPage({viewport:{width:1280,height:720}}),errors=[];
@@ -28,6 +28,8 @@ const {chromium}=require('playwright'),assert=require('assert'),fake=require('./
  await tap(700,450);await tap(200,130,900);await tap(300,450,900);await shot('9f-network');
  // The connection breaks and comes back.
  c5.cut();await wait(500);await shot('10-cut');await wait(2500);assert(await p.locator('#note').isHidden(),'back again');
+ const shown=c5.log.filter(f=>'dnv'.includes(String.fromCharCode(f[0])));fs.writeFileSync(path.join(dir,'shown.txt'),shown.map(f=>f.toString('hex')).join('\n')+'\n');
+ assert(shown.every(f=>f.length<=1024)&&shown.some(f=>/WI-FI SURVEY/.test(f))&&shown.some(f=>f[0]===110&&/Pharaoh 5G/.test(f))&&shown.some(f=>/SIGNAL FINDER/.test(f)),'told what the app shows');
  const v=await b.newPage({viewport:{width:390,height:780},deviceScaleFactor:2});if(out){c5.cut();await v.goto('http://localhost:8130/');await v.waitForTimeout(7000);await v.screenshot({path:`${out}/11-upright.png`})}
  assert.deepEqual(errors.filter(e=>!/WebSocket/.test(e)),[]);
  console.log('browser app ok');await b.close();c5.stop();process.exit(0);

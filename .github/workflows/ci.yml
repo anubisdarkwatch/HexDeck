@@ -142,6 +142,11 @@ jobs:
             sketch: boards/c5-portable/firmware/HexPortable
             fqbn: esp32:esp32:esp32c5:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=huge_app
             flags: -DHEXDECK_LINK_AIR
+          - name: Portable C5 T-Dongle-C5
+            core: 3.3.13
+            sketch: boards/c5-portable/firmware/HexPortable
+            fqbn: esp32:esp32:esp32c5:CDCOnBoot=cdc,FlashSize=16M,PartitionScheme=huge_app,PSRAM=enabled
+            flags: -DHEXPORTABLE_TDONGLE -DHEXDECK_LINK_AIR
           - name: Portable C5 XIAO ESP32C5
             core: 3.3.13
             sketch: boards/c5-portable/firmware/HexPortable

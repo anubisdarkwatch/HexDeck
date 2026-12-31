@@ -1,6 +1,7 @@
 // HEXDECK in a browser, with a portable C5 as its radio: the firmware's own
 // main.cpp (ESP32-8048S043) on stand-ins for the hardware. See build.sh.
 #include "main.cpp"
+#include "Mirror.h"
 // A frame from the C5.
 void received(const uint8_t *p,size_t n) {
     if (!n) return;
@@ -9,11 +10,12 @@ void received(const uint8_t *p,size_t n) {
     case 'w': case 'W': WiFi.heard(p,n); break;
     case 'L': airlink::words(p,n); break;
     case 'S': airlink::status(p,n); break;
+    case 'D': mirror::begin(); break;
     }
 }
 // The WebSocket opened or closed. A new one starts with nothing asked for.
 void connection(bool up) {
-    if (up) ble::want(); else { airlink::lost(); WiFi.lost(); }
+    if (up) ble::want(); else { mirror::end(); airlink::lost(); WiFi.lost(); }
 }
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -41,6 +43,6 @@ EMSCRIPTEN_KEEPALIVE void app_connection(int up) { connection(up); }
 int main() {
     srand(unsigned(emscripten_random()*2e9f));
     setup();
-    for (;;) loop();
+    for (;;) { loop(); mirror::tick(millis()); }
 }
 #endif

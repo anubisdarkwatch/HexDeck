@@ -148,6 +148,7 @@ void rain(int strength,uint32_t frame) {
 }
 
 // ---- intro ----
+const char *introLine="DUAL-BAND SCANNER";
 void intro(uint32_t t,uint32_t frame) {
     // t: ms since the intro began, 0..3200
     int rainStrength=t<2600 ? 200 : 200*(3200-(int)t)/600;
@@ -170,7 +171,7 @@ void intro(uint32_t t,uint32_t frame) {
     // Leading edge spark while the wordmark wipes in.
     if (wipe>=0 && wipe<m.w) fill(x0+wipe,y0-2,1,m.h+4,Gold,180);
     if (t>1500) {
-        const char *sub="DUAL-BAND SCANNER";
+        const char *sub=introLine;
         int n=std::min((int)strlen(sub),(int)(t-1500)/45);
         char buf[24]; memcpy(buf,sub,n); buf[n]=0;
         fill(0,y0+m.h+5,W,13,Black,210);
@@ -289,25 +290,25 @@ void live(uint32_t now,uint32_t frame) {
 }
 
 // ---- strongest list ----
-void strongest(uint32_t now,uint32_t frame) {
+void strongest(uint32_t now,uint32_t frame,const char *title="STRONGEST",const char *unit="APs") {
     rain(40,frame);
-    text(2,0,"STRONGEST",assets::tiny,Gold);
+    text(2,0,title,assets::tiny,Gold);
     char buf[16];
-    snprintf(buf,sizeof(buf),"%d APs",state.count);
+    snprintf(buf,sizeof(buf),"%d %s",state.count,unit);
     text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Dim);
     fill(0,11,W,1,DarkGold);
     for (int i=0;i<std::min(state.count,5);++i) {
         const Net &n=state.nets[i];
         int y=13+i*13;
-        bool five=n.channel>14;
+        bool five=n.channel>14, bt=!n.channel;      // channel 0: Bluetooth
         fill(2,y+1,15,10,five ? Red : Gold);
-        text(five ? 6 : 3,y,five ? "5" : "2.4",assets::tiny,Black);
+        text(five ? 6 : bt ? 5 : 3,y,five ? "5" : bt ? "BT" : "2.4",assets::tiny,Black);
         clipRight=112;
         text(21,y,n.ssid[0] ? n.ssid : "<hidden>",assets::tiny,Light);
         clipRight=W;
-        int strength=std::max(0,std::min(36,(n.rssi+95)*36/60));
-        fill(116,y+3,36,6,DeepRed);
-        fill(116,y+3,strength,6,mix(Red,Gold,strength*7));
+        int strength=std::max(0,std::min(22,(n.rssi+95)*22/60));
+        fill(116,y+3,22,6,DeepRed);
+        fill(116,y+3,strength,6,mix(Red,Gold,strength*11));
         snprintf(buf,sizeof(buf),"%d",n.rssi);
         text(W-2-width(assets::tiny,buf),y,buf,assets::tiny,Light);
     }
@@ -393,6 +394,39 @@ void obelisks(uint32_t now) {
     if (state.videoMhz) text(2,68,sure?(state.videoLines==52?"ANALOG VIDEO, NTSC":"ANALOG VIDEO, PAL"):"Steady wide signal",assets::tiny,sure?Red:Dim);
     else { text(2,68,"5500",assets::tiny,Dim); text(W-2-width(assets::tiny,"5885 MHz"),68,"5885 MHz",assets::tiny,Dim); }
 }
+// Energy on the 16 Zigbee channels.
+void honeycomb() {
+    char buf[32];
+    constexpr int Base=64, Tall=46;
+    static float shown154[16];
+    for (int i=0;i<16;++i) {
+        float target=std::max(0,std::min(Tall,(state.level[i]+100)*Tall/60));
+        shown154[i]+=(target-shown154[i])*.15f;
+        int x=5+i*9.5f, h=int(shown154[i]);
+        bool here=state.channel==11+i;
+        for (int j=0;j<Tall;j+=3) fill(x,Base-j-1,7,2,j<h?mix(Red,Gold,j*255/Tall):DeepRed,j<h?255:here?200:80);
+    }
+    snprintf(buf,sizeof(buf),"%d network%s",state.meshCount,state.meshCount==1?"":"s");
+    text(2,67,buf,assets::tiny,Light);
+    snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
+    text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
+}
+// The strength of the one radio that is being followed.
+void needle() {
+    char buf[32];
+    int rssi=state.trackRssi;
+    static float at=0;
+    float target=rssi<=-128 ? 0 : std::max(0.f,std::min(1.f,(rssi+95)/60.f));
+    at+=(target-at)*.12f;
+    for (int i=0;i<30;++i) {
+        float p=i/29.f;
+        int h=5+int(p*p*22);
+        fill(5+i*5,72-h,3,h,p<=at?mix(Red,Gold,int(p*255)):DeepRed,p<=at?255:120);
+    }
+    if (rssi<=-128) strcpy(buf,"--"); else snprintf(buf,sizeof(buf),"%d",rssi);
+    int x=text(6,16,buf,assets::big,Light);
+    text(x+4,27,"dBm",assets::tiny,Dim);
+}
 void listening(uint32_t now,uint32_t frame) {
     rain(40,frame);
     static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH",
@@ -402,39 +436,10 @@ void listening(uint32_t now,uint32_t frame) {
     snprintf(buf,sizeof(buf),"CH %u",state.channel);
     text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Red);
     fill(0,11,W,1,DarkGold);
-    if (state.mode==Mode::Zigbee) {
-        constexpr int Base=64, Tall=46;
-        static float shown154[16];
-        for (int i=0;i<16;++i) {
-            float target=std::max(0,std::min(Tall,(state.level[i]+100)*Tall/60));
-            shown154[i]+=(target-shown154[i])*.15f;
-            int x=5+i*9.5f, h=int(shown154[i]);
-            bool here=state.channel==11+i;
-            for (int j=0;j<Tall;j+=3) fill(x,Base-j-1,7,2,j<h?mix(Red,Gold,j*255/Tall):DeepRed,j<h?255:here?200:80);
-        }
-        snprintf(buf,sizeof(buf),"%d network%s",state.meshCount,state.meshCount==1?"":"s");
-        text(2,67,buf,assets::tiny,Light);
-        snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
-        text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
-        return;
-    }
+    if (state.mode==Mode::Zigbee) { honeycomb(); return; }
     if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { waterfall(); return; }
     if (state.mode==Mode::Video) { obelisks(now); return; }
-    if (state.mode==Mode::Track) {
-        int rssi=state.trackRssi;
-        static float needle=0;
-        float target=rssi<=-128 ? 0 : std::max(0.f,std::min(1.f,(rssi+95)/60.f));
-        needle+=(target-needle)*.12f;
-        for (int i=0;i<30;++i) {
-            float p=i/29.f;
-            int h=5+int(p*p*22);
-            fill(5+i*5,72-h,3,h,p<=needle?mix(Red,Gold,int(p*255)):DeepRed,p<=needle?255:120);
-        }
-        if (rssi<=-128) strcpy(buf,"--"); else snprintf(buf,sizeof(buf),"%d",rssi);
-        int x=text(6,16,buf,assets::big,Light);
-        text(x+4,27,"dBm",assets::tiny,Dim);
-        return;
-    }
+    if (state.mode==Mode::Track) { needle(); return; }
     radar(now);
     if (state.mode==Mode::Names || state.mode==Mode::Names5) {
         text(76,16,"LISTENING",assets::tiny,Light);
