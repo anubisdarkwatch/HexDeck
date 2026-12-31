@@ -23,6 +23,7 @@ void clock(char *to,size_t n);                      // the phone's own date and 
 //   S  three slots: paired, link, where, code (2), tries, lasted (2), rssi, address (6), type, name (12);
 //      then the scanners nearby, each: address (6), type, name (12), rssi
 // To the C5:
+//   t  the ticket from GET /ticket, before anything else (page.html)
 //   b  1 on | 0 off             Bluetooth adverts
 //   w  channel or 0, ms (2), 1 only this one | 0, address (6)     a Wi-Fi survey;  x  stops it
 //   l  slot, a line for a scanner

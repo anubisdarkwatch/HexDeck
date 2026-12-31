@@ -25,13 +25,16 @@ const Hex={
  save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 };
 let heard=0;
-function connect(){
+const lost=()=>{say('Looking for the C5. Is this device still on its Wi-Fi?');setTimeout(connect,1500)};
+async function connect(){
+ let ticket;
+ try{const r=await fetch('/ticket',{headers:{'X-HexDeck':'1'},cache:'no-store',signal:AbortSignal.timeout?.(5000)});if(!r.ok)throw 0;ticket=await r.text()}catch(x){lost();return}
  const s=new WebSocket('ws://'+location.host+'/link');s.binaryType='arraybuffer';ws=s;heard=Date.now();
- s.onopen=()=>{say('');heard=Date.now();Module._app_connection(1)};
+ s.onopen=()=>{s.send(new TextEncoder().encode('t'+ticket));say('');heard=Date.now();Module._app_connection(1)};
  s.onmessage=e=>{heard=Date.now();const b=new Uint8Array(e.data),p=Module._malloc(b.length);Module.HEAPU8.set(b,p);Module._app_received(p,b.length);Module._free(p)};
  s.onclose=e=>{if(ws!==s)return;ws=null;Module._app_connection(0);
   if(e.code===4000||e.reason==='taken'){say('Another device took over. Tap to take it back.');ready=false;canvas.addEventListener('pointerdown',()=>{ready=true;connect()},{once:true});return}
-  say('Looking for the C5. Is this device still on its Wi-Fi?');setTimeout(connect,1500)};
+  lost()};
 }
 setInterval(()=>{if(ws&&Date.now()-heard>9000)ws.close()},1000);
 canvas.addEventListener('pointerdown',e=>{e.preventDefault();if(!ready)return;const r=canvas.getBoundingClientRect();Module._app_touch((e.clientX-r.left)*1280/r.width|0,(e.clientY-r.top)*720/r.height|0)});

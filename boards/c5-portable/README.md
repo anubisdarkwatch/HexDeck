@@ -43,7 +43,7 @@ Network Tools and LAN Scan stay off, because the C5 runs its own network and joi
 
 - The network uses WPA2 with your password. The page itself is plain HTTP, so whoever knows the password could also listen in.
 - One browser is in charge at a time. A new one takes over, and the old one says so.
-- Requests from other websites that are open on the phone are refused.
+- Requests from other websites that are open on the phone are refused. The page first asks for a one-time ticket, and the C5 answers no connection without it.
 
 ## How it is built
 
