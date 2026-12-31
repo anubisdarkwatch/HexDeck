@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <esp_http_server.h>
 #include <esp_random.h>
+#include <sys/select.h>
 #include <atomic>
 #include <deque>
 #include <mutex>
@@ -125,7 +126,7 @@ inline bool begin() {
     snprintf(tag,sizeof(tag),"\"%08lx\"",(unsigned long)h);
     httpd_config_t c=HTTPD_DEFAULT_CONFIG();
     c.stack_size=8192; c.max_open_sockets=7; c.close_fn=gone;
-    c.recv_wait_timeout=3; c.send_wait_timeout=3;
+    c.recv_wait_timeout=3; c.send_wait_timeout=8;
     c.keep_alive_enable=true; c.keep_alive_idle=5; c.keep_alive_interval=3; c.keep_alive_count=3;
     if (httpd_start(&server,&c)!=ESP_OK) return false;
     const char *paths[]={"/","/app.js","/app.wasm"};
@@ -140,6 +141,15 @@ inline bool take(frames::Bytes &b) {
     if (inbox.empty()) return false;
     b=std::move(inbox.front()); inbox.pop_front();
     return true;
+}
+// Is the browser keeping up? If not, what can wait or be left out should not
+// hold up loop(), or end the connection over a short gap in the Wi-Fi.
+inline bool room() {
+    const int fd=client;
+    if (fd<0) return false;
+    fd_set out; FD_ZERO(&out); FD_SET(fd,&out);
+    timeval none{};
+    return select(fd+1,nullptr,&out,nullptr,&none)==1;
 }
 inline void send(frames::Bytes &b) {
     const int fd=client;

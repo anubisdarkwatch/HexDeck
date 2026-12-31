@@ -35,7 +35,7 @@ Any USB-A power bank or charger powers the dongle. Its screen first shows a code
 - while it waits for a phone: shows the login code with your own password for 20 seconds. Whoever sees it can join.
 - on a finished survey: bars or the list of the strongest.
 
-The bottom line of the codes also tells how joining goes: `P` phones that looked around, `J` joined, `X` failed the password check, then `R` how the chip started, `W` why the last phone left, and the least free memory.
+The bottom line of the codes also tells how joining goes: `P` phones that looked around, `J` joined, `X` failed the password check (`C`, times a page connected, once one has), then `R` how the chip started, `W` why the last phone left, and the least free memory. After a dropped connection it also shows below PHONE CONNECTED.
 
 Holding it shows how long until everything is forgotten.
 

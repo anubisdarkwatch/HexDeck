@@ -686,10 +686,10 @@ void draw(uint32_t now,bool text) {
     double far=500;
     if (here) for (int i=0;i<count;++i) if (list[i].located) far=std::max(far,arsenal::distance(g.lat,g.lon,list[i].lat,list[i].lon));
     fx::Blip b[Max];
-    int trouble=0;
+    int trouble=0, doubted=0;
     for (int i=0;i<count;++i) {
         auto &d=list[i];
-        trouble+=d.emergency;
+        trouble+=d.emergency; doubted+=d.emergency && d.spoof;
         b[i]=here && d.located
             ? compass(arsenal::bearing(g.lat,g.lon,d.lat,d.lon),arsenal::distance(g.lat,g.lon,d.lat,d.lon)/far,d.emergency || d.spoof?red:gold,true)
             : blip(d.mac,6,arsenal::range(d.rssi),d.emergency || d.spoof?red:gold,d.airborne || d.emergency);
@@ -703,7 +703,9 @@ void draw(uint32_t now,bool text) {
     }
     char s[60],far1[12];
     distanceText(far1,sizeof(far1),far);
-    if (trouble) snprintf(s,sizeof(s),Tight?"%d in EMERGENCY":trouble==1?"%d drone reports an EMERGENCY":"%d drones report an EMERGENCY",trouble);
+    // An emergency always leads, also a doubtful one.
+    if (trouble && doubted==trouble) snprintf(s,sizeof(s),Tight?"%d SOS: spoof?":"%d EMERGENCY, but possibly a spoof",trouble);
+    else if (trouble) snprintf(s,sizeof(s),Tight?"%d in EMERGENCY":trouble==1?"%d drone reports an EMERGENCY":"%d drones report an EMERGENCY",trouble);
     else if (alike) snprintf(s,sizeof(s),Tight?"%d alike: spoof?":"%d equally strong: possible spoof",alike);
     else if (made) snprintf(s,sizeof(s),Tight?"%d too strong: spoof?":"%d too strong for its place: spoof?",made);
     else if (here) snprintf(s,sizeof(s),Tight?"%d heard, edge %s":"%d heard. North up, edge %s",count,far1);
@@ -730,7 +732,7 @@ void draw(uint32_t now,bool text) {
             if (d.text[0]) snprintf(c.note,sizeof(c.note),"\"%s\"",d.text);
             else snprintf(c.note,sizeof(c.note),Tight?"No message  %s":"No message. Heard over %s",(Tight?brief:how)[d.link]);
         } else if (d.emergency) {
-            snprintf(c.note,sizeof(c.note),Tight?"SOS %s":"EMERGENCY  %s",d.text);
+            snprintf(c.note,sizeof(c.note),Tight?"SOS %s%s":"EMERGENCY  %s%s",d.spoof?Tight?"spoof? ":"Spoof?  ":"",d.text);
         } else {
             char where[24]="",part[12];
             if (here && d.located) {

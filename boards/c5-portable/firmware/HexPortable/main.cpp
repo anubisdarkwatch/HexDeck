@@ -9,6 +9,7 @@
 // lines are only passed on, so they get small buffers.
 #define HEXDECK_LINK_RING 4096
 #define HEXSCREEN_HEAP
+#define HEXDECK_LOOK_EVERY 112         // 70 ms, see Radio.h
 #include <WiFi.h>
 #include "Radio.h"
 #include "DualBand.h"
@@ -41,8 +42,9 @@ namespace air=dualband::air;
 Preferences prefs;
 char ssid[24], pass[64];
 bool adverts=false;
-std::atomic<int> leftWhy{0};           // Wi-Fi's reason for the last phone that left, 0 after one has joined
+std::atomic<int> leftWhy{0};           // Wi-Fi's reason for the last phone that left
 std::atomic<unsigned> asked{0}, came{0}, refused{0};     // phones: looked for us, joined, failed the password check
+unsigned opened=0;                     // times that a page connected
 unsigned lowest() { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT); }
 
 void keep() {
@@ -85,7 +87,7 @@ void setup() {
         if (id==WIFI_EVENT_AP_WRONG_PASSWORD) { ++refused; Serial.println("Phone failed the password check"); }
     },nullptr);
     WiFi.onEvent([](arduino_event_id_t id,arduino_event_info_t info) {
-        if (id==ARDUINO_EVENT_WIFI_AP_STACONNECTED) { leftWhy=0; ++came; Serial.println("Phone joined"); }
+        if (id==ARDUINO_EVENT_WIFI_AP_STACONNECTED) { ++came; Serial.println("Phone joined"); }
         if (id==ARDUINO_EVENT_WIFI_AP_STADISCONNECTED) { leftWhy=info.wifi_ap_stadisconnected.reason; Serial.printf("Phone left, reason %d. Lowest free memory: %u\n",int(leftWhy),lowest()); }
     });
     const bool on=WiFi.softAP(ssid,pass,6,0,4);
@@ -124,6 +126,7 @@ void command(const frames::Bytes &f) {
 }
 // A new browser. With a screen of our own, ask it what it shows.
 void greet() {
+    ++opened;
     radio::begin(radio::bt);               // does nothing if it runs already
     Serial.printf("Browser connected. Lowest free memory: %u\n",lowest());
 #if defined(HEXPORTABLE_TDONGLE)
@@ -136,17 +139,19 @@ void show(uint32_t now,uint32_t held,bool saved) {
     static uint32_t askedAt=0; static bool joined=false;
     if (now-askedAt>=500) { askedAt=now; joined=WiFi.softAPgetStationNum()>0; }
     // The bottom line of the codes takes turns: Phones that looked around, Joined,
-    // eXcluded by the password; how the chip started (Reset), Why the last one left, least free memory.
+    // Connected pages or, before the first, those eXcluded by the password; how the chip started (Reset), Why the last one left, least free memory.
     static char why[24]="";
     switch (now/3000%3) {
     case 0: why[0]=0; break;
-    case 1: snprintf(why,sizeof(why),"P%u J%u X%u",asked%1000,came%100,refused%100); break;
+    case 1: snprintf(why,sizeof(why),"P%u J%u %c%u",asked%1000,came%100,opened?'C':'X',(opened?opened:unsigned(refused))%100); break;
     default: snprintf(why,sizeof(why),"R%d W%d %uk",int(esp_reset_reason()),int(leftWhy),lowest()/1024);
     }
+    const bool here=web::client>=0 && joined;       // a phone that left may still count as a client for a while
+    if (here && came<2 && opened<2) why[0]=0;       // nothing went wrong
     int links=0;
     for (auto &s:air::slots) links+=s.paired && s.link==air::Link::Up;
     const bool sweeping=survey::running && !survey::one && survey::step<survey::many;
-    phone::tick({ssid,pass,web::own,joined,web::client>=0,saved,links,sweeping?survey::channels[survey::step]:0,held,why},now);
+    phone::tick({ssid,pass,web::own,joined,here,saved,links,sweeping?survey::channels[survey::step]:0,held,why},now);
 }
 #endif
 void loop() {
@@ -164,7 +169,7 @@ void loop() {
     // The scanners' lines, as they come.
     for (int i=0;i<air::Slots;++i) {
         auto &s=air::slots[i];
-        if (s.head==s.tail) continue;
+        if (s.head==s.tail || !web::room()) continue;
         f.assign({'L',uint8_t(i)});
         for (int c;f.size()<1200 && (c=s.read())>=0;) f.push_back(c);
         web::send(f);
@@ -174,11 +179,11 @@ void loop() {
         ble::Heard h;
         f.assign({'B'});
         while (f.size()<1200 && ble::adverts.take(h)) frames::advert(f,h);
-        if (f.size()>1) web::send(f);
+        if (f.size()>1 && web::room()) web::send(f);       // or they are lost: more will come
     }
     if (now-statusAt>=1000) {
         statusAt=now;
-        f=frames::status(); web::send(f);
+        f=frames::status(); if (web::room()) web::send(f);
         if (!web::own) led((now/1000)&1?16:0,0,0);      // red, blinking: waits for a password
         else if (web::client>=0) led(10,6,0);           // gold: a browser is here
         else led(4,0,0);

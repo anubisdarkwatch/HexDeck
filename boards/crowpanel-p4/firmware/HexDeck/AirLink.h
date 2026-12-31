@@ -15,6 +15,10 @@
 #include "Radio.h"
 #include "DualBand.h"
 
+// How often the radio looks for a scanner, in 0.625 ms.
+#ifndef HEXDECK_LOOK_EVERY
+#define HEXDECK_LOOK_EVERY 160
+#endif
 namespace airlink {
 namespace air=dualband::air;
 enum class Step : uint8_t { Idle, Connecting, Finding, Up };
@@ -134,7 +138,7 @@ inline bool dial(Peer &p,uint32_t now,uint8_t own) {
     ble_addr_t to{};
     to.type=p.target.type; memcpy(to.val,p.target.mac,6);
     ble_gap_conn_params c{};
-    c.scan_itvl=160; c.scan_window=air::looking?120:56;      // a third of the time, so Wi-Fi keeps working
+    c.scan_itvl=HEXDECK_LOOK_EVERY; c.scan_window=HEXDECK_LOOK_EVERY*(air::looking?120:56)/160;      // a third of the time, so Wi-Fi keeps working
     c.itvl_min=24; c.itvl_max=40;            // 30 to 50 ms
     c.supervision_timeout=800;               // 8 s: the scanner's radio is often on Wi-Fi
     p.hungUp=false; p.greetedAt=0;
@@ -212,7 +216,7 @@ inline void tick(uint32_t now,bool free,const char *name) {
         if (who==air::Slots) {                   // the pairing screen: list who is near
             if (!room) continue;
             ble_gap_disc_params d{};
-            d.passive=1; d.itvl=160; d.window=120;
+            d.passive=1; d.itvl=HEXDECK_LOOK_EVERY; d.window=HEXDECK_LOOK_EVERY*120/160;
             seekAt=now; seeking=true;
             if (ble_gap_disc(own,BLE_HS_FOREVER,&d,seen,nullptr)) { seeking=false; restUntil=now+1000; }
         } else {

@@ -196,6 +196,7 @@ inline void mirror(const Now &c,uint32_t now,uint32_t frame) {
         centred(42,told.title[0]?told.title:"PHONE CONNECTED",assets::small,Gold);
         if (c.links) { char s[32]; snprintf(s,sizeof(s),"%d scanner%s linked",c.links,c.links==1?"":"s"); centred(60,s,assets::tiny,Light); }
         else centred(60,"2.4 + 5 GHz + Bluetooth",assets::tiny,Light);
+        if (c.why[0]) centred(70,c.why,assets::tiny,Dim);
         return;
     default: break;
     }

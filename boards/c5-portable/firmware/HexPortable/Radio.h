@@ -32,7 +32,9 @@ inline int hear(ble_gap_event *event,void *) {
     adverts.put(h);
     return 0;
 }
-// Listens half of the time: the browser's Wi-Fi needs the same radio.
+// Listens a third of the time: the browser's Wi-Fi needs the same radio. Its
+// beacon goes out every 102.4 ms, so listening every 100 ms would cover it for
+// seconds on end, and phones leave a network they no longer hear.
 inline bool listen() {
     if (listening) return true;
     if (radio::bt.status!=radio::State::Ready || !ble_hs_synced()) return false;
@@ -40,7 +42,7 @@ inline bool listen() {
     uint8_t type=0;
     if (ble_hs_id_infer_auto(0,&type)) return false;
     ble_gap_disc_params p{};
-    p.passive=1; p.itvl=160; p.window=80;
+    p.passive=1; p.itvl=HEXDECK_LOOK_EVERY; p.window=HEXDECK_LOOK_EVERY/3;
     adverts.clear();
     listening=ble_gap_disc(type,BLE_HS_FOREVER,&p,hear,nullptr)==0;
     return listening;

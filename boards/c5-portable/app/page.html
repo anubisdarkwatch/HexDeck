@@ -36,7 +36,7 @@ async function connect(){
   if(e.code===4000||e.reason==='taken'){say('Another device took over. Tap to take it back.');ready=false;canvas.addEventListener('pointerdown',()=>{ready=true;connect()},{once:true});return}
   lost()};
 }
-setInterval(()=>{if(ws&&Date.now()-heard>9000)ws.close()},1000);
+setInterval(()=>{if(ws&&Date.now()-heard>15000)ws.close()},1000);
 canvas.addEventListener('pointerdown',e=>{e.preventDefault();if(!ready)return;const r=canvas.getBoundingClientRect();Module._app_touch((e.clientX-r.left)*1280/r.width|0,(e.clientY-r.top)*720/r.height|0)});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 var Module={onRuntimeInitialized(){ready=true;connect()},onAbort(){say('HEXDECK stopped. Reload the page.')},locateFile:f=>f};

@@ -117,6 +117,10 @@ static void scenes(std::function<void(const char*)> shoot) {
     run(900); assert(tools::drone::count==8 && tools::drone::alike==8 && tools::warnings==1); shoot("drone-spoof");
     for (int i=0;i<8;++i) assert(tools::drone::list[i].mac[0]==i*31);       // the order they came in
 
+    // One of them reports an emergency: first in the list, and still doubted
+    { live::Rid r{}; for (int i=0;i<6;++i) r.mac[i]=5*31+i*7; r.rssi=-48; r.link=live::Wifi; r.message[0]=0x12; r.message[1]=0x30; live::rids.put(r); }
+    run(900); assert(tools::drone::list[tools::drone::order[0]].emergency && tools::drone::list[5].spoof && tools::warnings==2); shoot("drone-spoof-sos");
+
     // Crowd Alarm: nobody, a street, a flood of popups, and after it
     tools::crowd::open(); run(2500); shoot("crowd-empty");
     auto passer=[&](uint32_t who,int rssi,bool asks) {
