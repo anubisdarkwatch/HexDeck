@@ -19,7 +19,7 @@ identical = {
                                      'Makers.h', 'Ward.h', 'Demo.h', 'LongRange.h', 'Join.h']]
                     + ['tests/advertisement.cpp', 'tests/watch.cpp', 'tests/storage.py', 'tests/dualband.cpp',
                        'tests/arsenal.cpp', 'tests/ward.cpp', 'tests/join.cpp', 'tests/ota.cpp', 'tests/boot.cpp'],
-    ('tab5', 'crowpanel-p4'): [fw + 'AirLink.h'],
+    ('tab5', 'crowpanel-p4'): [fw + 'AirLink.h', fw + 'Qr.h', fw + 'WebPage.h', fw + 'WebUi.h', fw + 'WebScreen.h'],
     ('lilygo-p4', 'esp32-8048s043', 'crowpanel-p4', 'sticky'): [fw + 'partitions.csv', fw + 'Keys.h', 'tests/run.sh'],
     # The CrowPanel and the Sticky have the same 800 x 480 panel format and touch chip as the Suntons.
     ('esp32-8048s043', 'crowpanel-p4', 'sticky'): [fw + 'S3Geometry.h', fw + 'Darkwatch.h', 'tests/panel.cpp'],
@@ -64,6 +64,11 @@ for name in ['Arsenal.h', 'Live.h', 'LongRange.h']:
 for name in ['Arsenal.h', 'Live.h', 'LongRange.h', 'Version.h']:
     if (root / 'h2-module/firmware/HexRadioH2' / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
         errors.append(f'h2-module/{name} differs from esp32-8048s043')
+for name in ['DualBand.h', 'Live.h', 'Arsenal.h', 'Version.h']:
+    if (root / 'c5-portable/firmware/HexPortable' / name).read_bytes() != (root / 'esp32-8048s043' / fw / name).read_bytes():
+        errors.append(f'c5-portable/{name} differs from esp32-8048s043')
+if (root / 'c5-portable/firmware/HexPortable/AirLink.h').read_bytes() != (root / 'crowpanel-p4' / fw / 'AirLink.h').read_bytes():
+    errors.append('c5-portable/AirLink.h differs from crowpanel-p4')
 if (root / 'h2-module/firmware/HexRadioH2/Mesh154.h').read_bytes() != (root / 'c5-scanner/firmware/HexScanC5/Mesh154.h').read_bytes():
     errors.append('h2-module/Mesh154.h differs from c5-scanner')
 def without_label(path):

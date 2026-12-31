@@ -14,6 +14,10 @@
 #ifdef HEXDECK_LINK_AIR
 #include "AirLink.h"
 #endif
+#ifdef HEXDECK_WEB
+#include "Qr.h"
+#include "WebUi.h"
+#endif
 #ifdef HEXDECK_C6
 #include "C6Radio.h"
 #endif
@@ -36,7 +40,7 @@ constexpr int Rows = 2, RowTop = 104, RowStep = 150, RowTall = 140, RowWide = 80
 constexpr int Rows = 5, RowTop = 138, RowStep = 55, RowTall = 50, RowWide = 548;
 #endif
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Web };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -229,7 +233,11 @@ void screen() {
             label(18,252,line);
         }
     } else {
+#ifdef HEXDECK_PORTABLE
+        label(18,152,"The browser saves each round as a file.");
+#else
         label(18,152,"Insert a FAT32 microSD card.");
+#endif
         label(18,211,brief("First round sets the comparison baseline.","First round: the baseline."));
         label(18,270,arsenal::current(live::gps,millis())?"GPS position is added to every round.":brief("With a GPS, each round also saves its position.","Later rounds show changes."));
     }
@@ -411,9 +419,15 @@ void menu() {
     page=Page::Network; header("NETWORK TOOLS");
     darkwatch::toolMark(2);
     label(18,82,Bands,3);
+#ifdef HEXDECK_PORTABLE
+    label(18,145,"The portable C5 runs its own Wi-Fi for this page.");
+    label(18,198,"It cannot join another one at the same time,");
+    label(18,238,"so the LAN tools stay off here.");
+#else
     label(18,145,brief("For LAN tools, type Wi-Fi or use an SD profile.","LAN tools need a Wi-Fi login."));
     label(18,198,"On microSD: /HEXDECK/WIFI.TXT");
     label(18,238,brief("Line 1: exact SSID   Line 2: Wi-Fi password","Line 1: name, line 2: password"));
+#endif
     label(18,joinNote.length()?290:313,note.c_str());
     if (joinNote.length()) label(18,336,joinNote.c_str());
     joinNote="";
@@ -513,7 +527,18 @@ void slipIn(const char *ssid,const char *pass) {
     snprintf(joinName,sizeof(joinName),"%s",ssid); snprintf(joinPass,sizeof(joinPass),"%s",pass);
     askJoin(false);
 }
+#ifdef HEXDECK_PORTABLE
+// The browser version's C5 runs the network that the browser is on.
+bool stays() {
+    if (demo::enabled) return false;
+    note=""; menu();
+    return true;
+}
+#endif
 void connectProfile(const char *ssid,const char *pass,bool update=false) {
+#ifdef HEXDECK_PORTABLE
+    if (stays()) return;
+#endif
     toUpdate=update;
     page=Page::Join; header("JOIN WI-FI"); label(18,124,ssid,3);
     label(18,202,"Waiting for an IPv4 address..."); button(0,800,"Cancel");
@@ -538,6 +563,9 @@ void connectProfile(const char *ssid,const char *pass,bool update=false) {
 }
 void join() {
     if (demo::enabled) { note="Connected"; lan(); return; }
+#ifdef HEXDECK_PORTABLE
+    if (stays()) return;
+#endif
     char ssid[33]{},pass[64]{};
     if (!readProfile(ssid,pass)) { note="Check card and the two-line WIFI.TXT profile."; menu(); return; }
     connectProfile(ssid,pass);
@@ -568,6 +596,9 @@ void editLine() {
     } else label(16,81,typedSSID[0]?typedSSID:"Type the network name",2);
 }
 void keyboard() {
+#ifdef HEXDECK_PORTABLE
+    if (stays()) return;
+#endif
     page=Page::Keyboard;
     header(passwordStep?"NETWORK / PASSWORD":"NETWORK / SSID");
     editLine();
@@ -869,7 +900,9 @@ void testScreen(int x=-1,int y=-1) {
 }
 void openTest() { touchCount=0; testScreen(); }
 String settingsNote;
-#if defined(HEXDECK_INK) || defined(HEXDECK_LINK_AIR)
+#if defined(HEXDECK_WEB)
+constexpr int SettingsKeys=9;
+#elif defined(HEXDECK_INK) || defined(HEXDECK_LINK_AIR)
 constexpr int SettingsKeys=8;
 #else
 constexpr int SettingsKeys=7;
@@ -892,7 +925,12 @@ void settingsScreen() {
     label(18,298,settingsNote.length()?settingsNote.c_str():"Tap a control below to change the setting.");
 #endif
     label(18,348,"HEXDECK " HEXDECK_VERSION "  /  T-Display-P4 AMOLED  /  Anubis Darkwatch");
-#ifdef HEXDECK_LINK_AIR
+#if defined(HEXDECK_WEB)
+    // Nine keys of 88 or 89.
+    const struct { const char *name; bool on; } keys[]={{"Logger",false},{"Watch",false},{"Motion",darkwatch::rain::enabled},{"Demo",demo::enabled},{"Touch",false},
+        {"C5 Link",dualband::air::paired()>0},{"Web UI",webui::on()},{"Update",false},{"Home",false}};
+    for (int i=0;i<9;++i) button(i*800/9,(i+1)*800/9-i*800/9,keys[i].name,keys[i].on);
+#elif defined(HEXDECK_LINK_AIR)
     button(0,100,"Logger");
     button(100,100,"Watch");
     button(200,100,"Motion",darkwatch::rain::enabled);
@@ -913,6 +951,9 @@ void settingsScreen() {
 #endif
 }
 #include "Updater.h"
+#ifdef HEXDECK_WEB
+#include "WebScreen.h"
+#endif
 void settingsAction(int i) {
 #ifdef HEXDECK_INK
     // Eight controls here: paper and sound take the place of motion.
@@ -927,6 +968,10 @@ void settingsAction(int i) {
     if (i>3) --i;
 #elif defined(HEXDECK_LINK_AIR)
     if (i==5) { settingsNote=""; tools::pairing::open(); return; }
+#ifdef HEXDECK_WEB
+    if (i==6) { webui::problem=""; webscreen::screen(); return; }
+    if (i>5) --i;
+#endif
     if (i>5) --i;
 #endif
     if (i>=6) { home(); return; }
@@ -1011,6 +1056,9 @@ void tap(int x,int y) {
         else if (page==Page::Watch) watch::action(item);
         else net::action(item);
     } else if (y>=420 && page==Page::Update) { updater::tap(x);
+#ifdef HEXDECK_WEB
+    } else if (y>=420 && page==Page::Web) { webscreen::tap(x);
+#endif
     } else if (page==Page::Keyboard) { net::editTap(x,y);
     } else if (y>=420 && page==Page::Network) { net::action(x/200);
     } else if (y>=420 && page==Page::Lan) { net::action(x/160);
@@ -1057,6 +1105,9 @@ void input() {
     int x,y;
 #ifdef HEXDECK_KEYS
     keys::tick();
+#endif
+#ifdef HEXDECK_WEB
+    if (webui::next(x,y)) { tap(x*800/W,y*480/H); return; }
 #endif
     if (touchReady && readTouch(x,y)) {
 #ifdef HEXDECK_KEYS
@@ -1118,7 +1169,12 @@ void loop() {
         airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update && !updater::quiet::busy(),BoardName);
 #endif
         input();
+#ifdef HEXDECK_WEB
+        webui::tick(millis());
+        updater::quiet::tick(millis(),page==Page::Home && !webui::on());
+#else
         updater::quiet::tick(millis(),page==Page::Home);
+#endif
 #ifdef HEXDECK_INK
         inkTick(page==Page::Home,page==Page::Finder,touchReady);
 #endif
@@ -1127,6 +1183,9 @@ void loop() {
         else {
             if (page==Page::Scanning) scanTick(millis());
             if (page==Page::Update) updater::tick(millis());
+#ifdef HEXDECK_WEB
+            if (page==Page::Web) webscreen::tick(millis());
+#endif
             darkwatch::ambient(millis());
         }
         if (page==Page::Watch) watch::tick();

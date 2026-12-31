@@ -37,6 +37,8 @@ constexpr char TouchName[]="GT911  /  800 x 480 RGB LCD";
 #define HEXDECK_SLOT_B 32
 // Bluetooth, for a C5 scanner on any USB charger.
 #define HEXDECK_LINK_AIR
+// The screen in a browser, see WebUi.h.
+#define HEXDECK_WEB
 // The Wi-Fi chip has firmware of its own that this board can update.
 #define HEXDECK_C6
 #define HEXDECK_GPS_HINT crow::gpsHint()
@@ -177,6 +179,7 @@ inline void clock(char *,size_t){}
 }
 #define HEXDECK_CARD crow::card
 inline void present(){panel.flush(crow::fb,crow::sync);}
+inline const uint16_t *webPixels(int &w,int &h,int &turn){ w=crow::nativeW; h=crow::nativeH; turn=0; return crow::fb; }
 #define HEXDECK_STAGE
 inline s3::Stage stage;
 inline bool beginPanel(){

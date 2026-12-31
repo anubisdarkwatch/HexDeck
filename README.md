@@ -86,6 +86,13 @@ The [H2 module firmware](boards/h2-module/) turns Elecrow's ESP32-H2 wireless mo
 
 [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-H2-Module-ESP32-H2-v2.9.0.bin), or pick **ESP32-H2 module** in the installer and connect the module's own USB-C port.
 
+### HEXDECK in a browser (prototypes)
+
+Two ways to use HEXDECK from a phone or computer. Both compile and pass tests with made-up hardware; neither has run on real hardware yet, and neither is in the web installer.
+
+- **Web UI on a CrowPanel or Tab5.** Settings, **Web UI**, **Turn on**. The browser shows the board's own screen and taps control it. If the board has joined a Wi-Fi network, the page is there; otherwise the board opens its own, and two QR codes on the screen join it and open the page. It is off until you turn it on, and off again after a restart. Each time it gets a new key that is part of the link. The page is plain HTTP, so anyone who knows the Wi-Fi password could listen in. The picture pauses while the board's own radio scans; C5 scanners avoid most of that.
+- **[Portable C5](boards/c5-portable/).** An ESP32-C5 on a power bank opens a Wi-Fi network, and the browser runs the whole HEXDECK. One C5 covers surveys and Bluetooth; paired C5 scanners add the rest.
+
 ### Updates over Wi-Fi
 
 From 2.1, join Wi-Fi in **Network Tools**, then tap **Settings → Update → Check**. Nothing is contacted before that tap, unless you turn on **Auto-check**.
@@ -275,6 +282,7 @@ Tune HEXDECK.
 - **Watch**: wait between Watch Mode checks, 10 s, 30 s, 1 or 2 minutes.
 - **Motion**: turns the glyph rain and the moving screen effects on or off.
 - **Demo**: fills every screen with made-up networks, devices and alerts, for filming or showing HEXDECK without giving away real names, addresses or places. Radios are ignored and nothing is saved. The home pages say so in red, and a restart ends it.
+- **Web UI** (CrowPanel and Tab5, prototype): shows the screen in a [browser](#hexdeck-in-a-browser-prototypes) and takes taps from it.
 - **Update**: installs new versions over [Wi-Fi](#updates-over-wi-fi) and keeps your settings (not on the CYDs).
 - **Touch**: tap anywhere to see where the screen registers it and check alignment.
 

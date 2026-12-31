@@ -12,6 +12,10 @@
 #include "FieldCard.h"
 #include "DualBand.h"
 #include "AirLink.h"
+#ifdef HEXDECK_WEB
+#include "Qr.h"
+#include "WebUi.h"
+#endif
 #ifdef HEXDECK_C6
 #include "C6Radio.h"
 #endif
@@ -27,7 +31,7 @@ namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Web };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -842,19 +846,17 @@ void settingsScreen() {
     snprintf(text,sizeof(text),"Demo               %s",demo::enabled?"On: all data is made up":"Off"); label(18,240,text);
     label(18,298,settingsNote.length()?settingsNote.c_str():tools::pairing::summary());
     label(18,348,"HEXDECK " HEXDECK_VERSION "   /   Tab5   /   Anubis Darkwatch");
-    button(0,100,"Logger");
-    button(100,100,"Watch");
-    button(200,100,"Motion",darkwatch::rain::enabled);
-    button(300,100,"Demo",demo::enabled);
-    button(400,100,"Touch");
-    button(500,100,"C5 Link",dualband::air::paired()>0);
-    button(600,100,"Update");
-    button(700,100,"Home");
+    // Nine keys of 88 or 89.
+    const struct { const char *name; bool on; } keys[]={{"Logger",false},{"Watch",false},{"Motion",darkwatch::rain::enabled},{"Demo",demo::enabled},{"Touch",false},
+        {"C5 Link",dualband::air::paired()>0},{"Web UI",webui::on()},{"Update",false},{"Home",false}};
+    for (int i=0;i<9;++i) button(i*800/9,(i+1)*800/9-i*800/9,keys[i].name,keys[i].on);
 }
 #include "Updater.h"
+#include "WebScreen.h"
 void settingsAction(int i) {
     if (i==5) { settingsNote=""; tools::pairing::open(); return; }
-    if (i>5) --i;
+    if (i==6) { webui::problem=""; webscreen::screen(); return; }
+    if (i>5) i-=2;
     if (i>=6) { home(); return; }
     if (i==5) { updater::open(); return; }
     if (i==4) { openTest(); return; }
@@ -928,10 +930,11 @@ void tap(int x,int y) {
         watch::target();
     } else if (y>=420 && (page==Page::Settings || page==Page::Watch || page==Page::Services)) {
         int item=x/200;
-        if (page==Page::Settings) settingsAction(x*8/800);
+        if (page==Page::Settings) settingsAction(x*9/800);
         else if (page==Page::Watch) watch::action(item);
         else net::action(item);
     } else if (y>=420 && page==Page::Update) { updater::tap(x);
+    } else if (y>=420 && page==Page::Web) { webscreen::tap(x);
     } else if (page==Page::Keyboard) { net::editTap(x,y);
     } else if (y>=420 && page==Page::Network) { net::action(x/200);
     } else if (y>=420 && page==Page::Lan) { net::action(x/160);
@@ -969,7 +972,7 @@ void tap(int x,int y) {
 }
 void input() {
     int x,y;
-    if (touchReady && readTouch(x,y)) tap(x*800/W,y*480/H);
+    if (webui::next(x,y) || (touchReady && readTouch(x,y))) tap(x*800/W,y*480/H);
 }
 } // namespace
 
@@ -1007,12 +1010,14 @@ void loop() {
         dualband::service();
         airlink::tick(millis(),page!=Page::Scanning && page!=Page::Join && page!=Page::Update && !updater::quiet::busy(),BoardName);
         input();
-        updater::quiet::tick(millis(),page==Page::Home);
+        webui::tick(millis());
+        updater::quiet::tick(millis(),page==Page::Home && !webui::on());
         if (page==Page::Home) darkwatch::homeTick(homePage,millis());
         else if (tools::open(page)) tools::tick(millis());
         else {
             if (page==Page::Scanning) scanTick(millis());
             if (page==Page::Update) updater::tick(millis());
+            if (page==Page::Web) webscreen::tick(millis());
             darkwatch::ambient(millis());
         }
         if (page==Page::Watch) watch::tick();
