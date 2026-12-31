@@ -17,7 +17,11 @@
 
 namespace screen {
 constexpr int W=160, H=80;
+#ifdef HEXSCREEN_HEAP
+uint16_t *fb=nullptr;              // begin() takes it from the PSRAM
+#else
 uint16_t fb[W*H];
+#endif
 
 constexpr uint16_t rgb(int r,int g,int b) { return ((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3); }
 constexpr uint16_t Black=0, Gold=rgb(224,176,72), Red=rgb(255,40,32), Light=rgb(236,226,200),
@@ -69,7 +73,7 @@ void push() {
     digitalWrite(lcd::Dc,LOW); digitalWrite(lcd::Cs,LOW);
     SPI.transfer(0x2C);
     digitalWrite(lcd::Dc,HIGH);
-    SPI.writePixels(fb,sizeof(fb));
+    SPI.writePixels(fb,W*H*2);
     digitalWrite(lcd::Cs,HIGH);
 }
 
@@ -462,6 +466,9 @@ uint32_t introStart=0;
 int view=0;   // 0 live, 1 strongest
 
 void begin() {
+#ifdef HEXSCREEN_HEAP
+    fb=static_cast<uint16_t*>(malloc(W*H*2));      // blocks of this size land there
+#endif
     panelInit();
     for (auto &d:drops) newDrop(d,true);
     std::fill(fb,fb+W*H,Black);

@@ -13,7 +13,7 @@ struct Card { bool hot; char name[21]; };
 struct Told { uint8_t kind=Plain, warnings=0, step=0; int8_t level=-128; char title[21]="", words[61]=""; int cards=0; Card card[3]{}; };
 inline Told told;
 // What the C5 knows by itself.
-struct Now { const char *ssid, *pass; bool own, joined, browser, saved; int links, channel; uint32_t held; };
+struct Now { const char *ssid, *pass; bool own, joined, browser, saved; int links, channel; uint32_t held; const char *why=""; };
 
 // ---- frames from the app ----
 struct Reader {
@@ -158,7 +158,7 @@ inline void waiting(const Now &c,uint32_t now,uint32_t frame) {
         text(86,2,"OPEN PAGE",assets::small,DarkRed);
         wrapped(86,18,W-87,"Scan the code, or type",Black,2);
         text(86,42,"http://",assets::tiny,Black); text(86,53,"192.168.4.1",assets::tiny,DarkRed);
-        text(86,67,"BOOT: dimmer",assets::tiny,Black);
+        text(86,67,c.why[0]?c.why:"BOOT: dimmer",assets::tiny,Black);
         return;
     }
     const bool reveal=codeAt && now-codeAt<20000;
@@ -167,14 +167,14 @@ inline void waiting(const Now &c,uint32_t now,uint32_t frame) {
         wrapped(86,18,W-87,"Scan the code, or join",Black,2);
         text(86,43,c.ssid,assets::tiny,DarkRed);
         if (!c.own) text(86,55,c.pass,assets::tiny,DarkRed);
-        text(86,67,"BOOT: dimmer",assets::tiny,Black);
+        text(86,67,c.why[0]?c.why:"BOOT: dimmer",assets::tiny,Black);
         return;
     }
     rain(120,frame); wordmark(8);
     fill(0,36,W,44,Black,170);
     centred(38,reveal?"Password too long for a code":"Join this Wi-Fi network:",assets::tiny,Light);
     centred(51,c.ssid,assets::small,Gold);
-    centred(67,"BOOT shows a code",assets::tiny,Dim);
+    centred(67,c.why[0]?c.why:"BOOT shows a code",assets::tiny,Dim);
 }
 inline void mirror(const Now &c,uint32_t now,uint32_t frame) {
     const bool blue=state.count && !state.nets[0].channel;

@@ -4,6 +4,11 @@
 // ordinary HEXDECK C5 scanners. It never joins or attacks anything.
 #include <Arduino.h>
 #include <Preferences.h>
+#include <esp_heap_caps.h>
+// Wi-Fi, Bluetooth and the server need every bit of the internal RAM. The links'
+// lines are only passed on, so they get small buffers.
+#define HEXDECK_LINK_RING 4096
+#define HEXSCREEN_HEAP
 #include <WiFi.h>
 #include "Radio.h"
 #include "DualBand.h"
@@ -36,6 +41,8 @@ namespace air=dualband::air;
 Preferences prefs;
 char ssid[24], pass[64];
 bool adverts=false;
+std::atomic<int> leftWhy{0};           // Wi-Fi's reason for the last phone that left, 0 after one has joined
+unsigned lowest() { return heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT); }
 
 void keep() {
     for (int i=0;i<air::Slots;++i) {
@@ -68,6 +75,10 @@ void setup() {
     WiFi.setBandMode(WIFI_BAND_MODE_AUTO);
     uint8_t mac[6]; WiFi.softAPmacAddress(mac);
     snprintf(ssid,sizeof(ssid),"HEXDECK-%02X%02X",mac[4],mac[5]);
+    WiFi.onEvent([](arduino_event_id_t id,arduino_event_info_t info) {
+        if (id==ARDUINO_EVENT_WIFI_AP_STACONNECTED) { leftWhy=0; Serial.println("Phone joined"); }
+        if (id==ARDUINO_EVENT_WIFI_AP_STADISCONNECTED) { leftWhy=info.wifi_ap_stadisconnected.reason; Serial.printf("Phone left, reason %d. Lowest free memory: %u\n",int(leftWhy),lowest()); }
+    });
     const bool on=WiFi.softAP(ssid,pass,6,0,4);
     radio::begin(radio::bt);
     airlink::begin();
@@ -96,7 +107,7 @@ void command(const frames::Bytes &f) {
 }
 // A new browser. With a screen of our own, ask it what it shows.
 void greet() {
-    Serial.printf("Browser connected. Free memory: %u, lowest %u\n",unsigned(ESP.getFreeHeap()),unsigned(ESP.getMinFreeHeap()));
+    Serial.printf("Browser connected. Lowest free memory: %u\n",lowest());
 #if defined(HEXPORTABLE_TDONGLE)
     phone::forget();
     frames::Bytes f{'D'}; web::send(f);
@@ -106,10 +117,14 @@ void greet() {
 void show(uint32_t now,uint32_t held,bool saved) {
     static uint32_t askedAt=0; static bool joined=false;
     if (now-askedAt>=500) { askedAt=now; joined=WiFi.softAPgetStationNum()>0; }
+    // For the bottom line when something went wrong: how the chip started, why the phone left, the least free memory.
+    static char why[24]="";
+    const int start=esp_reset_reason(), left=leftWhy;
+    if (left || (start>=ESP_RST_PANIC && start<=ESP_RST_BROWNOUT && start!=ESP_RST_DEEPSLEEP)) snprintf(why,sizeof(why),"R%d W%d %uk",start,left,lowest()/1024); else why[0]=0;
     int links=0;
     for (auto &s:air::slots) links+=s.paired && s.link==air::Link::Up;
     const bool sweeping=survey::running && !survey::one && survey::step<survey::many;
-    phone::tick({ssid,pass,web::own,joined,web::client>=0,saved,links,sweeping?survey::channels[survey::step]:0,held},now);
+    phone::tick({ssid,pass,web::own,joined,web::client>=0,saved,links,sweeping?survey::channels[survey::step]:0,held,why},now);
 }
 #endif
 void loop() {

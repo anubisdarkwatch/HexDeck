@@ -1,6 +1,7 @@
 // The T-Dongle's screen on a PC: phone OUT [frames] renders its screens as PPM.
 // The frames are what browser.js saw the app send, in hex, one a line. Broken
 // frames must be refused, not crash. See run.sh.
+#define HEXSCREEN_HEAP
 #include "Phone.h"
 #include <cassert>
 #include <string>
@@ -11,7 +12,7 @@ void SPIClass::writePixels(const void *,uint32_t) {
     if (dir.empty() || name.empty()) return;
     FILE *f=fopen((dir+"/"+name+".ppm").c_str(),"wb"); if (!f) return;
     fprintf(f,"P6 %d %d 255\n",screen::W,screen::H);
-    for (uint16_t p:screen::fb) { uint8_t c[3]={uint8_t((p>>11)*255/31),uint8_t(((p>>5)&63)*255/63),uint8_t((p&31)*255/31)}; fwrite(c,1,3,f); }
+    for (int i=0;i<screen::W*screen::H;++i) { const uint16_t p=screen::fb[i]; uint8_t c[3]={uint8_t((p>>11)*255/31),uint8_t(((p>>5)&63)*255/63),uint8_t((p&31)*255/31)}; fwrite(c,1,3,f); }
     fclose(f);
 }
 using Bytes=std::vector<uint8_t>;
@@ -31,7 +32,7 @@ static void run(const char *as,int ms=1500) {
 }
 int main(int argc,char **argv) {
     if (argc>1) dir=argv[1];
-    fakeNow=1; phone::begin(); run("00-intro",2500); run("01-join",1200); const int first=fakeLight; assert(first>800); phone::press(fakeNow); run(""); assert(fakeLight>first); phone::press(fakeNow); phone::press(fakeNow); run(""); assert(fakeLight==first);
+    fakeNow=1; phone::begin(); run("00-intro",2500); run("01-join",1200); c.why="R1 W15 43k"; run("01b-refused"); c.why=""; const int first=fakeLight; assert(first>800); phone::press(fakeNow); run(""); assert(fakeLight>first); phone::press(fakeNow); phone::press(fakeNow); run(""); assert(fakeLight==first);
     c.joined=true; run("02-page"); c.saved=true; run("03-saved"); c.saved=c.joined=false; c.own=true; c.pass="my own:password"; run("04-own");
     assert(!fakeLight); phone::press(fakeNow); run("05-own-code"); assert(fakeLight==first); run("",21000); assert(!fakeLight); c.pass="a password that is far too long for the small code, really"; phone::press(fakeNow); run("06-too-long");
     c.joined=c.browser=true; run("10-home"); c.links=2;

@@ -263,6 +263,9 @@ struct Scanner { uint8_t mac[6]; uint8_t type; char name[12]; };     // mac as t
 struct Seen { Scanner who; int rssi; uint32_t at; };
 enum class Link : uint8_t { Off, Trying, Up };
 constexpr int Slots=3;               // the Bluetooth stack holds no more
+#ifndef HEXDECK_LINK_RING
+#define HEXDECK_LINK_RING 16384          // a power of two; holds a whole survey, should the screen be busy
+#endif
 struct Slot {
     Scanner who{};
     bool paired=false;               // who is set
@@ -273,7 +276,7 @@ struct Slot {
     // From its last HELLO.
     char board[24]=""; uint32_t heardAt=0; bool can[6]{};
     int track=0; uint32_t trackAt=0;       // how strong it hears the target of MODE TRACK
-    uint8_t ring[16384];             // a whole survey, should the screen be busy
+    uint8_t ring[HEXDECK_LINK_RING];
     std::atomic<uint32_t> head{0}, tail{0};
     void received(const uint8_t *p,int n) {
         for (int i=0;i<n && head-tail<sizeof(ring);++i) { ring[head%sizeof(ring)]=p[i]; ++head; }
