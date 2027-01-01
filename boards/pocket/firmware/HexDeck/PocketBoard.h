@@ -23,6 +23,11 @@ constexpr char TouchName[]="AXS5106L touch";
 // C5 scanner, H2 module or GPS: header pins D11 and D12, either way round.
 #define HEXDECK_LINK_A 38
 #define HEXDECK_LINK_B 39
+#define HEXDECK_LINK_AIR               // or a C5 scanner on any USB charger, over Bluetooth
+#define HEXDECK_LINK_RING 4096         // bytes to keep for each of the three
+// Wi-Fi and Bluetooth share one radio here. Not a multiple of the 100 ms between
+// a scanner's adverts, so the looks and the adverts do not keep missing each other.
+#define HEXDECK_LOOK_EVERY 112
 #define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to pins D11 and D12. TX and RX can go either way round. Then take it where it can see the sky."
 #define HEXDECK_ALARM() pocket::alarm()
 

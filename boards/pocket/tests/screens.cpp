@@ -73,7 +73,7 @@ int main(int argc,char **) {
     touch(230,70); assert(demo::enabled); pagesOf("settings");
     nextPage(); bool before=pocket::turned;
     touch(80,70); touch(80,70); assert(pocket::turned!=before); shoot("turned"); touch(80,70);
-    nextPage(); touch(80,70); assert(page==Page::TouchTest); touch(200,90); assert(touchCount==1); shoot("touch"); touch(12,14); assert(page==Page::Settings);
+    nextPage(); touch(160,60); assert(page==Page::Settings); touch(160,130); assert(page==Page::TouchTest); touch(200,90); assert(touchCount==1); shoot("touch"); touch(12,14); assert(page==Page::Settings);
     toHome();
 
     // The same with demo data.
@@ -128,6 +128,38 @@ int main(int argc,char **) {
     survey(); run(23000); assert(page==Page::List && !failed && strstr(surveyNote,"No answer")); toHome();
     survey(); { char l[90]; snprintf(l,sizeof(l),"HXS1 BEGIN %u\nHXS1 AP 00:00:00:00:00:01 36 -40 3 41\n",(unsigned)dualband::seq); say(l); }
     dualband::lost(Port::Uart); run(300); assert(page==Page::List && !failed && surveyPart && count==1 && aps[0].channel==36); shoot("survey-part"); toHome(); count=0;
+
+    // Pairing a wireless scanner: none near, one found, linked, forgotten.
+    namespace da=dualband::air;
+    auto link=[&] { toHome(); while (darkwatch::carousel::place(darkwatch::carousel::at).tool!=Tool::Settings) push(pocket::Next);
+        run(400); touch(160,80); assert(page==Page::Settings); nextPage(); shoot(da::paired()?"settings-linked":"settings-none"); touch(240,70); assert(page==Page::Pair && da::looking); };
+    link(); run(600); pagesOf("pair-none");
+    da::Seen s{}; for (int i=0;i<6;++i) s.who.mac[i]=0x21+i; strcpy(s.who.name,"C5-Zero"); s.rssi=-52; s.at=millis(); da::heard.put(s);
+    run(900); assert(da::count==1); pagesOf("pair-found"); s.at=millis(); da::heard.put(s);
+    touch(160,80); assert(deck::leafNow()==1); touch(160,60); assert(da::paired()==1 && !strcmp(da::slots[0].who.name,"C5-Zero") && page==Page::Pair);
+    auto hears=[](const char *l) { for (;*l;++l) dualband::feed(da::slots[0].line,*l,Port::Air); };
+    const char *hello="HXS1 HELLO ESP32-C5-DevKitC-1 2.10.0 2.4+5 modes names cams wave fpv share\n";
+    da::slots[0].link=da::Link::Trying; run(900); pagesOf("pair-trying"); da::slots[0].tries=3; da::slots[0].where=char(66); da::slots[0].code=13; da::slots[0].lasted=10000; run(900); nextPage(); shoot("pair-code"); prevPage();
+    da::slots[0].link=da::Link::Up; da::slots[0].rssi=-58; hears(hello); run(900); assert(dualband::present()); pagesOf("pair-linked");
+    link(); toHome(); assert(!da::looking);
+    bluetooth=false; hears(hello); scan(); assert(page==Page::Scanning); hears("HXS1 STEP 15 38\n"); run(200); shoot("survey-air");
+    { char l[90]; snprintf(l,sizeof(l),"HXS1 BEGIN %u\nHXS1 AP 00:00:00:00:00:01 36 -40 3 41\nHXS1 END %u\n",(unsigned)dualband::seq,(unsigned)dualband::seq); hears(l); }
+    run(300); assert(page==Page::List && !failed && count==1 && aps[0].channel==36); toHome(); count=0;
+    assert(!tools::drone::ownFar());                                   // long range would end the link
+    link(); da::slots[0].link=da::Link::Up; run(600); nextPage(); touch(160,60); run(600); assert(da::paired()==1); shoot("pair-forget"); touch(160,60); assert(!da::paired()); toHome();
+    dualband::lost(Port::Air);
+    // Two and three of them: Signal Finder keeps its own picture here.
+    for (int n=2;n<=3;++n) {
+        auto all=[&] { for (int i=0;i<n;++i) { auto &o=da::slots[i]; o.who.mac[0]=i; snprintf(o.who.name,sizeof(o.who.name),"C5 %d",i+1); o.paired=true; o.link=da::Link::Up;
+            for (const char *l=hello;*l;++l) dualband::feed(o.line,*l,dualband::airPort(i)); } };
+        all(); assert(dualband::team()==n);
+        if (n==3) { link(); pagesOf("pair-three"); toHome(); }
+        bluetooth=false; count=1; aps[0]={}; snprintf(aps[0].name,sizeof(aps[0].name),"Nile"); snprintf(aps[0].address,sizeof(aps[0].address),"02:00:00:00:00:01"); aps[0].channel=36; aps[0].security=WIFI_AUTH_WPA2_PSK; focus=0;
+        tools::findSelected(); assert(page==Page::Finder);
+        for (int k=0;k<12;++k) { all(); for (int i=0;i<n;++i) { const auto t="HXS1 TRK "+std::to_string(-50-9*i)+"\n"; for (char c:t) dualband::feed(da::slots[i].line,c,dualband::airPort(i)); } run(400); }
+        pagesOf("finding-with-"+std::to_string(n)); toHome(); count=0;
+    }
+    for (int i=0;i<da::Slots;++i) { da::slots[i].paired=false; da::slots[i].link=da::Link::Off; dualband::lost(dualband::airPort(i)); }
 
     // Auto-check: turn it on after joining, and it asks from the menu.
     snprintf(ap.name,sizeof(ap.name),"Nile"); join(); WiFi.link=WL_CONNECTED; WiFi.ip=1; run(200); assert(page==Page::Lan);

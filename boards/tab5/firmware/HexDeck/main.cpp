@@ -1048,7 +1048,8 @@ void loop() {
             static int told=0;
             if (dualband::active() && dualband::channelNow!=told) {
                 told=dualband::channelNow;
-                char line[64]; snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::who(),told,dualband::channelsAll);
+                char line[64]; if (darkwatch::fx::Small) snprintf(line,sizeof(line),"Channel %d of %d",told,dualband::channelsAll);
+                else snprintf(line,sizeof(line),"%s: channel %d of %d",dualband::who(),told,dualband::channelsAll);
                 if (told) { display.fillRect(0,226,600,44,black); label(18,232,line); }
             }
 #endif

@@ -1,1 +1,1 @@
-cfd75c4a53986febdc127b3557dcfdde848c6a2bb9dbe152d4c5d036eb737e0c  ../../docs/firmware/HexDeck-H2-Module-ESP32-H2-v2.10.0.bin
+a52872e80276d18264c199e098d9bf9243cc6c0f87707573ce1771aed9586bac  ../../docs/firmware/HexDeck-H2-Module-ESP32-H2-v2.11.0.bin
