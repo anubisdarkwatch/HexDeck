@@ -4,12 +4,14 @@
 // so tests/arsenal.cpp can feed them captured bytes. HEXDECK and the C5
 // scanner share this file.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <strings.h>
 
 namespace arsenal {
 inline uint16_t le16(const uint8_t *p) { return p[0]|(p[1]<<8); }
@@ -236,23 +238,47 @@ template<class Each> int wifiRemoteId(const uint8_t *f,int n,Each each) {
 
 // ---- roadside cameras ----
 // Signs that a number-plate camera of the Flock kind is near. The addresses and
-// patterns come from the flock-you project and the people it credits; see
-// docs/credits.txt. "Likely" signs are specific to the maker. "Possible" ones
-// also fit other devices with the same radio parts.
-enum class Sign : uint8_t { None, Maker, Name, Pattern, Battery, Raven, Search, Serial, Count };
+// patterns come from the flock-you project and the people it credits, the looser
+// names from Scout; see docs/credits.txt. "Likely" signs are specific to the maker. "Possible" ones
+// also fit other devices with the same radio parts or a similar name. Scanners
+// send the number of a sign, so new ones go at the end; older boards skip those.
+enum class Sign : uint8_t { None, Maker, Name, Pattern, Battery, Raven, Search, Serial, Named, Axon, WatchGuard, Genetec, Count };
 struct SignInfo { const char *what, *why; bool likely; };
 constexpr SignInfo signs[]={{"","",false},
     {"Flock camera","Maker's own address",true},      {"Flock camera","Camera's network name",true},
     {"Flock camera","Known search pattern",true},     {"Camera battery","Battery's Bluetooth name",true},
     {"Raven sensor","Its Bluetooth services",true},   {"Maybe a camera","Same radio, searching",false},
-    {"Maybe a camera","Battery-like Bluetooth",false}};
+    {"Maybe a camera","Battery-like Bluetooth",false},
+    {"Maybe a camera","Name fits Flock",false},       {"Maybe a camera","Name says Axon",false},
+    {"Maybe a camera","Name says WatchGuard",false},  {"Maybe a camera","Name says Genetec",false}};
 static_assert(sizeof(signs)/sizeof(*signs)==int(Sign::Count),"one line per sign");
-constexpr uint32_t cameraRadios[]={
-    0x00037F,0x00F48D,0x083A88,0x145AFC,0x14B5CD,0x24B2B9,0x3C71BF,0x3C9180,0x4827EA,0x5800E3,0x588E81,
-    0x5C93A2,0x646E69,0x700894,0x70C94E,0x744CA1,0x803049,0x826BF2,0x9035EA,0x940853,0x9C2F9D,0xA4CF12,
-    0xB81EA4,0xB83532,0xC03532,0xD03957,0xD8F3BC,0xE00AF6,0xE04F43,0xE4AAEA,0xE8D0FC,0xEC1BBD,0xF46ADD};
+constexpr uint32_t cameraRadios[]={            // sorted
+    0x00037F,0x00F48D,0x083A88,0x145AFC,0x14B5CD,0x24B2B9,0x385B44,0x3C71BF,0x3C9180,0x4827EA,0x5800E3,
+    0x588E81,0x5C93A2,0x646E69,0x700894,0x70C94E,0x744CA1,0x803049,0x826BF2,0x9035EA,0x940853,0x943469,
+    0x9C2F9D,0xA4CF12,0xB81EA4,0xB83532,0xC03532,0xD03957,0xD8F3BC,0xE00AF6,0xE04F43,0xE4AAEA,0xE8D0FC,
+    0xEC1BBD,0xF082C0,0xF46ADD,0xF8A2D6};
 inline bool hex(char c) { return (c>='0' && c<='9') || (c>='A' && c<='F') || (c>='a' && c<='f'); }
 inline bool digits(const char *s,int n) { for (int i=0;i<n;++i) if (s[i]<'0' || s[i]>'9') return false; return !s[n]; }
+// Where part, in small letters, stands in s; nullptr when it does not.
+inline const char *within(const char *s,const char *part) {
+    for (;*s;++s) { int i=0; while (part[i] && tolower(uint8_t(s[i]))==part[i]) ++i; if (!part[i]) return s; }
+    return nullptr;
+}
+// Names seen at cameras, of a network or a Bluetooth device. None is certain.
+inline Sign cameraName(const char *s) {
+    auto starts=[s](const char *part) { return within(s,part)==s; };
+    if (starts("flockcam") || starts("pigvision") || starts("rwls-") || within(s,"fs ext battery") || within(s,"flck")) return Sign::Named;
+    if (starts("fs-") && strlen(s)>=7) {                    // FS-9F21, but not FS-Weekly
+        const char *p=s+3;
+        while (hex(*p)) ++p;
+        if (!*p) return Sign::Named;
+    }
+    if (within(s,"watchguard")) return Sign::WatchGuard;
+    if (within(s,"genetec") || within(s,"autovu")) return Sign::Genetec;
+    // A word of its own, so not Jaxon or Axonometric.
+    for (const char *p=s;(p=within(p,"axon"));++p) if ((p==s || !isalpha(uint8_t(p[-1]))) && !isalpha(uint8_t(p[4]))) return Sign::Axon;
+    return Sign::None;
+}
 // The run of elements these cameras end their searches with.
 inline bool cameraPattern(const uint8_t *p,int n) {
     static const uint8_t first[]={221,7,0x50,0x6F,0x9A,0x16,3,1,3}, last[]={221,7,0,0x50,0xF2,8,0,0,0};
@@ -272,7 +298,7 @@ inline Sign cameraFrame(const uint8_t *f,int n) {
     if (maker==0xB41E52) return Sign::Maker;
     uint8_t mac[6]; char name[33];
     if (announce(f,n,mac,name)) {
-        if (strncmp(name,"Flock",5)) return Sign::None;
+        if (strncmp(name,"Flock",5) || !strncasecmp(name,"flockcam",8)) return cameraName(name);
         if (!name[5]) return Sign::Name;
         if (name[5]!='-' || strlen(name)!=12) return Sign::None;
         for (int i=6;i<12;++i) if (!hex(name[i])) return Sign::None;
@@ -296,6 +322,7 @@ inline Sign cameraAdvert(const uint8_t *p,int size) {
             memcpy(name,d,std::min(n,31));
             if ((!strncmp(name,"Penguin-",8) && digits(name+8,10)) || !strcmp(name,"FS Ext Battery")) return Sign::Battery;
             if (digits(name,10)) found=Sign::Serial;
+            else if (Sign s=cameraName(name);s!=Sign::None) found=s;
             break; }
         case 2: case 3:
             for (int i=0;i+2<=n;i+=2) { int id=le16(d+i); if (id>=0x3100 && id<=0x3500 && !(id&0xFF)) return Sign::Raven; }

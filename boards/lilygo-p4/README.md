@@ -1,4 +1,6 @@
-# HEXDECK 2.9.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.10.0 · LILYGO T-Display-P4 AMOLED
+
+**2.10.0** adds more camera names in [Camera Finder](../../README.md#camera-finder), shown as *Maybe a camera*, and a clearer [Drone ID](../../README.md#drone-id) when an emergency looks spoofed.
 
 **2.9.0** adds [Crowd Alarm and possible-spoof marks in Drone ID](../../README.md#crowd-alarm), a fourth home page and [Auto-check](../../README.md#updates-over-wi-fi) for updates.
 

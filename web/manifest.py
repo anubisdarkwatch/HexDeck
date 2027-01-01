@@ -17,9 +17,13 @@ boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,host),
         ('core2','Lite-M5Stack-Core2','ESP32',0,0x1000,host),
         ('cores3','Lite-M5Stack-CoreS3','ESP32-S3',9,0x0,host),
         # HEXDECK C5 dual-band scanners
-        ('c5xiao','C5-Scanner-XIAO-ESP32C5','ESP32-C5',23,0x2000,'2.9.0'),
-        ('c5devkit','C5-Scanner-ESP32-C5-DevKitC-1','ESP32-C5',23,0x2000,'2.9.0'),
-        ('c5dongle','C5-Scanner-LilyGO-T-Dongle-C5','ESP32-C5',23,0x2000,'2.9.0'),
+        ('c5xiao','C5-Scanner-XIAO-ESP32C5','ESP32-C5',23,0x2000,'2.10.0'),
+        ('c5devkit','C5-Scanner-ESP32-C5-DevKitC-1','ESP32-C5',23,0x2000,'2.10.0'),
+        ('c5dongle','C5-Scanner-LilyGO-T-Dongle-C5','ESP32-C5',23,0x2000,'2.10.0'),
+        # Portable C5: the browser is the screen. The T-Dongle's image holds the scanner too.
+        ('p5dongle','Portable-T-Dongle-C5','ESP32-C5',23,0x2000,host),
+        ('p5xiao','Portable-XIAO-ESP32C5','ESP32-C5',23,0x2000,host),
+        ('p5devkit','Portable-ESP32-C5-4MB','ESP32-C5',23,0x2000,host),
         # HEXDECK radio module for a CrowPanel
         ('h2','H2-Module-ESP32-H2','ESP32-H2',16,0x0,host)]
 data=[]
@@ -39,13 +43,13 @@ for f in sorted((base/'firmware').glob('*.bin')):
     flash=1<<(raw[boot+3]>>4)
     data.append(dict(board=board,chip=chip,chipId=chip_id,boot=boot,min=lo,max=hi,
                      flash=flash,version=version,file=f.name,size=len(raw),sha=hashlib.sha256(raw).hexdigest()))
-assert len(data)==18 and {d['board'] for d in data}=={b[0] for b in boards}
+assert len(data)==21 and {d['board'] for d in data}=={b[0] for b in boards}
 (base/'images.js').write_text("export const images = "+json.dumps(data,indent=2)+";\n")
 # The list boards read over Wi-Fi: the app part of each merged file, which starts
 # at 64 KB. The CYDs have one app slot and the add-ons no network, so no entry.
 lines=['hexdeck-ota 1']
 for d in data:
-    if d['board'] in ('cyd','cyd32') or d['board'].startswith('c5') or d['board']=='h2': continue
+    if d['board'] in ('cyd','cyd32') or d['board'].startswith(('c5','p5')) or d['board']=='h2': continue
     app=(base/'firmware'/d['file']).read_bytes()[0x10000:]
     key=d['board']+({1:'-prev3',301:'-v3'}[d['min']] if d['board'] in ('lily','crow') else '')
     lines.append(f"{key} {d['version']} {len(app)} {hashlib.sha256(app).hexdigest()} {d['file']}")

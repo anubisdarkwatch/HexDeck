@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HEXDECK</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#000000">
+<link rel="icon" href="data:,">
+<style>
+html,body{margin:0;height:100%;background:#000;color:#e9d9a8;font:15px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#deck{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+canvas{display:block;width:min(100vw,177.78vh);width:min(100dvw,177.78dvh);aspect-ratio:16/9;background:#000;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#hint{display:none;padding:0 24px;text-align:center;color:#a98a3f}
+@media (orientation:portrait){#hint{display:block}}
+#note{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:8px 18px;background:#160404;border:1px solid #c9a24a;color:#f3e3b0;text-align:center}
+#note[hidden]{display:none}
+</style></head><body>
+<div id="deck"><canvas id="screen" width="1280" height="720" aria-label="HEXDECK screen"></canvas><div id="hint">Turn the phone sideways for a bigger screen.</div></div>
+<div id="note" role="status">Loading HEXDECK...</div>
+<script>
+const canvas=document.getElementById('screen'),ctx=canvas.getContext('2d',{alpha:false}),note=document.getElementById('note');
+const image=ctx.createImageData(1280,720),rgba=new Uint32Array(image.data.buffer),table=new Uint32Array(65536);
+for(let c=0;c<65536;c++){const r=c>>11,g=c>>5&63,b=c&31;table[c]=0xff000000|(b<<3|b>>2)<<16|(g<<2|g>>4)<<8|(r<<3|r>>2)}
+let ws=null,ready=false;
+const say=t=>{note.textContent=t||'';note.hidden=!t};
+const Hex={
+ draw(p,top,rows){for(let i=0,o=top*1280;i<p.length;i++,o++)rgba[o]=table[p[i]];ctx.putImageData(image,0,0,0,top,1280,rows)},
+ send(b){if(ws&&ws.readyState===1)ws.send(b)},
+ save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+};
+let heard=0,again=0;
+const lost=()=>{say('Looking for the C5. Is this device still on its Wi-Fi?');clearTimeout(again);again=setTimeout(connect,1500)};
+// Gives up a silent connection without waiting for its answer.
+const drop=()=>{const s=ws;ws=null;s.close();Module._app_connection(0);lost()};
+async function connect(){
+ let ticket;
+ try{const r=await fetch('/ticket',{headers:{'X-HexDeck':'1'},cache:'no-store',signal:AbortSignal.timeout?.(5000)});if(!r.ok)throw 0;ticket=await r.text()}catch(x){lost();return}
+ const s=new WebSocket('ws://'+location.host+'/link');s.binaryType='arraybuffer';ws=s;heard=Date.now();
+ s.onopen=()=>{s.send(new TextEncoder().encode('t'+ticket));say('');heard=Date.now();Module._app_connection(1)};
+ s.onmessage=e=>{heard=Date.now();const b=new Uint8Array(e.data),p=Module._malloc(b.length);Module.HEAPU8.set(b,p);Module._app_received(p,b.length);Module._free(p)};
+ s.onclose=e=>{if(ws!==s)return;ws=null;Module._app_connection(0);
+  if(e.code===4000||e.reason==='taken'){say('Another device took over. Tap to take it back.');ready=false;canvas.addEventListener('pointerdown',()=>{ready=true;connect()},{once:true});return}
+  lost()};
+}
+setInterval(()=>{if(ws&&Date.now()-heard>15000)drop()},1000);
+// A phone that slept: its connection is usually dead, and nobody was told.
+document.addEventListener('visibilitychange',()=>{if(ready&&!document.hidden&&ws&&Date.now()-heard>2500)drop()});
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();if(!ready)return;const r=canvas.getBoundingClientRect();Module._app_touch((e.clientX-r.left)*1280/r.width|0,(e.clientY-r.top)*720/r.height|0)});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+var Module={onRuntimeInitialized(){ready=true;connect()},onAbort(){say('HEXDECK stopped. Reload the page.')},locateFile:f=>f};
+</script><script src="app.js"></script></body></html>

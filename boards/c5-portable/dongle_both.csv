@@ -1,0 +1,7 @@
+# T-Dongle-C5 with two firmwares. nvs sits behind them, so that flashing the
+# image, which ends before it, keeps the password and the links.
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x300000,
+app1,     app,  ota_1,   0x310000, 0x300000,
+nvs,      data, nvs,     0x610000, 0x10000,
+coredump, data, coredump,0x620000, 0x10000,

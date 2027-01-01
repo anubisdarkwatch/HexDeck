@@ -8,7 +8,13 @@
 // strongest networks. When a HEXDECK asks for a listening mode the screen shows
 // that mode instead. BOOT button: switch to the strongest-networks list;
 // hold it to replay the intro.
+//
+// A T-Dongle can hold two firmwares, the scanner and the portable C5, each in a
+// slot of its own (c5-portable/dongle_both.py). Then the intro stays longer, and
+// BOOT, pressed during it, starts the other one.
 #include <SPI.h>
+#include <driver/gpio.h>
+#include <esp_ota_ops.h>
 #include <algorithm>
 #include <cmath>
 #include "Board.h"
@@ -17,7 +23,11 @@
 
 namespace screen {
 constexpr int W=160, H=80;
+#ifdef HEXSCREEN_HEAP
+uint16_t *fb=nullptr;              // begin() takes it from the PSRAM
+#else
 uint16_t fb[W*H];
+#endif
 
 constexpr uint16_t rgb(int r,int g,int b) { return ((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3); }
 constexpr uint16_t Black=0, Gold=rgb(224,176,72), Red=rgb(255,40,32), Light=rgb(236,226,200),
@@ -32,7 +42,22 @@ void command(uint8_t c,std::initializer_list<uint8_t> data={}) {
     digitalWrite(lcd::Cs,HIGH);
 }
 
+// The LED is not used: it gets "off" after every picture. On a real dongle it still
+// flashes in random colours. Its two lines run beside the panel's 20 MHz clock.
+void ledOff() {
+    for (uint8_t v:{0,0,0,0, 0xE0,0,0,0, 0,0,0,0}) for (int i=7;i>=0;--i) {
+        digitalWrite(LedData,(v>>i)&1); delayMicroseconds(1);
+        digitalWrite(LedClock,HIGH); delayMicroseconds(1);
+        digitalWrite(LedClock,LOW);
+    }
+}
+
 void panelInit() {
+    for (int pin:{LedClock,LedData}) {
+        pinMode(pin,OUTPUT); digitalWrite(pin,LOW);
+        gpio_set_drive_capability(gpio_num_t(pin),GPIO_DRIVE_CAP_3);
+    }
+    ledOff();
     pinMode(lcd::Cs,OUTPUT); pinMode(lcd::Dc,OUTPUT); pinMode(lcd::Rst,OUTPUT);
     pinMode(lcd::Backlight,OUTPUT); digitalWrite(lcd::Backlight,HIGH);   // off while starting
     digitalWrite(lcd::Cs,HIGH);
@@ -69,8 +94,9 @@ void push() {
     digitalWrite(lcd::Dc,LOW); digitalWrite(lcd::Cs,LOW);
     SPI.transfer(0x2C);
     digitalWrite(lcd::Dc,HIGH);
-    SPI.writePixels(fb,sizeof(fb));
+    SPI.writePixels(fb,W*H*2);
     digitalWrite(lcd::Cs,HIGH);
+    ledOff();
 }
 
 // ---- drawing ----
@@ -147,9 +173,31 @@ void rain(int strength,uint32_t frame) {
     }
 }
 
+// ---- the other firmware ----
+const char *twinLine="BOOT: change to PORTABLE";
+const esp_partition_t *twin=nullptr;
+void findTwin() {
+    const esp_partition_t *p=esp_ota_get_next_update_partition(nullptr);
+    esp_app_desc_t about;
+    twin=p && p!=esp_ota_get_running_partition() && esp_ota_get_partition_description(p,&about)==ESP_OK?p:nullptr;
+}
+uint32_t introStart=0;
+uint32_t introLength() { return twin?6000:3200; }
+// True if the press was meant for this.
+bool changeFirmware(uint32_t now) {
+    if (!twin || now-introStart>=introLength()) return false;
+    std::fill(fb,fb+W*H,Black);
+    text(8,34,"Changing...",assets::small,Gold); push();
+    if (esp_ota_set_boot_partition(twin)==ESP_OK) esp_restart();       // it checks the other one first
+    else { twin=nullptr; introStart=now-3200; }
+    return true;
+}
+
 // ---- intro ----
+const char *introLine="DUAL-BAND SCANNER";
 void intro(uint32_t t,uint32_t frame) {
-    // t: ms since the intro began, 0..3200
+    // t: ms since the intro began, 0..introLength()
+    if (twin && t>2600) t=t<5400?2600:t-2800;
     int rainStrength=t<2600 ? 200 : 200*(3200-(int)t)/600;
     rain(std::max(0,rainStrength),frame);
     const auto &m=assets::wordmark;
@@ -170,15 +218,15 @@ void intro(uint32_t t,uint32_t frame) {
     // Leading edge spark while the wordmark wipes in.
     if (wipe>=0 && wipe<m.w) fill(x0+wipe,y0-2,1,m.h+4,Gold,180);
     if (t>1500) {
-        const char *sub="DUAL-BAND SCANNER";
+        const char *sub=introLine;
         int n=std::min((int)strlen(sub),(int)(t-1500)/45);
         char buf[24]; memcpy(buf,sub,n); buf[n]=0;
         fill(0,y0+m.h+5,W,13,Black,210);
         text((W-width(assets::small,sub))/2,y0+m.h+6,buf,assets::small,Gold);
     }
     if (t>2200) {
-        const char *band="ESP32-C5  /  2.4 + 5 GHz";
-        int k=std::min(255,(int)(t-2200)/3);
+        const char *band=twin?twinLine:"ESP32-C5  /  2.4 + 5 GHz";
+        int k=std::min(255,(int)(t-2200)/(twin?1:3));
         fill(0,H-12,W,12,Black,220);
         text((W-width(assets::tiny,band))/2,H-12,band,assets::tiny,Red,k);
     }
@@ -289,25 +337,25 @@ void live(uint32_t now,uint32_t frame) {
 }
 
 // ---- strongest list ----
-void strongest(uint32_t now,uint32_t frame) {
+void strongest(uint32_t now,uint32_t frame,const char *title="STRONGEST",const char *unit="APs") {
     rain(40,frame);
-    text(2,0,"STRONGEST",assets::tiny,Gold);
+    text(2,0,title,assets::tiny,Gold);
     char buf[16];
-    snprintf(buf,sizeof(buf),"%d APs",state.count);
+    snprintf(buf,sizeof(buf),"%d %s",state.count,unit);
     text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Dim);
     fill(0,11,W,1,DarkGold);
     for (int i=0;i<std::min(state.count,5);++i) {
         const Net &n=state.nets[i];
         int y=13+i*13;
-        bool five=n.channel>14;
+        bool five=n.channel>14, bt=!n.channel;      // channel 0: Bluetooth
         fill(2,y+1,15,10,five ? Red : Gold);
-        text(five ? 6 : 3,y,five ? "5" : "2.4",assets::tiny,Black);
+        text(five ? 6 : bt ? 5 : 3,y,five ? "5" : bt ? "BT" : "2.4",assets::tiny,Black);
         clipRight=112;
         text(21,y,n.ssid[0] ? n.ssid : "<hidden>",assets::tiny,Light);
         clipRight=W;
-        int strength=std::max(0,std::min(36,(n.rssi+95)*36/60));
-        fill(116,y+3,36,6,DeepRed);
-        fill(116,y+3,strength,6,mix(Red,Gold,strength*7));
+        int strength=std::max(0,std::min(22,(n.rssi+95)*22/60));
+        fill(116,y+3,22,6,DeepRed);
+        fill(116,y+3,strength,6,mix(Red,Gold,strength*11));
         snprintf(buf,sizeof(buf),"%d",n.rssi);
         text(W-2-width(assets::tiny,buf),y,buf,assets::tiny,Light);
     }
@@ -393,6 +441,39 @@ void obelisks(uint32_t now) {
     if (state.videoMhz) text(2,68,sure?(state.videoLines==52?"ANALOG VIDEO, NTSC":"ANALOG VIDEO, PAL"):"Steady wide signal",assets::tiny,sure?Red:Dim);
     else { text(2,68,"5500",assets::tiny,Dim); text(W-2-width(assets::tiny,"5885 MHz"),68,"5885 MHz",assets::tiny,Dim); }
 }
+// Energy on the 16 Zigbee channels.
+void honeycomb() {
+    char buf[32];
+    constexpr int Base=64, Tall=46;
+    static float shown154[16];
+    for (int i=0;i<16;++i) {
+        float target=std::max(0,std::min(Tall,(state.level[i]+100)*Tall/60));
+        shown154[i]+=(target-shown154[i])*.15f;
+        int x=5+i*9.5f, h=int(shown154[i]);
+        bool here=state.channel==11+i;
+        for (int j=0;j<Tall;j+=3) fill(x,Base-j-1,7,2,j<h?mix(Red,Gold,j*255/Tall):DeepRed,j<h?255:here?200:80);
+    }
+    snprintf(buf,sizeof(buf),"%d network%s",state.meshCount,state.meshCount==1?"":"s");
+    text(2,67,buf,assets::tiny,Light);
+    snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
+    text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
+}
+// The strength of the one radio that is being followed.
+void needle() {
+    char buf[32];
+    int rssi=state.trackRssi;
+    static float at=0;
+    float target=rssi<=-128 ? 0 : std::max(0.f,std::min(1.f,(rssi+95)/60.f));
+    at+=(target-at)*.12f;
+    for (int i=0;i<30;++i) {
+        float p=i/29.f;
+        int h=5+int(p*p*22);
+        fill(5+i*5,72-h,3,h,p<=at?mix(Red,Gold,int(p*255)):DeepRed,p<=at?255:120);
+    }
+    if (rssi<=-128) strcpy(buf,"--"); else snprintf(buf,sizeof(buf),"%d",rssi);
+    int x=text(6,16,buf,assets::big,Light);
+    text(x+4,27,"dBm",assets::tiny,Dim);
+}
 void listening(uint32_t now,uint32_t frame) {
     rain(40,frame);
     static const char *names[]={"","DEAUTH WATCH","DEAUTH WATCH","DRONE ID","ZIGBEE SCAN","SIGNAL FINDER","FAKE AP WATCH","FAKE AP WATCH",
@@ -402,39 +483,10 @@ void listening(uint32_t now,uint32_t frame) {
     snprintf(buf,sizeof(buf),"CH %u",state.channel);
     text(W-2-width(assets::tiny,buf),0,buf,assets::tiny,Red);
     fill(0,11,W,1,DarkGold);
-    if (state.mode==Mode::Zigbee) {
-        constexpr int Base=64, Tall=46;
-        static float shown154[16];
-        for (int i=0;i<16;++i) {
-            float target=std::max(0,std::min(Tall,(state.level[i]+100)*Tall/60));
-            shown154[i]+=(target-shown154[i])*.15f;
-            int x=5+i*9.5f, h=int(shown154[i]);
-            bool here=state.channel==11+i;
-            for (int j=0;j<Tall;j+=3) fill(x,Base-j-1,7,2,j<h?mix(Red,Gold,j*255/Tall):DeepRed,j<h?255:here?200:80);
-        }
-        snprintf(buf,sizeof(buf),"%d network%s",state.meshCount,state.meshCount==1?"":"s");
-        text(2,67,buf,assets::tiny,Light);
-        snprintf(buf,sizeof(buf),"%lu frames",(unsigned long)state.heard);
-        text(W-2-width(assets::tiny,buf),67,buf,assets::tiny,Dim);
-        return;
-    }
+    if (state.mode==Mode::Zigbee) { honeycomb(); return; }
     if (state.mode==Mode::Waves || state.mode==Mode::Waves5) { waterfall(); return; }
     if (state.mode==Mode::Video) { obelisks(now); return; }
-    if (state.mode==Mode::Track) {
-        int rssi=state.trackRssi;
-        static float needle=0;
-        float target=rssi<=-128 ? 0 : std::max(0.f,std::min(1.f,(rssi+95)/60.f));
-        needle+=(target-needle)*.12f;
-        for (int i=0;i<30;++i) {
-            float p=i/29.f;
-            int h=5+int(p*p*22);
-            fill(5+i*5,72-h,3,h,p<=needle?mix(Red,Gold,int(p*255)):DeepRed,p<=needle?255:120);
-        }
-        if (rssi<=-128) strcpy(buf,"--"); else snprintf(buf,sizeof(buf),"%d",rssi);
-        int x=text(6,16,buf,assets::big,Light);
-        text(x+4,27,"dBm",assets::tiny,Dim);
-        return;
-    }
+    if (state.mode==Mode::Track) { needle(); return; }
     radar(now);
     if (state.mode==Mode::Names || state.mode==Mode::Names5) {
         text(76,16,"LISTENING",assets::tiny,Light);
@@ -453,11 +505,13 @@ void listening(uint32_t now,uint32_t frame) {
 }
 
 // ---- main ----
-uint32_t introStart=0;
 int view=0;   // 0 live, 1 strongest
 
 void begin() {
-    panelInit();
+#ifdef HEXSCREEN_HEAP
+    fb=static_cast<uint16_t*>(malloc(W*H*2));      // blocks of this size land there
+#endif
+    panelInit(); findTwin();
     for (auto &d:drops) newDrop(d,true);
     std::fill(fb,fb+W*H,Black);
     push();
@@ -473,7 +527,7 @@ void button(uint32_t now) {
     else if (pressed && down && !held && now-since>900) { held=true; introStart=now; view=0; }
     else if (!pressed && down) {
         down=false;
-        if (!held && now-since>30) view^=1;
+        if (!held && now-since>30 && !changeFirmware(now)) view^=1;
     }
 }
 
@@ -485,12 +539,13 @@ void tick(uint32_t now) {
     ++frame;
     std::fill(fb,fb+W*H,Black);
     uint32_t t=now-introStart;
-    if (t<3200) intro(t,frame);
+    const uint32_t ends=introLength();
+    if (t<ends) intro(t,frame);
     else if (state.mode!=Mode::Scan) listening(now,frame);
     else if (view==0) live(now,frame);
     else strongest(now,frame);
     // Cross-fade the first frames of the live view in from black.
-    if (t>=3200 && t<3600) fill(0,0,W,H,Black,255-(int)(t-3200)*255/400);
+    if (t>=ends && t<ends+400) fill(0,0,W,H,Black,255-(int)(t-ends)*255/400);
     push();
 }
 }

@@ -103,6 +103,14 @@ int main() {
     assert(hint(named("0123456789"))==Sign::Serial && hint(named("Penguin-1"))==Sign::None && hint(named("01234567890"))==Sign::None);
     assert(hint({3,3,0,0x31})==Sign::Raven && hint({3,3,1,0x31})==Sign::None && hint({3,3,0x0F,0x18})==Sign::None);
     assert(hint({5,0xFF,0xC8,0x09,1,2})==Sign::Serial && hint({5,0xFF,0x4C,0,1,2})==Sign::None);
+    // The looser names, on both radios.
+    struct { const char *name; Sign sign; } loose[]={{"FlockCam-7",Sign::Named},{"flockcam",Sign::Named},{"PigVision",Sign::Named},{"FS-9F21",Sign::Named},{"test_flck",Sign::Named},
+        {"RWLS-12",Sign::Named},{"Axon Body 3",Sign::Axon},{"AXON-X8",Sign::Axon},{"My Axon",Sign::Axon},{"WatchGuard_4RE",Sign::WatchGuard},{"AutoVu",Sign::Genetec},{"Genetec-2",Sign::Genetec},
+        {"FS-Weekly",Sign::None},{"FS-9F2",Sign::None},{"fs-",Sign::None},{"Jaxon",Sign::None},{"Saxon Inn",Sign::None},{"Axonometric",Sign::None},{"My pigvision",Sign::None},{"Utility",Sign::None},{"FL",Sign::None}};
+    for (auto &l:loose) { assert(sign(network(0x112233,l.name))==l.sign); assert(hint(named(l.name))==l.sign); assert(!signs[int(l.sign)].likely); }
+    assert(sign(network(0x112233,"FS Ext Battery"))==Sign::Named && sign(network(0xB41E52,"FlockCam"))==Sign::Maker);
+    assert(std::is_sorted(std::begin(cameraRadios),std::end(cameraRadios)) && sign(more(from(0x40,0xF8A2D6),search))==Sign::Search);
+    assert(int(Sign::Serial)==7);                                    // the numbers that scanners send stay
 
     // The same messages as a pack in a beacon and in a NAN frame
     Bytes pack={0xF2,25,2}; pack.insert(pack.end(),id,id+25); pack.insert(pack.end(),sys,sys+25);

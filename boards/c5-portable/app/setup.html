@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HEXDECK setup</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><link rel="icon" href="data:,">
+<style>
+body{margin:0;background:#000;color:#e9d9a8;font:17px/1.6 ui-monospace,Menlo,Consolas,monospace;display:flex;justify-content:center}
+main{width:min(30em,100% - 40px);padding:8vh 0}
+h1{color:#d6b25a;font-size:1.5em;letter-spacing:.12em;margin:0 0 .2em;border-bottom:1px solid #7a5b1e;padding-bottom:.5em}
+label{display:block;margin:1.4em 0 .4em}
+input,button{font:inherit;box-sizing:border-box;width:100%;padding:.7em .8em;background:#0b0705;color:#f6e8bd;border:1px solid #8d6a24;border-radius:0}
+input:focus,button:focus-visible{outline:2px solid #f0c75e;outline-offset:2px}
+button{margin-top:1.4em;background:#5c0d0d;border-color:#d6b25a;cursor:pointer}
+button:disabled{opacity:.5}
+#note{min-height:3.2em;color:#f0c75e}
+</style></head><body><main>
+<h1>HEXDECK</h1>
+<p>Choose your own Wi-Fi password first. Anyone who has it can use this HEXDECK.</p>
+<form id="form"><label for="pass">New password, 8 to 63 characters</label>
+<input id="pass" name="pass" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="8" maxlength="63" required>
+<button id="go">Save password</button></form>
+<p id="note" role="status"></p>
+</main><script>
+const form=document.getElementById('form'),pass=document.getElementById('pass'),note=document.getElementById('note'),go=document.getElementById('go');
+form.addEventListener('submit',async e=>{e.preventDefault();const p=pass.value;
+ if(!/^[\x20-\x7e]{8,63}$/.test(p)){note.textContent='Use 8 to 63 plain letters, digits and signs.';return}
+ go.disabled=true;
+ try{const r=await fetch('/password',{method:'POST',headers:{'X-HexDeck':'1','Content-Type':'text/plain'},body:p});
+  if(!r.ok)throw new Error(await r.text());
+  note.textContent='Saved. Join this Wi-Fi again with the new password, then reload the page.'}
+ catch(x){note.textContent=x.message==='same'?'Choose a different password from the first one.':'That did not work. Try again.';go.disabled=false}});
+</script></body></html>

@@ -16,4 +16,8 @@ inline uint32_t millis() { return fakeNow; }
 inline void delay(int) {}
 inline void pinMode(int,int) {}
 inline void digitalWrite(int,int) {}
+inline void delayMicroseconds(unsigned) {}
+inline void ledcAttach(int,int,int) {}
+inline int fakeLight=0;
+inline void ledcWrite(int,int duty) { fakeLight=duty; }
 inline int digitalRead(int) { return HIGH; }

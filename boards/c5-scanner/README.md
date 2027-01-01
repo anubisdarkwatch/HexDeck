@@ -4,7 +4,7 @@ A dual-band (2.4 + 5 GHz) Wi-Fi survey radio for HEXDECK, built on the ESP32-C5.
 
 | Board | Build | Link to HEXDECK | LED |
 | --- | --- | --- | --- |
-| LilyGO T-Dongle-C5 | `./build.sh tdongle` | USB-A plug (Tab5 USB host), or UART pads TX GPIO11 / RX GPIO12 | APA102 breathes gold; red flash on a HEXDECK request |
+| LilyGO T-Dongle-C5 | `./build.sh tdongle` | USB-A plug (Tab5 USB host), or UART pads TX GPIO11 / RX GPIO12 | not used, the screen shows the state; it may flash in random colours |
 | Seeed XIAO ESP32C5 | `./build.sh xiao` | D6 = GPIO11 (TX), D7 = GPIO12 (RX) | user LED blinks while scanning |
 | ESP32-C5-DevKitC-1 | `./build.sh devkit` | J3 GPIO4 (TX), GPIO5 (RX) | RGB LED breathes gold; red flash on a request |
 

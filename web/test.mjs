@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {images} from '../docs/images.js?v=19';
+import {images} from '../docs/images.js?v=20';
 import {ESPLoader,md5,Transport} from '../docs/serial.js';
-import {flashProtected,program,selectImage} from '../docs/installer.js?v=19';
+import {flashProtected,program,selectImage} from '../docs/installer.js?v=20';
 assert.equal(typeof ESPLoader,'function');assert.equal(typeof Transport,'function');
-assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','crow','h2','sticky','pocket','s3','s5','s7','cyd','cyd32','core2','cores3','c5xiao','c5devkit','c5dongle']));
-for(const i of images)assert.equal(i.flash,{cyd:4,cyd32:4,c5devkit:4,h2:4,c5xiao:8}[i.board]||16,i.file);
+assert.deepEqual(new Set(images.map(i=>i.board)),new Set(['lily','tab','crow','h2','sticky','pocket','s3','s5','s7','cyd','cyd32','core2','cores3','c5xiao','c5devkit','c5dongle','p5xiao','p5devkit','p5dongle']));
+for(const i of images)assert.equal(i.flash,{cyd:4,cyd32:4,c5devkit:4,p5devkit:4,h2:4,c5xiao:8,p5xiao:8}[i.board]||16,i.file);
 for(const item of images){
   const data=new Uint8Array(await readFile(new URL('../docs/firmware/'+item.file,import.meta.url)));
   assert.equal(createHash('sha256').update(data).digest('hex'),item.sha,item.file);
@@ -51,6 +51,7 @@ assert.equal(selectImage('sticky','ESP32-S3',2).board,'sticky');
 assert.equal(selectImage('pocket','ESP32-S3',2).board,'pocket');
 assert.throws(()=>selectImage('sticky','ESP32',0),/ESP32-S3 port/);
 assert.equal(selectImage('c5dongle','ESP32-C5',100).board,'c5dongle');
+assert.match(selectImage('p5dongle','ESP32-C5',100).file,/Portable-T-Dongle/);
 assert.throws(()=>selectImage('c5xiao','ESP32-S3',0),/ESP32-C5 port/);
 assert.throws(()=>selectImage('c5devkit','ESP32-C5',200),/Unsupported/);
 // Original ESP32: eFuse reads, never GET_SECURITY_INFO (its ROM answers 255).
