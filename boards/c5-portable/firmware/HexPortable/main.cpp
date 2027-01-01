@@ -22,18 +22,8 @@
 #if defined(HEXPORTABLE_TDONGLE)
 #include "Phone.h"
 ScanState state;
-void led(uint8_t r,uint8_t g,uint8_t b) {
-    static uint32_t was=~0u;
-    const uint32_t is=r<<16|g<<8|b;
-    if (is==was) return;
-    was=is;
-    // The LED's supply may be above 3.3 V, so give the levels time to settle.
-    auto out=[](uint8_t v) { for (int i=7;i>=0;--i) { digitalWrite(LedData,(v>>i)&1); delayMicroseconds(1); digitalWrite(LedClock,HIGH); delayMicroseconds(1); digitalWrite(LedClock,LOW); } };
-    for (int i=0;i<4;++i) out(0);
-    out(0xE0|4); out(b); out(g); out(r);
-    for (int i=0;i<4;++i) out(0);
-}
-void ledBegin() { pinMode(LedClock,OUTPUT); pinMode(LedData,OUTPUT); }
+void led(uint8_t,uint8_t,uint8_t) {}            // stays dark, see Screen.h; the screen tells
+void ledBegin() {}
 #elif defined(HEXPORTABLE_XIAO)
 void led(uint8_t r,uint8_t g,uint8_t b) { digitalWrite(27,(r|g|b)?HIGH:LOW); }
 void ledBegin() { pinMode(27,OUTPUT); }

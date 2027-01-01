@@ -59,23 +59,12 @@ uint32_t wiredAt=0;                // last request over a wire
 uint32_t sharedAt=0;               // last SHARE: it holds for 15 seconds
 
 // ---- LEDs ----
+// The T-Dongle has a screen to tell the same: its LED stays dark, see Screen.h.
 void led(uint8_t r,uint8_t g,uint8_t b) {
 #if defined(HEXSCAN_XIAO)
     digitalWrite(LedPin,(r|g|b) ? HIGH : LOW);
 #elif defined(HEXSCAN_DEVKIT)
     rgbLedWrite(RgbPin,r,g,b);
-#elif defined(HEXSCAN_TDONGLE)
-    auto out=[](uint8_t v) {
-        for (int i=7;i>=0;--i) {
-            // The LED's supply may be above 3.3 V, so give the levels time to settle.
-            digitalWrite(LedData,(v>>i)&1); delayMicroseconds(1);
-            digitalWrite(LedClock,HIGH); delayMicroseconds(1);
-            digitalWrite(LedClock,LOW);
-        }
-    };
-    for (int i=0;i<4;++i) out(0);
-    out(0xE0|4); out(b); out(g); out(r);
-    for (int i=0;i<4;++i) out(0);
 #endif
 }
 
@@ -237,7 +226,6 @@ void setup() {
 #if defined(HEXSCAN_XIAO)
     pinMode(LedPin,OUTPUT);
 #elif defined(HEXSCAN_TDONGLE)
-    pinMode(LedClock,OUTPUT); pinMode(LedData,OUTPUT);
     pinMode(ButtonPin,INPUT_PULLUP);
     screen::begin();
 #endif

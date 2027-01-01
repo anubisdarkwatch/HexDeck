@@ -16,7 +16,7 @@ The browser runs the same `main.cpp` as the other boards, compiled to WebAssembl
 
 ## First start
 
-1. Power the board. Its light blinks red.
+1. Power the board. Its light blinks red. (The light of the T-Dongle stays dark; its screen shows the state.)
 2. Join the Wi-Fi network `HEXDECK-xxxx` (`HEXDONGLE-xxxx` on a T-Dongle). The first password is `hexdeck-setup`. If the phone says that there is no internet, stay connected.
 3. Open `http://192.168.4.1` in the browser. Type the `http://`, or some browsers look for a secure page that is not there.
 4. Choose your own password. The board restarts with it. Join again and reload the page. The light is gold while a browser is connected.

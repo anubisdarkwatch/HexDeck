@@ -13,6 +13,7 @@
 // slot of its own (c5-portable/dongle_both.py). Then the intro stays longer, and
 // BOOT, pressed during it, starts the other one.
 #include <SPI.h>
+#include <driver/gpio.h>
 #include <esp_ota_ops.h>
 #include <algorithm>
 #include <cmath>
@@ -41,7 +42,22 @@ void command(uint8_t c,std::initializer_list<uint8_t> data={}) {
     digitalWrite(lcd::Cs,HIGH);
 }
 
+// The LED stays dark. Its two lines run beside the panel's 20 MHz clock, which
+// makes it light up in random colours, so "off" is sent again after every picture.
+void ledOff() {
+    for (uint8_t v:{0,0,0,0, 0xE0,0,0,0, 0,0,0,0}) for (int i=7;i>=0;--i) {
+        digitalWrite(LedData,(v>>i)&1); delayMicroseconds(1);
+        digitalWrite(LedClock,HIGH); delayMicroseconds(1);
+        digitalWrite(LedClock,LOW);
+    }
+}
+
 void panelInit() {
+    for (int pin:{LedClock,LedData}) {
+        pinMode(pin,OUTPUT); digitalWrite(pin,LOW);
+        gpio_set_drive_capability(gpio_num_t(pin),GPIO_DRIVE_CAP_3);
+    }
+    ledOff();
     pinMode(lcd::Cs,OUTPUT); pinMode(lcd::Dc,OUTPUT); pinMode(lcd::Rst,OUTPUT);
     pinMode(lcd::Backlight,OUTPUT); digitalWrite(lcd::Backlight,HIGH);   // off while starting
     digitalWrite(lcd::Cs,HIGH);
@@ -80,6 +96,7 @@ void push() {
     digitalWrite(lcd::Dc,HIGH);
     SPI.writePixels(fb,W*H*2);
     digitalWrite(lcd::Cs,HIGH);
+    ledOff();
 }
 
 // ---- drawing ----
