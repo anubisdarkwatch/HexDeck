@@ -72,6 +72,8 @@ for name, home in [('Screen.h', 'c5-scanner/firmware/HexScanC5'), ('Scan.h', 'c5
         errors.append(f'c5-portable/{name} differs from {home}')
 if (root / 'c5-portable/firmware/HexPortable/AirLink.h').read_bytes() != (root / 'crowpanel-p4' / fw / 'AirLink.h').read_bytes():
     errors.append('c5-portable/AirLink.h differs from crowpanel-p4')
+if (root / 'pocket' / fw / 'AirLink.h').read_bytes() != (root / 'crowpanel-p4' / fw / 'AirLink.h').read_bytes():
+    errors.append('pocket/AirLink.h differs from crowpanel-p4')
 if (root / 'h2-module/firmware/HexRadioH2/Mesh154.h').read_bytes() != (root / 'c5-scanner/firmware/HexScanC5/Mesh154.h').read_bytes():
     errors.append('h2-module/Mesh154.h differs from c5-scanner')
 def without_label(path):

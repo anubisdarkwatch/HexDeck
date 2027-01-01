@@ -36,7 +36,7 @@ A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead.
 
 ### Bluetooth link (2.7)
 
-The scanner also talks over Bluetooth LE, so it can sit on any USB charger with no wire to the HEXDECK. The CrowPanel and, from 2.9, the Tab5 use it: **Settings → C5 Link** lists the scanners nearby, and a tap pairs one.
+The scanner also talks over Bluetooth LE, so it can sit on any USB charger with no wire to the HEXDECK. The CrowPanel and, from 2.9, the Tab5 use it, and the [pocket board](../pocket/) will from the next version: **Settings → C5 Link** lists the scanners nearby, and a tap pairs one.
 
 - The lines are the same as on the other ports. They travel as writes to and notifications from one characteristic (service `2ca12ebf-79fb-4129-b7af-2736d84db766`). `HXS1 HI <host name>` every 5 seconds keeps the link open; the scanner hangs up after 20 seconds of silence.
 - It serves one HEXDECK at a time and only advertises while no HEXDECK uses it over a wire. The link is not encrypted: it carries what anyone nearby can hear anyway.

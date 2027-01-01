@@ -29,14 +29,20 @@ The screen is 33 mm wide and packs 247 pixels into an inch. So each page shows o
 | --- | --- |
 | Wi-Fi Survey, Channel Map, Security Check, Home Guard, Watch Mode | yes, 2.4 GHz |
 | BLE Explorer, Tracker Finder, Signal Finder | yes |
-| Drone ID | yes: Wi-Fi, Bluetooth 4 and Bluetooth 5 long range |
+| Drone ID | yes: Wi-Fi, Bluetooth 4 and Bluetooth 5 long range (no long range while a scanner is paired over Bluetooth) |
 | Deauth Alarm, Fake AP, Camera Finder | yes, 2.4 GHz |
 | Network Tools, LAN Scan, Field Logger, updates over Wi-Fi | yes |
-| 5 GHz | with a [C5 scanner](../c5-scanner/) |
+| 5 GHz | with a [C5 scanner](../c5-scanner/), wired or over Bluetooth |
 | Zigbee Scan | with a C5 scanner or an [H2 module](../h2-module/) |
 | GPS | with a 3.3 V serial GPS |
 
 An add-on connects to header pins **D11 (GPIO38)** and **D12 (GPIO39)** plus GND, one at a time. TX and RX can go either way round.
+
+**Without a wire:** from the next version, a C5 scanner (2.7 or later) on any USB charger or power bank links over Bluetooth. Open **Settings → C5 link** and tap the scanner when it shows up. It links again by itself after a restart. This is new here and has not run on a real board yet.
+
+- A scanner serves one HEXDECK at a time. Turn off the CrowPanel, Tab5 or portable C5 that it is paired with.
+- Wi-Fi and Bluetooth share one radio on this board, so the link pauses while it joins a network or updates.
+- It can link three, which then [share the work](../c5-scanner/#several-scanners). Signal Finder's map needs a bigger screen.
 
 ## Install
 

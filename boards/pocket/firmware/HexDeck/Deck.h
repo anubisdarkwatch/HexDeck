@@ -179,12 +179,15 @@ struct Setting { const char *name; std::string value; bool on; int action; };
 std::vector<Setting> settings() {
     static const char *turns[]={"Automatic","Locked","Locked"}, *lights[]={"Low","Medium","Bright","Full"};
     auto secs=[](int s) { return std::to_string(s)+" s"; };
+    const int own=dualband::air::paired(); int up=0;
+    for (auto &s:dualband::air::slots) up+=s.paired && s.link==dualband::air::Link::Up;
     return {{"Motion",darkwatch::rain::enabled?"On":"Off",darkwatch::rain::enabled,2},
             {"Demo",demo::enabled?"On":"Off",demo::enabled,3},
             {"Light",lights[std::clamp(pocket::bright,1,4)-1],false,11},
             {"Screen rest",dimming?"On":"Off",dimming,12},
             {"Turn",turns[turning],turning>0,10},
-            {"Update",HEXDECK_VERSION,false,5},
+            {"C5 link",!own?"None yet":own>1?std::to_string(up)+" of "+std::to_string(own)+" linked":up?"Linked":"Searching",own>0,5},
+            {"Update",HEXDECK_VERSION,false,6},
             {"Log every",secs(logTimes[logIndex]),false,0},
             {"Watch every",secs(watchSeconds()),false,1},
             {"Touch test","",false,4}};

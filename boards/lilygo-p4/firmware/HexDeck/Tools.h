@@ -308,11 +308,12 @@ void steady(int i,int rssi) {
     const float off=sorted[n/2]-strong[i];
     strong[i]=n==1?rssi:strong[i]+off*std::max(std::fabs(off)>3?.3f:.05f,1.f/keeps[i]);      // far off: it has moved
 }
-bool several() { return dualband::team()>2 && !isBle && !demo::enabled; }
+// The map needs a screen with room for it.
+bool several() { return !Small && dualband::team()>2 && !isBle && !demo::enabled; }
 void places(uint32_t now) {
     static uint32_t told=0;
     using namespace dualband;
-    if (now-told<1000 || team()!=2 || strncmp(mode,"TRACK",5)) return;
+    if (Small || now-told<1000 || team()!=2 || strncmp(mode,"TRACK",5)) return;    // no free line on a small screen
     told=now;
     char text[60]; int n=0; const char *first=nullptr;
     for (int i=0;i<air::Slots;++i) if (member(i)) {
@@ -657,15 +658,23 @@ void message(const uint8_t *mac,int rssi,live::Link link,const uint8_t *m,uint32
             break;
         }
 }
+// Long range on this board's own radio shuts the Bluetooth library down, and a
+// wireless scanner needs that library.
+bool ownFar() {
+#ifdef HEXDECK_LINK_AIR
+    if (dualband::air::paired()) return false;
+#endif
+    return longrange::Native;
+}
 void listen(uint32_t now) {
     bool c5=dualband::canListen();
     // An H2 module or the C5 adds long-range Bluetooth for boards that cannot hear
     // it themselves. With the module the C5 can stay on Wi-Fi.
-    const bool aid=!longrange::Native && dualband::helpFar();
+    const bool aid=!ownFar() && dualband::helpFar();
     dualband::setAssist(aid?"RIDL":"");
-    if (c5) dualband::setMode(!longrange::Native && !aid && dualband::canFar()?"RIDL":"RID");
+    if (c5) dualband::setMode(!ownFar() && !aid && dualband::canFar()?"RIDL":"RID");
     if (turns.bluetooth(now,c5,4000,3000,channels,1,1000) && now-enteredAt>200) {
-        bool far=longrange::Native && !longrange::failed && !demo::enabled;
+        bool far=ownFar() && !longrange::failed && !demo::enabled;
         if (far && !longrange::running) ble::release();
         if (!far || (!longrange::listening && !longrange::start(false))) hearBle(wanted);
     }
@@ -1800,14 +1809,15 @@ const char *summary() {
 const char *job(int i,uint32_t now) {
     auto &s=air::slots[i];
     if (!dualband::near(i)) return "Waiting for its first words";
-    if (wiredAt && now-wiredAt<4000) return "Standing by. The wired scanner goes first";
+    if (wiredAt && now-wiredAt<4000) return Small?"The wired scanner goes first":"Standing by. The wired scanner goes first";
     bool other=false;
     for (int k=0;k<air::Slots;++k) other|=k!=i && dualband::near(k);
     if (const int part=shareOf(i)) {
         const char *const parts[]={"Takes 2.4 GHz","Takes 5 GHz","Takes lower 5 GHz","Takes upper 5 GHz"};
         return !strncmp(mode,"WAVE",4) || !strcmp(mode,"FPV")?"Standing by":parts[part-1];
     }
-    if (scannerPort==airPort(i)) return !s.can[5] && other?"Works alone. Needs newer firmware to share":"2.4 + 5 GHz tools use it now";
+    if (scannerPort==airPort(i)) return !s.can[5] && other?Small?"Needs newer firmware to share":"Works alone. Needs newer firmware to share":Small?"In use, 2.4 + 5 GHz":"2.4 + 5 GHz tools use it now";
+    if (Small) return s.can[5]?"The first needs new firmware":"Needs newer firmware to share";
     return s.can[5]?"Standing by. The first needs newer firmware":"Standing by. Needs newer firmware to share";
 }
 void draw(uint32_t now,bool text) {
@@ -1823,7 +1833,8 @@ void draw(uint32_t now,bool text) {
     if (doomed>=0 && now-doomedAt>5000) doomed=-1;
     if (!own && !air::count) {
         say("Searching for scanners");
-        empty("Plug a C5 board with HEXDECK scanner 2.7 or later into any USB charger near this screen, such as a T-Dongle-C5. It shows up here within ten seconds. Tap it to pair.");
+        empty(Small?"Plug a C5 scanner into any USB charger nearby. It shows up here within ten seconds. Tap it to pair."
+                   :"Plug a C5 board with HEXDECK scanner 2.7 or later into any USB charger near this screen, such as a T-Dongle-C5. It shows up here within ten seconds. Tap it to pair.");
         return;
     }
     const bool hint=own && room && !air::count;
@@ -1831,7 +1842,7 @@ void draw(uint32_t now,bool text) {
     if (!own) say(air::count==1?"Found one. Tap it to pair":"Tap yours to pair. Closest first");
     else if (own==1) say(up?"Linked. There is room for two more":"Looking for your scanner",up?gold:sand);
     else {
-        char s[48];
+        char s[64];
         if (up<own) snprintf(s,sizeof(s),"%d of %d linked, looking for more",up,own);
         else snprintf(s,sizeof(s),sharing()?"%s scanners share the work":"%s scanners linked",own>2?"Three":"Two");
         say(s,up==own?gold:sand);
@@ -1844,10 +1855,10 @@ void draw(uint32_t now,bool text) {
             const bool on=s.link==air::Link::Up;
             snprintf(c.title,sizeof(c.title),"%s  %02X:%02X",s.who.name,s.who.mac[1],s.who.mac[0]);
             snprintf(c.badge,sizeof(c.badge),"%s",on?"LINKED":"...");
-            const char *what=on?job(me,now):"Is it powered and near? It links by itself";
-            if (on && s.rssi && strlen(what)<30) snprintf(c.note,sizeof(c.note),"%s. Signal %d",what,int(s.rssi));
+            const char *what=on?job(me,now):Small?"Is it powered and near?":"Is it powered and near? It links by itself";
+            if (on && s.rssi && strlen(what)<(Small?20:30)) snprintf(c.note,sizeof(c.note),Small?"%s. %d dBm":"%s. Signal %d",what,int(s.rssi));
             else snprintf(c.note,sizeof(c.note),"%s",what);
-            if (!on && s.where) snprintf(c.note,sizeof(c.note),"Try %d, code %c%d after %d.%d s. Trying on",int(s.tries),char(s.where),int(s.code),int(s.lasted)/1000,int(s.lasted)/100%10);
+            if (!on && s.where) snprintf(c.note,sizeof(c.note),Small?"Try %d: %c%d after %d.%d s":"Try %d, code %c%d after %d.%d s. Trying on",int(s.tries),char(s.where),int(s.code),int(s.lasted)/1000,int(s.lasted)/100%10);
             if (doomed==me) { snprintf(c.note,sizeof(c.note),"Tap again to forget this one"); c.hot=true; }
         } else if (k-=own;room && k<air::count) {
             auto &s=air::near[k];
@@ -1856,7 +1867,7 @@ void draw(uint32_t now,bool text) {
             snprintf(c.note,sizeof(c.note),own?"%s. Tap to add it":"%s. Tap to pair",s.rssi>-50?"Very close":s.rssi>-70?"In this room":"Further away");
         } else if (hint && !k) {
             snprintf(c.title,sizeof(c.title),own>1?"Add a third?":"Add a second?");
-            snprintf(c.note,sizeof(c.note),"Plug in another C5. It shows up here");
+            snprintf(c.note,sizeof(c.note),Small?"Plug in another C5":"Plug in another C5. It shows up here");
         } else { card(i,nullptr); continue; }
         card(i,&c);
     }
