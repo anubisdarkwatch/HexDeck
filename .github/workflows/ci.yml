@@ -37,7 +37,7 @@ jobs:
         run: bash boards/c5-portable/tests/run.sh
       - name: Published firmware checksums
         run: |
-          for board in tab5 lilygo-p4 esp32-8048s043 crowpanel-p4 sticky pocket lite c5-scanner h2-module; do
+          for board in tab5 lilygo-p4 esp32-8048s043 crowpanel-p4 sticky pocket lite c5-scanner c5-portable h2-module; do
             (cd "boards/$board" && sha256sum -c SHA256SUMS.txt)
           done
       - name: Installer manifest is current

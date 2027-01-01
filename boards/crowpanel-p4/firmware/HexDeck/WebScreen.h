@@ -30,7 +30,7 @@ void screen() {
         label(18,145,"A browser shows this screen, and taps control it.");
         label(18,190,WiFi.status()==WL_CONNECTED?"It will be on the Wi-Fi this HEXDECK has joined.":"The HEXDECK opens its own Wi-Fi network for it.");
         label(18,235,"It stays on until you turn it off or restart.");
-        label(18,298,webui::problem[0]?webui::problem:"Prototype: the picture pauses during scans.");
+        label(18,298,webui::problem[0]?webui::problem:"The picture pauses during scans.");
         button(0,400,"Turn on"); button(400,400,"Back");
         return;
     }

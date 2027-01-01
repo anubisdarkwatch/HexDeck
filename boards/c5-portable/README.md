@@ -1,8 +1,8 @@
-# HEXDECK portable C5 (prototype)
+# HEXDECK 2.10.0 · portable C5
 
 An ESP32-C5 board on a power bank becomes a pocket HEXDECK that needs no big screen. It opens a Wi-Fi network, and the phone, tablet or laptop that joins it shows the full HEXDECK in the browser. Nothing is installed on the phone and no internet is needed.
 
-**Prototype.** It works on a Waveshare ESP32-C5-Zero and a LilyGO T-Dongle-C5. It is not in the web installer yet.
+It works on a Waveshare ESP32-C5-Zero and a LilyGO T-Dongle-C5; the XIAO build has not run on hardware. Flash it with the [installer](https://anubisdarkwatch.github.io/HexDeck/), under *Portable C5*. It updates over USB.
 
 The browser runs the same `main.cpp` as the other boards, compiled to WebAssembly. The C5 only does the radio work and passes on what it hears.
 
@@ -16,7 +16,7 @@ The browser runs the same `main.cpp` as the other boards, compiled to WebAssembl
 
 ## First start
 
-1. Power the board. Its light blinks red. (The light of the T-Dongle stays dark; its screen shows the state.)
+1. Power the board. Its light blinks red. (The T-Dongle does not use its light, its screen shows the state. The light may flash in random colours, which means nothing.)
 2. Join the Wi-Fi network `HEXDECK-xxxx` (`HEXDONGLE-xxxx` on a T-Dongle). The first password is `hexdeck-setup`. If the phone says that there is no internet, stay connected.
 3. Open `http://192.168.4.1` in the browser. Type the `http://`, or some browsers look for a secure page that is not there.
 4. Choose your own password. The board restarts with it. Join again and reload the page. The light is gold while a browser is connected.
@@ -36,7 +36,7 @@ Any USB-A power bank or charger powers the dongle. Its screen first shows a code
 - while it waits for a phone: shows the login code with your own password for 20 seconds. Whoever sees it can join.
 - on a finished survey: bars or the list of the strongest.
 
-A T-Dongle has room for this firmware and the scanner's: `dongle_both.py` puts both into one image. The portable starts first. Press BOOT during the start animation, while the screen says so, to change to the other one; it stays that way until you change back. The password and the links are kept, also when a new image of this kind is flashed.
+A T-Dongle has room for this firmware and the scanner's, and the installer's image holds both (`dongle_both.py`). The portable starts first. Press BOOT during the start animation, while the screen says so, to change to the other one; it stays that way until you change back. The password and the links are kept, also when a new image of this kind is flashed. Flashing the scanner-only image, or the image of another board, clears them.
 
 The bottom line of the codes also tells how joining goes: `P` phones that looked around, `J` joined, `X` failed the password check (`C`, times a page connected, once one has), then `R` how the chip started, `W` why the last phone left, and the least free memory. After a dropped connection it also shows below PHONE CONNECTED.
 

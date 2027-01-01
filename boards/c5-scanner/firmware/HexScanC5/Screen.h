@@ -42,8 +42,8 @@ void command(uint8_t c,std::initializer_list<uint8_t> data={}) {
     digitalWrite(lcd::Cs,HIGH);
 }
 
-// The LED stays dark. Its two lines run beside the panel's 20 MHz clock, which
-// makes it light up in random colours, so "off" is sent again after every picture.
+// The LED is not used: it gets "off" after every picture. On a real dongle it still
+// flashes in random colours. Its two lines run beside the panel's 20 MHz clock.
 void ledOff() {
     for (uint8_t v:{0,0,0,0, 0xE0,0,0,0, 0,0,0,0}) for (int i=7;i>=0;--i) {
         digitalWrite(LedData,(v>>i)&1); delayMicroseconds(1);

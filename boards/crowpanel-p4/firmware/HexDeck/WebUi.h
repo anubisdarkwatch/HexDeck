@@ -1,5 +1,5 @@
 #pragma once
-// Web UI (prototype): shows this HEXDECK's screen in a browser and takes taps
+// Web UI: shows this HEXDECK's screen in a browser and takes taps
 // from it. Off until the user turns it on, and off again after a restart.
 //
 // Not joined to a network, the HEXDECK opens one of its own with a password. On

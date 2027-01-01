@@ -1,12 +1,13 @@
-import {images} from './images.js?v=19';
-import {flashProtected,program,selectImage} from './installer.js?v=19';
+import {images} from './images.js?v=20';
+import {flashProtected,program,selectImage} from './installer.js?v=20';
 const $=s=>document.querySelector(s);
 const boards={lily:'LILYGO T-Display-P4 AMOLED',tab:'M5Stack Tab5',crow:'Elecrow CrowPanel Advanced 5″ P4',sticky:'Seeed reTerminal Sticky',pocket:'Seeed XIAO 1.47″ Touch Display',s3:'ESP32-8048S043 4.3″',
   s5:'ESP32-8048S050 5″',s7:'ESP32-8048S070 7″',cyd:'ESP32-2432S028R 2.8″ CYD',cyd32:'ESP32-2432S032 3.2″ CYD',core2:'M5Stack Core2',cores3:'M5Stack CoreS3',
-  c5dongle:'LilyGO T-Dongle-C5',c5xiao:'Seeed XIAO ESP32C5',c5devkit:'ESP32-C5-DevKitC-1',h2:'ESP32-H2 module'};
+  c5dongle:'LilyGO T-Dongle-C5',c5xiao:'Seeed XIAO ESP32C5',c5devkit:'ESP32-C5-DevKitC-1',h2:'ESP32-H2 module',
+  p5dongle:'Portable T-Dongle-C5',p5devkit:'Portable ESP32-C5-Zero or DevKitC-1',p5xiao:'Portable XIAO ESP32C5'};
 // The Sunton S3 boards share one UI, as do the HEXDECK Lite boards. The C5
 // scanners show the T-Dongle-C5's own screen, and the H2 its usual host.
-const art={s5:'s3',s7:'s3',cyd:'lite',cyd32:'lite',core2:'lite',cores3:'lite',c5dongle:'c5',c5xiao:'c5',c5devkit:'c5',h2:'crow'};
+const art={s5:'s3',s7:'s3',cyd:'lite',cyd32:'lite',core2:'lite',cores3:'lite',c5dongle:'c5',c5xiao:'c5',c5devkit:'c5',p5dongle:'c5',p5xiao:'c5',p5devkit:'c5',h2:'crow'};
 const chipOf=b=>images.find(i=>i.board===b).chip;
 // esptool-js gives the original ESP32 a plain revision number (0-3).
 const revNum=(chip,rev)=>chip==='ESP32'?String(rev):Math.floor(rev/100)+'.'+String(rev%100).padStart(2,'0');
@@ -64,7 +65,7 @@ function confirmBoard(item,rev){
 }
 function lock(on){
   busy=on;
-  for(const el of [button,$('#boards'),$('#lite'),$('#c5'),$('#guide'),$('#download')])el.disabled=on;
+  for(const el of [button,$('#boards'),$('#lite'),$('#c5'),$('#portable'),$('#guide'),$('#download')])el.disabled=on;
   $('#connect span').textContent=on?'Working…':'Connect device';
 }
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
@@ -78,7 +79,7 @@ button.onclick=async()=>{
     const chip=chipOf(board);
     tell('Choose the '+chip+' USB port…','busy');
     port=await navigator.serial.requestPort();
-    const {ESPLoader,Transport,md5}=await import('./serial.js?v=19');
+    const {ESPLoader,Transport,md5}=await import('./serial.js?v=20');
     transport=new Transport(port,false);
     const terminal={clean(){},write(){},writeLine(){}};
     loader=new ESPLoader({transport,baudrate:460800,terminal});

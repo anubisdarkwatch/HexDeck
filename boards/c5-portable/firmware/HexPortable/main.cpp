@@ -1,4 +1,4 @@
-// HEXDECK portable C5 (prototype). The C5 opens its own Wi-Fi network and serves
+// HEXDECK portable C5. The C5 opens its own Wi-Fi network and serves
 // the HEXDECK app; the browser that opens it is the screen. This side only does
 // the radio work: surveys, Bluetooth adverts, and the links to up to three
 // ordinary HEXDECK C5 scanners. It never joins or attacks anything.
@@ -22,7 +22,7 @@
 #if defined(HEXPORTABLE_TDONGLE)
 #include "Phone.h"
 ScanState state;
-void led(uint8_t,uint8_t,uint8_t) {}            // stays dark, see Screen.h; the screen tells
+void led(uint8_t,uint8_t,uint8_t) {}            // not used, see Screen.h; the screen tells
 void ledBegin() {}
 #elif defined(HEXPORTABLE_XIAO)
 void led(uint8_t r,uint8_t g,uint8_t b) { digitalWrite(27,(r|g|b)?HIGH:LOW); }

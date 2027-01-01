@@ -59,7 +59,7 @@ uint32_t wiredAt=0;                // last request over a wire
 uint32_t sharedAt=0;               // last SHARE: it holds for 15 seconds
 
 // ---- LEDs ----
-// The T-Dongle has a screen to tell the same: its LED stays dark, see Screen.h.
+// The T-Dongle has a screen to tell the same: its LED is not used, see Screen.h.
 void led(uint8_t r,uint8_t g,uint8_t b) {
 #if defined(HEXSCAN_XIAO)
     digitalWrite(LedPin,(r|g|b) ? HIGH : LOW);
