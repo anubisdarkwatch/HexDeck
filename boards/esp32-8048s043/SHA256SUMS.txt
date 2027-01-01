@@ -1,3 +1,3 @@
-05632d0fc852b216a1c1494a6db8944d391119c58a4501cea0ed81a23c035e46  ../../docs/firmware/HexDeck-ESP32-8048S043-v2.10.0.bin
-76361342fe5f47e5e776ae475239a0953d3f78b862495421fc6fbf7a36e532ac  ../../docs/firmware/HexDeck-ESP32-8048S050-v2.10.0.bin
-fe1502e73f393b48027517ba3b42d01d9726cfbd9b56f46a51dbd9f64a818e89  ../../docs/firmware/HexDeck-ESP32-8048S070-v2.10.0.bin
+8c7d16f88ded789781387415b3eecc4dd9c60158444e1a63bb080a766cb36740  ../../docs/firmware/HexDeck-ESP32-8048S043-v2.11.0.bin
+c8bf4c0e63f8e1cf8612fda3ba7e6ec46f1675b4bbf59f2cfac522cff606a04c  ../../docs/firmware/HexDeck-ESP32-8048S050-v2.11.0.bin
+0b914e40bca4f4469b46bac4202f866238f861e694a00b0dcdb236852ed00349  ../../docs/firmware/HexDeck-ESP32-8048S070-v2.11.0.bin
