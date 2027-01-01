@@ -14,12 +14,17 @@ const {chromium}=require('playwright'),assert=require('assert'),fs=require('fs')
  await tap(300,160,900);await shot('4-network');await tap(240,450,1500);await shot('5-finder');
  assert(c5.log.filter(f=>f[0]===119&&f[4]===1).length>2,'the finder asks for one network');
  await tap(700,450);
+ await tap(600,330,1500);await shot('5b-zigbee-alone');assert(!c5.log.some(f=>f[0]===108),'nobody to ask');await tap(700,450);
  // Settings, C5 Link: pair both scanners, then a survey shared between them.
  await tap(700,455);await shot('6-settings');await tap(550,450,2500);await shot('7-link');
  await tap(560,150,1500);await tap(560,230,2500);await shot('8-linked');
  assert(c5.slots[0].paired&&c5.slots[1].paired,'both paired');
  await tap(700,450);await tap(100,150,2500);await shot('9-shared');
  assert(c5.log.some(f=>f[0]===108&&/SCAN/.test(f.toString())),'the scanners were asked');assert(c5.slots[0].half===1&&c5.slots[1].half===2,'they share');
+ // Zigbee is a scanner's job: each takes half of the channels.
+ await tap(80,450);await tap(600,330,4000);await shot('9a-zigbee');
+ assert(c5.slots[0].mode==='ZIGBEE'&&c5.slots[1].mode==='ZIGBEE','both listen');
+ assert(c5.log.some(f=>/ZIGBEE SCAN.*2 networks heard/s.test(f.toString())),'and the app lists what they hear');await tap(700,450);await tap(100,150,2500);
  // Bluetooth, the logger's file, and no joining of other networks.
  await tap(80,450);await tap(400,150,7500);await shot('9b-ble');assert(kinds().includes('b'));
  await tap(80,450);await tap(560,455);await shot('9c-field');

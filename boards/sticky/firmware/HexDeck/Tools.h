@@ -247,6 +247,8 @@ struct Turns {
 const char *noC5() {
 #if defined(HEXDECK_NO_C5)
     return "This tool needs the HEXDECK C5 scanner add-on, and this board has no free port for it.";
+#elif defined(HEXDECK_PORTABLE)
+    return "This C5's only radio is busy with your phone. A second C5 board with the HEXDECK scanner firmware does this job: power it nearby, then pair it in Settings, C5 Link.";
 #elif defined(HEXDECK_LINK_AIR)
     return "This tool needs the HEXDECK C5 scanner add-on. Wire it up, or pair one over Bluetooth in Settings, C5 Link. This screen then starts by itself.";
 #else
@@ -963,7 +965,7 @@ void draw(uint32_t now,bool text) {
     if (!text) return;
     if (!on) {
         say("No Zigbee radio connected",red);
-#if defined(HEXDECK_NO_C5)
+#if defined(HEXDECK_NO_C5) || defined(HEXDECK_PORTABLE)
         empty(noC5());
 #else
         empty("This tool needs a HEXDECK radio add-on: a C5 scanner or an ESP32-H2 module. Connect one and this screen starts by itself.");
