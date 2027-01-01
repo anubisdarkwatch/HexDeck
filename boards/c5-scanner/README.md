@@ -36,7 +36,7 @@ A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead.
 
 ### Bluetooth link (2.7)
 
-The scanner also talks over Bluetooth LE, so it can sit on any USB charger with no wire to the HEXDECK. The CrowPanel and, from 2.9, the Tab5 use it, and the [pocket board](../pocket/) will from the next version: **Settings → C5 Link** lists the scanners nearby, and a tap pairs one.
+The scanner also talks over Bluetooth LE, so it can sit on any USB charger with no wire to the HEXDECK. The CrowPanel, from 2.9 the Tab5 and from 2.11 the [pocket board](../pocket/) use it: **Settings → C5 Link** lists the scanners nearby, and a tap pairs one.
 
 - The lines are the same as on the other ports. They travel as writes to and notifications from one characteristic (service `2ca12ebf-79fb-4129-b7af-2736d84db766`). `HXS1 HI <host name>` every 5 seconds keeps the link open; the scanner hangs up after 20 seconds of silence.
 - It serves one HEXDECK at a time and only advertises while no HEXDECK uses it over a wire. The link is not encrypted: it carries what anyone nearby can hear anyway.
@@ -49,10 +49,10 @@ A T-Dongle-C5 and a CrowPanel run this link on real hardware, reconnect by thems
 
 From 2.9.
 
-A CrowPanel or Tab5 can link up to three scanners over Bluetooth. Pair the first, then tap the others on the same screen. If they know `SHARE` (their HELLO says `share`), they divide the work: the first takes 2.4 GHz and the others 5 GHz, half of it each when there are three.
+A CrowPanel, Tab5 or pocket board can link up to three scanners over Bluetooth. Pair the first, then tap the others on the same screen. If they know `SHARE` (their HELLO says `share`), they divide the work: the first takes 2.4 GHz and the others 5 GHz, half of it each when there are three.
 
 - Wi-Fi Survey, Security Check, Home Guard and the rest get one merged list once all parts are in. Deauth Alarm, Fake AP, Drone ID and Zigbee Scan split their channels too. Camera Finder overlaps on 2.4 GHz.
-- Signal Finder shows how strong each of two scanners hears the network. With three it draws a map: put the scanners in a triangle around the area, 1 at the left, 2 at the right and 3 at the far end, in the order the C5 Link screen lists them. A dot shows roughly where the Wi-Fi network is between them.
+- Signal Finder shows how strong each of two scanners hears the network. With three it draws a map (not on the pocket board): put the scanners in a triangle around the area, 1 at the left, 2 at the right and 3 at the far end, in the order the C5 Link screen lists them. A dot shows roughly where the Wi-Fi network is between them.
 - The map compares signal strengths, so walls, antennas and different boards bend it. It cannot place anything outside the triangle, and it does not work for Bluetooth targets.
 - Spectrum and FPV Video use one scanner only.
 - If one drops out, a survey that was running ends with what came in, and the others take over its channels.

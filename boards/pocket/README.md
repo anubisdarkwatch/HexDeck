@@ -1,6 +1,6 @@
-# HEXDECK 2.10.0 · Seeed Studio 1.47″ Touch Display with XIAO ESP32-S3 Plus
+# HEXDECK 2.11.0 · Seeed Studio 1.47″ Touch Display with XIAO ESP32-S3 Plus
 
-A pocket HEXDECK: ESP32-S3 with 16 MB flash and 8 MB PSRAM, a 1.47″ 320 × 172 colour touchscreen, two buttons, battery, motion sensor and microSD. It works on a real board and passes host tests that run the firmware on a simulated one. Not every tool has been confirmed one by one on hardware, nor have the add-ons and updates over Wi-Fi.
+A pocket HEXDECK: ESP32-S3 with 16 MB flash and 8 MB PSRAM, a 1.47″ 320 × 172 colour touchscreen, two buttons, battery, motion sensor and microSD. It works on a real board and passes host tests that run the firmware on a simulated one. Not every tool has been confirmed one by one on hardware, nor have wired add-ons and updates over Wi-Fi.
 
 ![Six screens: menu, Wi-Fi Survey, Signal Finder, Deauth Alarm, Drone ID and Channel Map, rendered from the firmware with sample data](../../docs/assets/pocket-screens.png)
 
@@ -38,7 +38,7 @@ The screen is 33 mm wide and packs 247 pixels into an inch. So each page shows o
 
 An add-on connects to header pins **D11 (GPIO38)** and **D12 (GPIO39)** plus GND, one at a time. TX and RX can go either way round.
 
-**Without a wire:** from the next version, a C5 scanner (2.7 or later) on any USB charger or power bank links over Bluetooth. Open **Settings → C5 link** and tap the scanner when it shows up. It links again by itself after a restart. This is new here and has not run on a real board yet.
+**Without a wire:** from 2.11, a C5 scanner (2.7 or later) on any USB charger or power bank links over Bluetooth. Open **Settings → C5 link** and tap the scanner when it shows up. It links again by itself after a restart. This works on a real board.
 
 - A scanner serves one HEXDECK at a time. Turn off the CrowPanel, Tab5 or portable C5 that it is paired with.
 - Wi-Fi and Bluetooth share one radio on this board, so the link pauses while it joins a network or updates.
@@ -53,7 +53,7 @@ An add-on connects to header pins **D11 (GPIO38)** and **D12 (GPIO39)** plus GND
 Manual install:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Pocket-XIAO-1.47-v2.10.0.bin
+esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Pocket-XIAO-1.47-v2.11.0.bin
 ~~~
 
 A full install replaces the firmware and resets internal settings. The microSD card is not touched. Later versions install [over Wi-Fi](../../README.md#updates-over-wi-fi).
