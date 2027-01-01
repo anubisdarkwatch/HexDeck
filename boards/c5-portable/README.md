@@ -2,7 +2,7 @@
 
 An ESP32-C5 board on a power bank becomes a pocket HEXDECK that needs no big screen. It opens a Wi-Fi network, and the phone, tablet or laptop that joins it shows the full HEXDECK in the browser. Nothing is installed on the phone and no internet is needed.
 
-**Prototype.** It works on a Waveshare ESP32-C5-Zero: the page, the first password, and finding scanners. The T-Dongle version has not run on hardware yet. Neither is in the web installer.
+**Prototype.** It works on a Waveshare ESP32-C5-Zero and a LilyGO T-Dongle-C5. It is not in the web installer yet.
 
 The browser runs the same `main.cpp` as the other boards, compiled to WebAssembly. The C5 only does the radio work and passes on what it hears.
 
@@ -20,6 +20,7 @@ The browser runs the same `main.cpp` as the other boards, compiled to WebAssembl
 2. Join the Wi-Fi network `HEXDECK-xxxx` (`HEXDONGLE-xxxx` on a T-Dongle). The first password is `hexdeck-setup`. If the phone says that there is no internet, stay connected.
 3. Open `http://192.168.4.1` in the browser. Type the `http://`, or some browsers look for a secure page that is not there.
 4. Choose your own password. The board restarts with it. Join again and reload the page. The light is gold while a browser is connected.
+5. Let the screen of the phone stay on for a while (display settings). A phone that sleeps stops the page, and some phones then leave a network that has no internet. The page connects again by itself once the phone is awake and on the network.
 
 The first password is the same on every board, so do this at home, not in a crowd. HEXDECK does not open until you have your own.
 
@@ -48,7 +49,7 @@ One C5 has one radio, which carries the page and does the listening in turns.
 | | One C5 | With paired C5 scanners |
 |---|---|---|
 | Wi-Fi Survey, Channel Map, Home Guard, 2.4 + 5 GHz | Yes, with short stalls | Yes |
-| BLE Explorer, Tracker Finder, Bluetooth drones, Crowd Alarm | Yes, listens half of the time | Yes |
+| BLE Explorer, Tracker Finder, Bluetooth drones, Crowd Alarm | Yes, listens a third of the time | Yes |
 | Signal Finder | Yes, slower | Yes, with a map from three scanners |
 | Deauth Alarm, Fake AP, Zigbee, Spectrum, FPV Video, Wi-Fi drones and cameras, GPS | No | Yes |
 

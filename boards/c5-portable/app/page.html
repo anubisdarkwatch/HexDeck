@@ -24,8 +24,10 @@ const Hex={
  send(b){if(ws&&ws.readyState===1)ws.send(b)},
  save(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 };
-let heard=0;
-const lost=()=>{say('Looking for the C5. Is this device still on its Wi-Fi?');setTimeout(connect,1500)};
+let heard=0,again=0;
+const lost=()=>{say('Looking for the C5. Is this device still on its Wi-Fi?');clearTimeout(again);again=setTimeout(connect,1500)};
+// Gives up a silent connection without waiting for its answer.
+const drop=()=>{const s=ws;ws=null;s.close();Module._app_connection(0);lost()};
 async function connect(){
  let ticket;
  try{const r=await fetch('/ticket',{headers:{'X-HexDeck':'1'},cache:'no-store',signal:AbortSignal.timeout?.(5000)});if(!r.ok)throw 0;ticket=await r.text()}catch(x){lost();return}
@@ -36,7 +38,9 @@ async function connect(){
   if(e.code===4000||e.reason==='taken'){say('Another device took over. Tap to take it back.');ready=false;canvas.addEventListener('pointerdown',()=>{ready=true;connect()},{once:true});return}
   lost()};
 }
-setInterval(()=>{if(ws&&Date.now()-heard>15000)ws.close()},1000);
+setInterval(()=>{if(ws&&Date.now()-heard>15000)drop()},1000);
+// A phone that slept: its connection is usually dead, and nobody was told.
+document.addEventListener('visibilitychange',()=>{if(ready&&!document.hidden&&ws&&Date.now()-heard>2500)drop()});
 canvas.addEventListener('pointerdown',e=>{e.preventDefault();if(!ready)return;const r=canvas.getBoundingClientRect();Module._app_touch((e.clientX-r.left)*1280/r.width|0,(e.clientY-r.top)*720/r.height|0)});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 var Module={onRuntimeInitialized(){ready=true;connect()},onAbort(){say('HEXDECK stopped. Reload the page.')},locateFile:f=>f};

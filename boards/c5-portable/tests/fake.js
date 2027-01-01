@@ -27,8 +27,8 @@ exports.start=(dir,port=8130)=>{
    if(m=text.match(/^HXS1 MODE (\w+)/))s.mode=m[1]}
  };
  const advert=(m,random,rssi,hex)=>{const p=Buffer.from(hex,'hex');return [...m,random?1:2,rssi&255,p.length,...p]};
- let ticket='';
- const server=http.createServer((q,r)=>{if(q.url==='/ticket'){if(!q.headers['x-hexdeck']){r.writeHead(403);return r.end()}ticket=crypto.randomBytes(8).toString('hex');return r.end(ticket)}
+ let ticket='',given=0;
+ const server=http.createServer((q,r)=>{if(q.url==='/ticket'){if(!q.headers['x-hexdeck']){r.writeHead(403);return r.end()}++given;ticket=crypto.randomBytes(8).toString('hex');return r.end(ticket)}
   const f=q.url==='/'?'index.html':q.url.slice(1);
   if(!/^[\w.]+$/.test(f)||!fs.existsSync(path.join(dir,f))){r.writeHead(404);return r.end()}
   r.writeHead(200,{'Content-Type':types[path.extname(f)]||'text/plain'});r.end(fs.readFileSync(path.join(dir,f)))});
@@ -40,6 +40,6 @@ exports.start=(dir,port=8130)=>{
  const timer=setInterval(()=>{status();slots.forEach((s,i)=>{if(s.paired&&s.link===2){say(i,`HXS1 HELLO ${s.name} 2.9.0 2.4+5 modes names cams wave fpv share`);if(s.mode==='SNIFF')say(i,'HXS1 STAT 6 40 0')}})},1000);
  const air=setInterval(()=>{if(adverts)frame([66,...advert([0xd0,1,2,3,4,5],true,-50,'1eff4c001219'+'00'.repeat(25)),...advert([0x10,0x7b,0x44,9,9,9],false,-62,'02010605094e696c65')])},300);
  server.listen(port);
- return {log,slots,cut:()=>client&&client.destroy(),stop(){clearInterval(timer);clearInterval(air);if(client)client.destroy();server.close()}};
+ return {log,slots,tickets:()=>given,cut:()=>client&&client.destroy(),stop(){clearInterval(timer);clearInterval(air);if(client)client.destroy();server.close()}};
 };
 if(require.main===module)exports.start(process.argv[2],+process.argv[3]||8130);

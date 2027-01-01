@@ -28,6 +28,9 @@ const {chromium}=require('playwright'),assert=require('assert'),fs=require('fs')
  await tap(700,450);await tap(200,130,900);await tap(300,450,900);await shot('9f-network');
  // The connection breaks and comes back.
  c5.cut();await wait(500);await shot('10-cut');await wait(2500);assert(await p.locator('#note').isHidden(),'back again');
+ // A phone that slept: the connection looks open, but nothing came for a while.
+ await p.evaluate(()=>{const now=Date.now;Date.now=()=>now()+6000;document.dispatchEvent(new Event('visibilitychange'));Date.now=now});
+ await wait(2500);assert(c5.tickets()===3,'a new connection after sleep');assert(await p.locator('#note').isHidden(),'back after sleep');
  const shown=c5.log.filter(f=>'dnv'.includes(String.fromCharCode(f[0])));fs.writeFileSync(path.join(dir,'shown.txt'),shown.map(f=>f.toString('hex')).join('\n')+'\n');
  assert(shown.every(f=>f.length<=1024)&&shown.some(f=>/WI-FI SURVEY/.test(f))&&shown.some(f=>f[0]===110&&/Pharaoh 5G/.test(f))&&shown.some(f=>/SIGNAL FINDER/.test(f)),'told what the app shows');
  const v=await b.newPage({viewport:{width:390,height:780},deviceScaleFactor:2});if(out){c5.cut();await v.goto('http://localhost:8130/');await v.waitForTimeout(7000);await v.screenshot({path:`${out}/11-upright.png`})}
