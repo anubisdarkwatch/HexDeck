@@ -1,6 +1,6 @@
-# HEXDECK 2.11.0 · LILYGO T-Display-P4 AMOLED
+# HEXDECK 2.12.0 · LILYGO T-Display-P4 AMOLED
 
-**2.11.0** brings no new tools to this board.
+**2.12.0** adds [Room Check](../../README.md#room-check), [Gadget Finder](../../README.md#gadget-finder), body cameras in [Camera Finder](../../README.md#camera-finder), a [WiGLE](../../README.md#field-logger) file and two more warnings in [Deauth Alarm](../../README.md#deauth-alarm). Long lists now have a **Page** control. On this board these hear only Bluetooth. None of it has run on this board yet.
 
 **2.10.0** adds more camera names in [Camera Finder](../../README.md#camera-finder), shown as *Maybe a camera*, and a clearer [Drone ID](../../README.md#drone-id) when an emergency looks spoofed.
 

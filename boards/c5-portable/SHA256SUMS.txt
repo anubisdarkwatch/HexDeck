@@ -1,3 +1,3 @@
-3dc92229c6d1742ddaa8cf4a2636eb951805533527099175ea7e03220ce275c5  ../../docs/firmware/HexDeck-Portable-ESP32-C5-4MB-v2.11.0.bin
-3093cf408abaa5a8f794126c181510985a75d4d3bffcdee5fa907008d95b371c  ../../docs/firmware/HexDeck-Portable-T-Dongle-C5-v2.11.0.bin
-9d8ba4c350ace7a811993ac9aade4cce974e5a631ce97735cef16ada9f113090  ../../docs/firmware/HexDeck-Portable-XIAO-ESP32C5-v2.11.0.bin
+77a9dd4db00e6fc3188e1e122ebb90e24195afdaed108852656080423d309bc7  ../../docs/firmware/HexDeck-Portable-ESP32-C5-4MB-v2.12.0.bin
+9e09ee9ababdc4dc3a689d6d0d988f3e21e495f0da0ddddf0a2806168034e3cc  ../../docs/firmware/HexDeck-Portable-T-Dongle-C5-v2.12.0.bin
+8ef00096efe9bb208482624d6e61fe040ebe3ff8e2e6b6339c2c0d16dcb67eca  ../../docs/firmware/HexDeck-Portable-XIAO-ESP32C5-v2.12.0.bin

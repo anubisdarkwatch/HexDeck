@@ -17,9 +17,9 @@ boards=[('lily','T-Display-P4-AMOLED','ESP32-P4',18,0x2000,host),
         ('core2','Lite-M5Stack-Core2','ESP32',0,0x1000,host),
         ('cores3','Lite-M5Stack-CoreS3','ESP32-S3',9,0x0,host),
         # HEXDECK C5 dual-band scanners
-        ('c5xiao','C5-Scanner-XIAO-ESP32C5','ESP32-C5',23,0x2000,'2.11.0'),
-        ('c5devkit','C5-Scanner-ESP32-C5-DevKitC-1','ESP32-C5',23,0x2000,'2.11.0'),
-        ('c5dongle','C5-Scanner-LilyGO-T-Dongle-C5','ESP32-C5',23,0x2000,'2.11.0'),
+        ('c5xiao','C5-Scanner-XIAO-ESP32C5','ESP32-C5',23,0x2000,'2.12.0'),
+        ('c5devkit','C5-Scanner-ESP32-C5-DevKitC-1','ESP32-C5',23,0x2000,'2.12.0'),
+        ('c5dongle','C5-Scanner-LilyGO-T-Dongle-C5','ESP32-C5',23,0x2000,'2.12.0'),
         # Portable C5: the browser is the screen. The T-Dongle's image holds the scanner too.
         ('p5dongle','Portable-T-Dongle-C5','ESP32-C5',23,0x2000,host),
         ('p5xiao','Portable-XIAO-ESP32C5','ESP32-C5',23,0x2000,host),

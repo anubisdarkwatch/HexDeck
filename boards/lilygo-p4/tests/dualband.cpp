@@ -61,6 +61,9 @@ int main(){
     assert(live::channel==36 && live::frames==120 && live::kicks==3);
     say("HXS1 DEAUTH 36 -51 D aa:bb:cc:00:11:22 aa:bb:cc:00:11:22 ff:ff:ff:ff:ff:ff 7\n");
     live::Blow b; assert(live::blows.take(b) && b.channel==36 && b.kick.reason==7 && b.kick.to[5]==0xFF && b.kick.from[5]==0x22 && !b.kick.disassoc);
+    say("HXS1 TRICK 2 36 -51 aa:bb:cc:00:11:22 149\n");
+    live::Ruse u; assert(live::ruses.take(u) && u.trick.ploy==arsenal::Ploy::FakeMove && u.channel==36 && u.rssi==-51 && u.trick.ap[5]==0x22 && u.trick.value==149);
+    say("HXS1 TRICK 9 36 -51 aa:bb:cc:00:11:22 149\n"); say("HXS1 TRICK 1 36 -51 aa:bb\n"); assert(!live::ruses.take(u));
     say("HXS1 DEAUTH 36 -51 D zz bad\n"); assert(!live::blows.take(b));
     say("HXS1 RID 02:11:22:33:44:55 -60 0212313538314634544553543030303030303030303100000000\n");
     live::Rid r; assert(!live::rids.take(r));       // 26 bytes: rejected
@@ -69,6 +72,8 @@ int main(){
     assert(r.link==live::Wifi);
     say("HXS1 RID 02:11:22:33:44:55 -60 02123135383146345445535430303030303030303031000000 L\n");
     assert(live::rids.take(r) && r.link==live::LongRange);
+    say("HXS1 THING 1 6 -58 ec:71:db:0a:7c:13\nHXS1 THING 99 6 -58 ec:71:db:0a:7c:13\nHXS1 THING 0 6 -58 ec:71:db:0a:7c:13\nHXS1 THING 1 6 -58\nHXS1 THING 1 0 -58 ec:71:db:0a:7c:13\n");
+    { live::Found t; assert(live::finds.take(t) && t.thing==arsenal::Thing::Camera && t.channel==6 && t.rssi==-58 && t.mac[5]==0x13 && !live::finds.take(t)); }
     say("HXS1 CAM 1 6 -58 b4:1e:52:0a:7c:13\nHXS1 CAM 99 6 -58 b4:1e:52:0a:7c:13\nHXS1 CAM 0 6 -58 b4:1e:52:0a:7c:13\nHXS1 CAM 1 6 -58\n");
     live::Spotted eye; assert(live::spots.take(eye) && eye.sign==arsenal::Sign::Maker && eye.channel==6 && eye.rssi==-58 && eye.mac[5]==0x13 && !live::spots.take(eye));
     assert(!canSpot()); say("HXS1 HELLO XIAO-ESP32C5 2.3.0 2.4+5 modes names cams\n"); assert(canSpot());
@@ -84,7 +89,8 @@ int main(){
         s[8]='V'; say(s); assert(sweeps.take(w) && w.video && !w.five);
         say("HXS1 FPV 5806 34 2 525\nHXS1 FPV 5665 14 1 0\nHXS1 FPV 5806 34 2\nHXS1 FPV 900 34 2 525\n");
         Video v; assert(videos.take(v) && v.mhz==5806 && v.db==34 && v.sure && v.lines==525 && videos.take(v) && !v.sure && !videos.take(v));
-        assert(!canFpv()); say("HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave fpv\n"); assert(canFpv() && canWave());
+        assert(!canFpv()); say("HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave fpv\n"); assert(canFpv() && canWave() && !canCheck());
+        say("HXS1 HELLO XIAO-ESP32C5 2.12.0 2.4+5 modes names cams wave fpv share room\n"); assert(canCheck());
         say("HXS1 HELLO XIAO-ESP32C5 2.0.0 2.4+5 modes\n"); assert(!canFpv());
         say("HXS1 WVERR 3\n"); assert(waveFault==3); say("HXS1 WVERR\n"); assert(!waveFault && !canWave());
         say("HXS1 HELLO XIAO-ESP32C5 2.8.0 2.4+5 modes names cams wave\n"); assert(canWave());

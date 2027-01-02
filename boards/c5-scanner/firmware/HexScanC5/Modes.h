@@ -68,6 +68,7 @@ void request(char *words,Print &port,uint32_t now,bool wireless=false) {
     else if (!strcmp(name,"RID")) m=Mode::Drones;
     else if (!strcmp(name,"RIDL")) m=wireless?Mode::Drones:Mode::DronesFar;
     else if (!strcmp(name,"CAMS")) m=Mode::Cameras;
+    else if (!strcmp(name,"ROOM")) m=Mode::Room;
     else if (!strcmp(name,"ZIGBEE")) m=Mode::Zigbee;
     else if (!strcmp(name,"WAVE")) m=Mode::Waves;
     else if (!strcmp(name,"WAVE5")) m=Mode::Waves5;
@@ -96,13 +97,15 @@ void enter(Mode m,uint32_t now) {
     state.heard=state.alerts=0; state.trackRssi=-128;
     state.meshCount=0;
     for (auto &l:state.level) l=-100;
-    live::frames=live::kicks=0; live::rids.clear(); live::blows.clear(); live::calls.clear(); live::spots.clear();
+    live::frames=live::kicks=0; live::rids.clear(); live::blows.clear(); live::calls.clear(); live::spots.clear(); live::ruses.clear(); live::finds.clear();
     live::forgetNames(); forgotAt=now;
     live::wantNames=m==Mode::Names || m==Mode::Names5;
     live::wantCameras=m==Mode::Cameras;
+    live::wantTricks=m==Mode::Sniff || m==Mode::Sniff5;
+    live::wantThings=m==Mode::Room;
     seenFrames=seenKicks=0; statAt=now; trackBest=-128;
     switch (m) {
-    case Mode::Sniff: case Mode::Names:
+    case Mode::Sniff: case Mode::Names: case Mode::Room:
         if (half) { if (half==1) sniff::start(two,sizeof(two),200); else start5(five,sizeof(five),13,200); break; }
         memcpy(both,two,sizeof(two)); memcpy(both+sizeof(two),five,sizeof(five));
         sniff::start(both,sizeof(both),200);
@@ -161,7 +164,7 @@ void leave() {
         sniff::stop(); longrange::stop();
         if (state.mode==Mode::DronesFar) air::start();
     }
-    live::wantNames=live::wantCameras=false;
+    live::wantNames=live::wantCameras=live::wantTricks=live::wantThings=false;
     state.mode=Mode::Scan;
 }
 
@@ -205,6 +208,12 @@ void wifiTick(uint32_t now) {
             b.channel,b.rssi,b.kick.disassoc?'A':'D',f[0],f[1],f[2],f[3],f[4],f[5],s[0],s[1],s[2],s[3],s[4],s[5],
             t[0],t[1],t[2],t[3],t[4],t[5],b.kick.reason);
     }
+    live::Ruse u;
+    while (live::ruses.take(u)) {
+        const uint8_t *m=u.trick.ap;
+        put("HXS1 TRICK %d %u %d %02x:%02x:%02x:%02x:%02x:%02x %u\n",int(u.trick.ploy),u.channel,u.rssi,m[0],m[1],m[2],m[3],m[4],m[5],u.trick.value);
+        if (u.trick.ploy!=arsenal::Ploy::Move) { ++state.alerts; state.alertAt=now; }
+    }
     if (now-forgotAt>=4000) { forgotAt=now; live::forgetNames(); }   // names are repeated this often
     live::Called c;
     while (live::calls.take(c)) {
@@ -219,6 +228,13 @@ void wifiTick(uint32_t now) {
         put("HXS1 CAM %d %u %d %02x:%02x:%02x:%02x:%02x:%02x\n",int(s.sign),s.channel,s.rssi,s.mac[0],s.mac[1],s.mac[2],s.mac[3],s.mac[4],s.mac[5]);
         ++state.alerts;
         if (arsenal::signs[int(s.sign)].likely) state.alertAt=now;
+    }
+    live::Found t;
+    while (live::finds.take(t)) {
+        if (++kickLines>40) continue;
+        put("HXS1 THING %d %u %d %02x:%02x:%02x:%02x:%02x:%02x\n",int(t.thing),t.channel,t.rssi,t.mac[0],t.mac[1],t.mac[2],t.mac[3],t.mac[4],t.mac[5]);
+        ++state.alerts;
+        if (t.thing==arsenal::Thing::Camera || t.thing==arsenal::Thing::Recorder || t.thing==arsenal::Thing::Pwnagotchi) state.alertAt=now;
     }
     live::Rid r;
     while (live::rids.take(r)) {

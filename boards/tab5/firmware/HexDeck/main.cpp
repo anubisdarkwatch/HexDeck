@@ -31,7 +31,7 @@ namespace {
 ColorDisplay display;
 constexpr int Rows = 5, Capacity = 128;
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Web };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Gadgets, Room, Web };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -176,7 +176,7 @@ namespace logger {
 bool active=false, automatic=false;
 uint32_t nextRound=0, sessionStart=0, elapsed=0;
 unsigned saved=0, wifiCount=0;
-int lastWifi=0,lastBle=0,added=0,missing=0;
+int lastWifi=0,lastBle=0,added=0,missing=0,mapped=0;       // mapped: rows for wigle.net
 char folder[32]{},stamp[24]{},message[90]{};
 std::vector<field::Key> previous;
 void screen() {
@@ -197,7 +197,7 @@ void screen() {
     } else {
         label(18,152,"Insert a FAT32 microSD card.");
         label(18,211,"First round sets the comparison baseline.");
-        label(18,270,arsenal::current(live::gps,millis())?"GPS position is added to every round.":"With a GPS, each round also saves its position.");
+        label(18,270,arsenal::current(live::gps,millis())?"GPS position is saved, and a file for wigle.net.":"With a GPS: positions, and a file for wigle.net.");
     }
     snprintf(line,sizeof(line),"Auto interval: %d s after save   |   %s",logTimes[logIndex],automatic?"Running":"Manual"); label(18,340,line);
     button(0,300,"Scan + save"); button(300,280,automatic?"Auto: on":"Auto: off",automatic);
@@ -245,6 +245,27 @@ void toggle() {
     automatic=!automatic;
     if (automatic) start(); else screen();
 }
+// Rows for wigle.net, or -1 when they could not be written. Only with a position
+// and the time from the satellites: a map has no use for the rest.
+int wigle(int bleCount) {
+    const auto &gps=live::gps;
+    if (!arsenal::current(gps,millis()) || !gps.time[0]) return 0;
+    field::Spot spot{{},gps.lat,gps.lon,gps.alt,std::min(gps.hdop*5,500.f)};
+    memcpy(spot.time,gps.time,sizeof(spot.time));
+    std::vector<std::string> rows;
+    rows.reserve(wifiCount+bleCount);
+    for (unsigned i=0;i<wifiCount;++i) {
+        const auto &ap=aps[i];
+        if (!field::wigleSkips(ap.name)) rows.push_back(field::wigleWifi(spot,ap.address,ap.name,field::wigleLock(int(ap.security),ap.wps),ap.channel,ap.rssi));
+    }
+    for (int i=0;i<bleCount;++i) {
+        const auto &d=ble::devices[i];
+        if (!field::passing(d.address,d.randomAddress)) rows.push_back(field::wigleBle(spot,d.address,d.name,d.rssi,field::wigleMaker(d.payload,d.length)));
+    }
+    if (rows.empty()) return 0;
+    char path[48]; snprintf(path,sizeof(path),"%s/WIGLE.CSV",folder);
+    return field::append(path,field::wigleHeader(HEXDECK_VERSION,BoardName),rows)?int(rows.size()):-1;
+}
 bool save(int bleCount) {
     field::Card card;
     if (!card.mount() || !SD.exists(folder)) return false;
@@ -282,13 +303,15 @@ bool save(int bleCount) {
     }
     if (!file.commit()) return false;
     previous.swap(current); ++saved; added=fresh; missing=gone; lastWifi=wifiCount; lastBle=bleCount;
+    mapped=wigle(bleCount);
     return true;
 }
 void finish(int n) {
     if (n<0) { error("BLE scan failed. Round was not saved. Tap to retry."); return; }
     active=false;
     if (!save(n)) { error("SD save failed. Check card. Tap to retry."); return; }
-    snprintf(message,sizeof(message),"Round %u saved and verified.",saved);
+    if (mapped>0) snprintf(message,sizeof(message),"Round %u saved and verified. WIGLE.CSV: %d more rows.",saved,mapped);
+    else snprintf(message,sizeof(message),mapped?"Round %u saved, but WIGLE.CSV could not be written.":"Round %u saved and verified.",saved);
     nextRound=millis()+logTimes[logIndex]*1000u; screen();
 }
 }
@@ -905,6 +928,8 @@ void openTool(Tool tool) {
     case Tool::Camera: tools::cams::open(); break;
     case Tool::Fpv: tools::fpv::open(); break;
     case Tool::Crowd: tools::crowd::open(); break;
+    case Tool::Gadget: tools::gadgets::open(); break;
+    case Tool::Room: tools::room::open(); break;
     default: break;
     }
 }

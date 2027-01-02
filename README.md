@@ -4,6 +4,10 @@
 
 HEXDECK is a touchscreen Wi-Fi and Bluetooth LE field toolkit for the LILYGO T-Display-P4 AMOLED, M5Stack Tab5, Elecrow CrowPanel Advanced 5″, Seeed reTerminal Sticky (e-paper), the pocket-size Seeed 1.47″ Touch Display with XIAO ESP32-S3 Plus, and the Sunton ESP32-S3 4.3″, 5″ and 7″ boards. **HEXDECK Lite** brings the same tools to 320 × 240 screens: the 2.8″ and 3.2″ “Cheap Yellow Display” boards, M5Stack Core2 and CoreS3. Survey channels, find trackers, drones and plate cameras, grade Wi-Fi security, watch for deauth attacks and Bluetooth popup spam, scan Zigbee and log everything with GPS to microSD. Install over USB from your browser.
 
+**New in 2.12:** [Room Check](#room-check) lists cameras, recorders, speakers and trackers after a two-minute walk through a room. It has found real cameras of four makers. [Gadget Finder](#gadget-finder) looks for smart glasses, Flipper Zeros and Pwnagotchis, and [Camera Finder](#camera-finder) also for police body cameras; these two have not met the real thing yet. [Field Logger](#field-logger) writes a file for WiGLE when it has a GPS, and [Deauth Alarm](#deauth-alarm) also warns of login floods and forged orders.
+
+Update your C5 scanners too: on a CrowPanel, Tab5 or portable C5 they do the Wi-Fi part.
+
 **New in 2.11:** the pocket-size [Seeed 1.47″ board](boards/pocket/) links to a C5 scanner over Bluetooth, so it gets 5 GHz with no wires. This works on a real board.
 
 **New in 2.10:** HEXDECK in a [browser](#hexdeck-in-a-browser). The [portable C5](boards/c5-portable/) is a thumb-size board on a power bank, and your phone is its screen. It works on a real LilyGO T-Dongle-C5 and Waveshare ESP32-C5-Zero. On a CrowPanel or Tab5, **Web UI** shows the board's own screen on a phone or computer; it works on both.
@@ -40,20 +44,20 @@ There are also two warnings about gadgets that pretend to be many. [Crowd Alarm]
 
 | Board | Version | Chip | Download |
 | --- | --- | --- | --- |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.11.0 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.11.0.bin) |
-| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.11.0 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.11.0.bin) |
-| M5Stack Tab5 · pre-V3 | 2.11.0 · works on hardware, with C5 scanners over Bluetooth | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.11.0.bin) |
-| Elecrow CrowPanel Advanced 5″ · V1.0, V1.2 | 2.11.0 · works on hardware (V1.2) | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.11.0.bin) |
-| Elecrow CrowPanel Advanced 5″ · V2.0 | 2.11.0 · untested on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V2.0-v2.11.0.bin) |
-| Seeed reTerminal Sticky · 3.97″ e-paper | 2.11.0 · experimental, screen and touch work on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-reTerminal-Sticky-v2.11.0.bin) |
-| Seeed 1.47″ Touch Display · XIAO ESP32-S3 Plus | Pocket 2.11.0 · works on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Pocket-XIAO-1.47-v2.11.0.bin) |
-| ESP32-8048S043C · 4.3″ | 2.11.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.11.0.bin) |
-| ESP32-8048S050C · 5″ | 2.11.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.11.0.bin) |
-| ESP32-8048S070C · 7″ | 2.11.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.11.0.bin) |
-| ESP32-2432S028R · 2.8″ CYD | Lite 2.11.0 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.11.0.bin) |
-| ESP32-2432S032 · 3.2″ CYD | Lite 2.11.0 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.11.0.bin) |
-| M5Stack Core2 | Lite 2.11.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.11.0.bin) |
-| M5Stack CoreS3 | Lite 2.11.0 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.11.0.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.12.0 · 1.3.1 ran on hardware | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-preV3-v2.12.0.bin) |
+| LILYGO T-Display-P4 V1 · 4.1″ AMOLED | 2.12.0 · 1.3.1 ran on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-T-Display-P4-AMOLED-v3.01-plus-v2.12.0.bin) |
+| M5Stack Tab5 · pre-V3 | 2.12.0 · works on hardware, with C5 scanners over Bluetooth | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.12.0.bin) |
+| Elecrow CrowPanel Advanced 5″ · V1.0, V1.2 | 2.12.0 · works on hardware (V1.2) | P4 rev 0.01–1.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V1.x-v2.12.0.bin) |
+| Elecrow CrowPanel Advanced 5″ · V2.0 | 2.12.0 · untested on hardware | P4 rev 3.01–3.99 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-CrowPanel-5-P4-V2.0-v2.12.0.bin) |
+| Seeed reTerminal Sticky · 3.97″ e-paper | 2.12.0 · experimental, screen and touch work on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-reTerminal-Sticky-v2.12.0.bin) |
+| Seeed 1.47″ Touch Display · XIAO ESP32-S3 Plus | Pocket 2.12.0 · works on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Pocket-XIAO-1.47-v2.12.0.bin) |
+| ESP32-8048S043C · 4.3″ | 2.12.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S043-v2.12.0.bin) |
+| ESP32-8048S050C · 5″ | 2.12.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S050-v2.12.0.bin) |
+| ESP32-8048S070C · 7″ | 2.12.0 · experimental, untested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-ESP32-8048S070-v2.12.0.bin) |
+| ESP32-2432S028R · 2.8″ CYD | Lite 2.12.0 · experimental, touch confirmed on hardware (1.0.1) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S028R-v2.12.0.bin) |
+| ESP32-2432S032 · 3.2″ CYD | Lite 2.12.0 · experimental, display and touch confirmed on hardware (1.0.2) | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-CYD-ESP32-2432S032C-v2.12.0.bin) |
+| M5Stack Core2 | Lite 2.12.0 · experimental, untested on hardware | ESP32 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-Core2-v2.12.0.bin) |
+| M5Stack CoreS3 | Lite 2.12.0 · 1.0.0 tested on hardware | ESP32-S3 | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Lite-M5Stack-CoreS3-v2.12.0.bin) |
 
 Use **desktop Chrome or Edge** with a USB data cable. Choose the exact board, select **Connect device**, pick its serial port and review the confirmation. The installer checks the chip and silicon revision. The LILYGO, Tab5 and CrowPanel all report an ESP32-P4, so you must choose the physical model. The 4.05″ LILYGO TFT and Tab5 V3 are unsupported.
 
@@ -65,9 +69,9 @@ HEXDECK's own radios hear 2.4 GHz only. Add an ESP32-C5 board running the **HEXD
 
 | Scanner board | Connects by | Download |
 | --- | --- | --- |
-| LilyGO T-Dongle-C5 | Bluetooth to a CrowPanel, Tab5 or Seeed 1.47″, the Tab5's USB-A port, or 3 wires to its TX/RX pads. Its screen shows a live 2.4/5 GHz channel display | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.11.0.bin) |
-| Seeed XIAO ESP32C5 | Bluetooth to a CrowPanel, Tab5 or Seeed 1.47″, or 3 wires: D6 (TX), D7 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-XIAO-ESP32C5-v2.11.0.bin) |
-| Espressif ESP32-C5-DevKitC-1, Waveshare ESP32-C5-Zero | Bluetooth to a CrowPanel, Tab5 or Seeed 1.47″, or 3 wires: GPIO4 (TX), GPIO5 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.11.0.bin) |
+| LilyGO T-Dongle-C5 | Bluetooth to a CrowPanel, Tab5 or Seeed 1.47″, the Tab5's USB-A port, or 3 wires to its TX/RX pads. Its screen shows a live 2.4/5 GHz channel display | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-LilyGO-T-Dongle-C5-v2.12.0.bin) |
+| Seeed XIAO ESP32C5 | Bluetooth to a CrowPanel, Tab5 or Seeed 1.47″, or 3 wires: D6 (TX), D7 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-XIAO-ESP32C5-v2.12.0.bin) |
+| Espressif ESP32-C5-DevKitC-1, Waveshare ESP32-C5-Zero | Bluetooth to a CrowPanel, Tab5 or Seeed 1.47″, or 3 wires: GPIO4 (TX), GPIO5 (RX), GND | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-C5-Scanner-ESP32-C5-DevKitC-1-v2.12.0.bin) |
 
 Flash the scanner with the same [installer](https://anubisdarkwatch.github.io/HexDeck/) (it is listed under *Radio add-ons*). Then wire it to the HEXDECK's link pins. TX and RX can go either way round: HEXDECK tries both until it hears the scanner, except on the 3.2″ CYD, where GPIO35 can only receive.
 
@@ -90,7 +94,7 @@ Always connect GND. The scanner also prints its scans on its own USB serial port
 
 The [H2 module firmware](boards/h2-module/) turns Elecrow's ESP32-H2 wireless module into a second radio for a HEXDECK. It adds **Zigbee Scan** and **Bluetooth 5 long range** for Drone ID. The H2 has no Wi-Fi, so Deauth Alarm, Fake AP and 5 GHz still need a C5 scanner. The CrowPanel takes both at once: the module in its slot, the scanner on UART1-OUT. On other boards the module can use the link pins in place of a scanner.
 
-[Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-H2-Module-ESP32-H2-v2.11.0.bin), or pick **ESP32-H2 module** in the installer and connect the module's own USB-C port.
+[Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-H2-Module-ESP32-H2-v2.12.0.bin), or pick **ESP32-H2 module** in the installer and connect the module's own USB-C port.
 
 ### HEXDECK in a browser
 
@@ -101,9 +105,9 @@ Two ways to use HEXDECK from a phone or computer.
 
 | Portable board | Tried on hardware | Download |
 | --- | --- | --- |
-| LilyGO T-Dongle-C5, portable and scanner in one: **BOOT** during the start animation changes between them | Yes | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Portable-T-Dongle-C5-v2.11.0.bin) |
-| Waveshare ESP32-C5-Zero, Espressif ESP32-C5-DevKitC-1, similar 4 MB boards | On a C5-Zero | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Portable-ESP32-C5-4MB-v2.11.0.bin) |
-| Seeed XIAO ESP32C5 | No | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Portable-XIAO-ESP32C5-v2.11.0.bin) |
+| LilyGO T-Dongle-C5, portable and scanner in one: **BOOT** during the start animation changes between them | Yes | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Portable-T-Dongle-C5-v2.12.0.bin) |
+| Waveshare ESP32-C5-Zero, Espressif ESP32-C5-DevKitC-1, similar 4 MB boards | On a C5-Zero | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Portable-ESP32-C5-4MB-v2.12.0.bin) |
+| Seeed XIAO ESP32C5 | No | [Merged BIN](https://anubisdarkwatch.github.io/HexDeck/firmware/HexDeck-Portable-XIAO-ESP32C5-v2.12.0.bin) |
 
 They are in the installer under *Portable C5*.
 
@@ -209,13 +213,34 @@ Find item trackers near you: AirTags and other Find My items, Tile, Galaxy Smart
 - Tags change their address from time to time, so a missing alert is no proof that nothing is following you.
 
 #### Camera Finder
-Look for Flock-style licence plate cameras near the road.
+Look for Flock-style licence plate cameras near the road, and for police body cameras.
 - Listens for the maker's own address, the camera's network name, the way it searches for Wi-Fi, and the Bluetooth of its battery and of Raven sound sensors.
 - Red entries read *Flock camera*, *Camera battery* or *Raven sensor*: the sign is specific to the maker, so it is likely one. *Maybe a camera* means a radio with the same parts, which many other devices also use, or a name that fits: `FlockCam`, `PigVision`, `FS-` and a number, `RWLS-`, or the brands Axon, WatchGuard and Genetec. Other things can have such names too. The looser names are new since 2.9.0, on the HEXDECK and on the C5 scanner.
+- *Axon police gear* is likely something by Axon, formerly Taser: a body camera, but also a holster sensor, a Taser or a car system. *Maybe body camera* is a network named like an Axon body camera, or a radio of another police video maker (Utility, WatchGuard Video, Digital Ally, Digital Barriers, Zepcam, PRO-VISION or VIEVU). Axon's Bluetooth needs no add-on; the rest is on Wi-Fi and needs a C5 scanner with version 2.12 where a scanner does the listening. Not yet tried on real gear.
 - Tap an entry to walk toward it with Signal Finder.
 - The board's own radio covers 2.4 GHz Wi-Fi and Bluetooth, and a C5 scanner with version 2.3 adds 5 GHz. The Tab5 needs the scanner for the Wi-Fi part. The T-Display-P4 hears only the Bluetooth part.
 - It only listens, and never connects to a camera. These cameras are mostly found in the US, sleep a lot and change over time, so an empty list does not mean there are none.
 - The signs come from the open-source [flock-you](https://github.com/colonelpanichacks/flock-you) project and the researchers it credits, and the looser names from [Scout](https://github.com/kernelpanic0x11/scout); see [credits](docs/credits.txt).
+
+#### Gadget Finder
+Find smart glasses with a camera, Flipper Zeros and Pwnagotchis near you. Glasses and Flippers are heard over the board's own Bluetooth, with no add-on.
+- Red entries are likely: *Flipper Zero* by its own ID, and *Smart glasses* by the number of Luxottica, who make Ray-Ban and Oakley Meta glasses.
+- *Pwnagotchi*, also red, is a small gadget that collects Wi-Fi logins. It announces itself to others of its kind over Wi-Fi, from one address they all share, so several show up as one. The Tab5, CrowPanel and portable C5 need a C5 scanner with version 2.12 to hear it, and the T-Display-P4 cannot.
+- *Maybe glasses* is a device with a number of Meta, Snap or Vuzix. It can just as well be a Quest headset.
+- Tap an entry to walk toward it with Signal Finder.
+- Glasses mostly advertise when they are switched on, paired or taken from their case, and a Flipper Zero only with its Bluetooth on. So an empty list does not mean there are none. Entries stay listed with the time they were last heard.
+- Tested with made-up adverts, not yet with real glasses, a real Flipper Zero or a real Pwnagotchi.
+
+#### Room Check
+Walk through a room for two minutes, and get a list of what may watch, listen or follow.
+- Lists cameras and voice recorders first, then smart speakers, trackers and smart glasses, then the *maybe* ones, each group with the strongest signal first. The number is the strongest the walk came across. Anything weaker than −85 dBm all the way reads *Weak: maybe next door*, goes to the end and raises no alarm.
+- **Page** at the bottom turns to the rest of a longer list, here and in the other tools.
+- On a board that leaves Wi-Fi to a C5 scanner, carry the scanner on the walk too, on a power bank: the Wi-Fi signals are measured where it is.
+- Cameras are told by the maker of their radio, over Wi-Fi also while they only send to a network they joined. It knows about 30 makers, such as Hikvision, Dahua, EZVIZ, Reolink, Arlo, Ring, Blink, Axis, Verkada and GoPro. Makers who sell much else too, such as Tuya and Wyze, read *Maybe a camera*.
+- Tap an entry to walk toward it with Signal Finder. Your list is kept for 15 minutes; **Start over** begins a new walk.
+- Most cameras use Wi-Fi. Boards with an ESP32 or ESP32-S3, such as the Suntons, CYDs, CoreS3, Sticky and the pocket board, listen to 2.4 GHz by themselves, and a C5 scanner with version 2.12 adds 5 GHz. The Tab5, CrowPanel and portable C5 need that scanner for the Wi-Fi part. Without it, and always on the T-Display-P4, only Bluetooth is checked and the result says so.
+- **An empty list is no proof that a room is clean.** A camera that is off, wired or only records to a card sends nothing, many cheap ones carry a radio of a maker who is not on the list, and signals come through walls from next door.
+- A first walk on real hardware listed Blink, Amcrest, Ring and Arlo cameras. How near the numbers lead you is not measured yet.
 
 ### Defense
 
@@ -252,7 +277,10 @@ Warns when devices are being kicked off Wi-Fi.
 - Listens for deauthentication and disassociation frames and draws them on a live trace.
 - Names the network, the device told to leave, the channel, the signal and the reason code. Ten or more in ten seconds reads *Likely attack*.
 - Covers 2.4 GHz on the board's own radio and adds 5 GHz with a C5 scanner. The Tab5 needs the scanner for both bands.
-- It only listens. HEXDECK cannot send deauth frames.
+- Warns of two more attacks. *Login flood* is a burst of made-up WPA3 logins that keeps an access point busy. *Fake orders* are beacons in a network's name that send its devices to another channel or tell them to be silent.
+- An access point that really changes channel, as some do by themselves, is listed without an alarm. An order counts as forged when the real access point carries on as if nothing happened, when it never counts down, or when the silence is longer than any real one.
+- These two need a C5 scanner with the same version or newer for 5 GHz, and on the Tab5, CrowPanel and T-Display-P4 for 2.4 GHz too. They are tested with made-up frames, not yet with a real attack.
+- It only listens. HEXDECK cannot send any of these frames.
 
 #### Watch Mode
 Keep an eye on one access point or Bluetooth device.
@@ -280,6 +308,7 @@ Record survey rounds to microSD and see what changed.
 - **Scan + save** runs a Wi-Fi survey and a BLE scan, then writes one CSV file per round to a new session folder, `/HEXDECK/<session>/R000001.CSV`.
 - The first round is the baseline. Each later round marks every device *new* or *seen_again*, adds a *not_seen* row for each that disappeared, and shows the counts on screen.
 - With a GPS fix, every row also carries latitude, longitude, altitude and satellite count.
+- With a GPS fix, the session also gets `WIGLE.CSV`, one file that grows each round and can be uploaded to [wigle.net](https://wigle.net). HEXDECK never uploads it. Networks whose name ends in `_nomap` and Bluetooth addresses that keep changing are left out. The layout is tested, an upload is not yet.
 - Each file is read back and checked before the round counts as saved. **Auto** repeats a round every 60 seconds by default (adjustable).
 
 #### GPS

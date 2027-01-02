@@ -1,10 +1,10 @@
-# HEXDECK 2.11.0 · Darkwatch Edition
+# HEXDECK 2.12.0 · Darkwatch Edition
 
 Anubis Darkwatch • M5Stack Tab5 • ESP32-P4 before revision 3.00
 
 **COMMAND THE SPECTRUM.**
 
-**2.11.0** brings no new tools to this board.
+**2.12.0** adds [Room Check](../../README.md#room-check), [Gadget Finder](../../README.md#gadget-finder), body cameras in [Camera Finder](../../README.md#camera-finder), a [WiGLE](../../README.md#field-logger) file and two more warnings in [Deauth Alarm](../../README.md#deauth-alarm). Long lists now have a **Page** control. Room Check has listed real cameras on a 5-inch board with a C5 scanner. The Wi-Fi parts need a C5 scanner with 2.12 too.
 
 **2.10.0** adds a [Web UI](../../README.md#hexdeck-in-a-browser) that shows the screen in a browser, which works on a real Tab5. It also adds more camera names in [Camera Finder](../../README.md#camera-finder), shown as *Maybe a camera*, and a clearer [Drone ID](../../README.md#drone-id) when an emergency looks spoofed.
 
@@ -46,7 +46,7 @@ Keep your existing microSD card. HEXDECK checks `/HEXDECK/WIFI.TXT` first. If it
 
 ## Standard installation
 
-[Download the merged Tab5 v2.11.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.11.0.bin)
+[Download the merged Tab5 v2.12.0 firmware](../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.12.0.bin)
 
 Use the pre-V3 Tab5 you used for the previous build. Check the P4 silicon revision if you have several Tab5s. This image targets revisions below 3.00. Back up any internal settings you want to keep. Writing a merged image replaces the previous app and the settings area.
 
@@ -55,7 +55,7 @@ Connect with a USB data cable. In ESP Tool, select the Tab5 port, add the single
 With esptool 5 on Windows, substitute the correct COM port.
 
 ~~~powershell
-py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.11.0.bin
+py -m esptool --chip esp32p4 --port COM7 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-Tab5-preV3-Darkwatch-v2.12.0.bin
 ~~~
 
 ## Optional update with settings retained

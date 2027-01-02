@@ -161,6 +161,60 @@ static void scenes(std::function<void(const char*)> shoot) {
     run(600); tools::tap(600,120); assert(page==Page::Finder && !tools::finder::isBle && tools::finder::client && tools::finder::channel==6);
     renewed(); run(400); assert(!strncmp(dualband::mode,"TRACK ",6));
 
+    // Gadget Finder: nothing, glasses that may be something else, and a Flipper Zero
+    dualband::heardAt=0; tools::gadgets::open(); run(2500); shoot("gadget-empty");
+    auto gadget=[&](int k,int rssi,std::initializer_list<int> bytes) {
+        live::Advert a{}; for (int i=0;i<6;++i) a.mac[i]=0xC0+k*31+i*17; a.random=true; a.rssi=rssi;
+        for (int b:bytes) a.payload[a.length++]=b;
+        live::offer(a);
+    };
+    for (int t=0;t<6;++t) { gadget(1,-48,{2,1,6,5,0xFF,0xAB,0x01,2,1}); gadget(5,-60,{2,1,6}); run(300); }
+    assert(tools::gadgets::count==1 && !tools::warnings); shoot("gadget-maybe");
+    for (int t=0;t<6;++t) { gadget(2,-63,{2,1,6,3,3,0x82,0x30}); gadget(3,-71,{2,1,6,5,0xFF,0x53,0x0D,1,2}); gadget(4,-82,{3,0xFF,0xC2,0x03}); run(300); }
+    assert(tools::gadgets::count==4 && tools::warnings==2 && tools::gadgets::list[0].what==arsenal::Gadget::Flipper); shoot("gadget");
+    clockMs+=200000; run(600); shoot("gadget-later"); assert(tools::gadgets::count==4);
+    for (int k=5;k<30;++k) gadget(k,-70,{3,3,0x5F,0xFD}),run(40);
+    assert(tools::gadgets::count==tools::gadgets::Max); { int sure=0; for (auto &g:tools::gadgets::list) sure+=tools::gadgets::info(g).likely; assert(sure==2); }
+    run(600); tools::tap(600,120); assert(page==Page::Finder && tools::finder::isBle);
+
+    // A Pwnagotchi calls over Wi-Fi, and its address is no Bluetooth one.
+    auto thing=[&](arsenal::Thing t,int channel,int rssi,std::initializer_list<int> mac) { live::Found f{}; int i=0; for (int b:mac) f.mac[i++]=b; f.rssi=rssi; f.channel=channel; f.thing=t; live::finds.put(f); };
+    tools::gadgets::open(); run(400); gadget(4,-82,{3,0xFF,0xC2,0x03});
+    thing(arsenal::Thing::Camera,6,-40,{0xEC,0x71,0xDB,1,2,3}); thing(arsenal::Thing::Pwnagotchi,11,-66,{0xDE,0xAD,0xBE,0xEF,0xDE,0xAD}); run(600);
+    assert(tools::gadgets::count==2 && tools::warnings==1 && tools::gadgets::list[0].what==arsenal::Gadget::Pwnagotchi); shoot("gadget-pwn");
+    tools::tap(600,120); assert(page==Page::Finder && !tools::finder::isBle && tools::finder::channel==11);
+
+    // Room Check: an empty room without a radio for Wi-Fi, then a room with much in it
+    { using arsenal::Thing;
+    dualband::heardAt=0; tools::room::open(); run(2500); shoot("room-empty"); assert(tools::room::walking);
+    run(tools::room::Walk); assert(!tools::room::walking && !tools::room::count && !tools::warnings); shoot("room-none");
+    tools::room::start(); run(400);
+    for (int t=0;t<400;++t) {
+        char now[]="HXS1 HELLO XIAO-ESP32C5 2.12.0 2.4+5 modes names cams wave fpv share room"; dualband::handle(now,dualband::Port::Uart);
+        if (t%4==0) { thing(Thing::MaybeCamera,11,-44,{0x10,0x5A,0x17,1,2,3}); gadget(8,-52,{2,1,6,5,0xFF,0xAB,0x01,2,1}); }
+        if (t%5==0) { thing(Thing::Camera,6,t==150?-51:-72,{0xEC,0x71,0xDB,1,2,3}); gadget(9,-60,{5,0xFF,0xA7,0x05,1,2}); }
+        if (t%7==0) { gadget(7,-77,{4,0x16,0x5A,0xFD,0x15}); gadget(5,-60,{2,1,6}); gadget(6,-80,{5,0xFF,0xB2,0x0F,1,2}); }
+        run(300);
+        if (t==100) { shoot("room-walk"); assert(!strcmp(dualband::mode,"ROOM")); }
+    }
+    run(900); assert(!tools::room::walking && !tools::room::half() && tools::room::count==6 && tools::warnings==2); shoot("room");
+    auto &l=tools::room::list;
+    assert(l[0].thing==Thing::Camera && std::lround(l[0].level)==-51 && !strcmp(arsenal::brands[l[0].brand].name,"Reolink") && l[1].thing==Thing::Recorder && l[2].thing==Thing::Speaker && l[5].thing==Thing::MaybeGlasses);
+    tools::tap(600,120); assert(page==Page::Finder && !tools::finder::isBle && tools::finder::channel==6);
+    tools::room::open(); run(600); assert(!tools::room::walking && tools::room::count==6);      // the list is still there
+    tools::tap(100,440); assert(tools::room::walking && !tools::room::count);
+    for (int k=0;k<40;++k) { thing(Thing::MaybeCamera,1,-90+k,{0x10,0x5A,0x17,1,2,k}); run(40); }
+    thing(Thing::Camera,1,-80,{0xEC,0x71,0xDB,1,2,3}); run(700);
+    assert(tools::room::count==tools::room::Max && l[0].thing==Thing::Camera && l[1].mac[5]==39);
+    // More than one page: a third control turns them on every screen
+    if (!tools::Tiny) {
+        const int pages=(tools::room::Max+tools::Cards-1)/tools::Cards; shoot("room-pages"); assert(tools::leafing);
+        tools::tap(420,440); run(700); assert(tools::offset==tools::Cards && page==Page::Room); shoot("room-page2");
+        for (int i=1;i<pages;++i) { tools::tap(420,440); run(700); } assert(!tools::offset);
+    }
+    tools::room::start(); run(400); thing(Thing::Camera,1,-98,{0x00,0xB4,0x63,1,2,3}); run(700);
+    assert(tools::room::count==1 && !tools::warnings && tools::leafing==tools::Large); shoot("room-far"); tools::stop(); }
+
     // A burst of deauths heard by the C5
     snprintf(aps[0].name,33,"HomeNet"); snprintf(aps[0].address,18,"AA:BB:CC:00:11:22"); count=1;
     tools::deauth::open();
@@ -173,6 +227,15 @@ static void scenes(std::function<void(const char*)> shoot) {
         if (t==30) shoot("deauth-quiet");
     }
     shoot("deauth");
+    // The other three attacks, and a real change of channel
+    tools::deauth::open();
+    auto trick=[&](const char *what) { hello(); char s[96]; snprintf(s,sizeof(s),"HXS1 STAT 6 41 0"); dualband::handle(s,dualband::Port::Uart); snprintf(s,sizeof(s),"HXS1 TRICK %s",what); dualband::handle(s,dualband::Port::Uart); run(600); };
+    trick("4 36 -61 a4:2b:b0:44:55:66 149"); run(600); assert(!tools::warnings && !strcmp(tools::deauth::word,"ALL QUIET")); shoot("deauth-move");
+    trick("1 6 -47 aa:bb:cc:00:11:22 220"); run(600); assert(tools::warnings==1 && !strcmp(tools::deauth::word,"LOGIN FLOOD"));
+    trick("1 6 -47 aa:bb:cc:00:11:22 410"); assert(tools::deauth::logged==2);
+    trick("2 6 -47 aa:bb:cc:00:11:22 11"); trick("3 6 -49 aa:bb:cc:00:11:22 65535"); run(600); assert(tools::deauth::logged==3 && !strcmp(tools::deauth::word,"FAKE ORDERS")); shoot("deauth-orders");
+    for (int i=0;i<40;++i) { hello(); char s[]="HXS1 STAT 6 41 0"; dualband::handle(s,dualband::Port::Uart); run(450); }
+    assert(!tools::warnings && !strcmp(tools::deauth::word,"ALL QUIET"));
 
     // Zigbee and Thread
     tools::zigbee::open();
@@ -305,11 +368,11 @@ static void scenes(std::function<void(const char*)> shoot) {
         {"demo-deauth",tools::deauth::open,16000},{"demo-fake",tools::fake::open,24000},{"demo-guard",tools::guard::open,28000},
         {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000},{"demo-camera",tools::cams::open,46000},
         {"demo-spectrum",[]{ tools::spectrum::five=false; tools::spectrum::open(); },14000},{"demo-spectrum5",[]{ tools::spectrum::five=true; tools::spectrum::open(); },14000},
-        {"demo-crowd",tools::crowd::open,18000}};
+        {"demo-crowd",tools::crowd::open,18000},{"demo-gadget",tools::gadgets::open,16000},{"demo-room",tools::room::open,30000},{"demo-orders",tools::deauth::open,28000}};
     for (auto &t:tour) { t.open(); run(t.ms); shoot(t.name); }
     assert(tools::tracker::count==4 && tools::drone::count==3 && tools::zigbee::count==3 && tools::guard::newcomers==1);
     assert(tools::crowd::here.level==2);
-    assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6 && tools::cams::count==3);
+    assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6 && tools::cams::count==4 && tools::room::count==5);
     tools::setDemo(false);
     assert(kept==prefs.kept && !count && !arp::found && !live::gps.valid && !dualband::canListen());
 

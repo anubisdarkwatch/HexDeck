@@ -37,7 +37,8 @@ exports.start=(dir,port=8130)=>{
   let buf=Buffer.alloc(0);sock.on('error',()=>{});sock.on('close',()=>{if(client===sock)client=null});
   sock.on('data',d=>{buf=Buffer.concat([buf,d]);for(;;){if(buf.length<6)return;let n=buf[1]&127,o=2;if(n===126){n=buf.readUInt16BE(2);o=4}if(buf.length<o+4+n)return;
    const k=buf.subarray(o,o+4),b=Buffer.from(buf.subarray(o+4,o+4+n));for(let i=0;i<n;i++)b[i]^=k[i&3];const op=buf[0]&15;buf=buf.subarray(o+4+n);if(op===2&&n){if(b[0]===116){if(!ticket||b.subarray(1).toString()!==ticket)return sock.destroy();ticket='';client=sock;adverts=looking=false;frame([68]);status()}else if(client===sock)told(b)}if(op===8)sock.end()}})});
- const timer=setInterval(()=>{status();slots.forEach((s,i)=>{if(s.paired&&s.link===2){say(i,`HXS1 HELLO ${s.name} 2.9.0 2.4+5 modes names cams wave fpv share`);if(s.mode==='SNIFF')say(i,'HXS1 STAT 6 40 0')}})},1000);
+ const timer=setInterval(()=>{status();slots.forEach((s,i)=>{if(s.paired&&s.link===2){say(i,`HXS1 HELLO ${s.name} 2.9.0 2.4+5 modes names cams wave fpv share`);if(s.mode==='SNIFF')say(i,'HXS1 STAT 6 40 0');
+  if(s.mode==='ZIGBEE'){for(let c=11;c<27;c++)if(!s.half||(s.half===1)===(c<19))say(i,`HXS1 ZB ${c} ${c===15||c===25?9:0} ${c===15?-48:c===25?-61:-93}`);if(s.half!==2)say(i,'HXS1 ZN 1a62 15 0000 -48 Z');if(s.half!==1)say(i,'HXS1 ZN face 25 2c01 -61 T')}}})},1000);
  const air=setInterval(()=>{if(adverts)frame([66,...advert([0xd0,1,2,3,4,5],true,-50,'1eff4c001219'+'00'.repeat(25)),...advert([0x10,0x7b,0x44,9,9,9],false,-62,'02010605094e696c65')])},300);
  server.listen(port);
  return {log,slots,tickets:()=>given,cut:()=>client&&client.destroy(),stop(){clearInterval(timer);clearInterval(air);if(client)client.destroy();server.close()}};

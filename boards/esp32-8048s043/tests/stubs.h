@@ -27,7 +27,7 @@ struct FakeWifi {
 struct AccessPoint { char name[33], address[18]; int rssi, channel; wifi_auth_mode_t security; bool wps; };
 AccessPoint aps[128];
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Web } page;
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Gadgets, Room, Web } page;
 constexpr int Capacity=128;
 #ifndef HEXDECK_INK
 constexpr int Rows=5;

@@ -37,6 +37,10 @@ struct Advert { uint8_t mac[6]; bool random; int8_t rssi; uint8_t length, payloa
 enum Link : uint8_t { Bluetooth, Wifi, LongRange };
 struct Rid { uint8_t mac[6]; int8_t rssi; Link link; uint8_t message[arsenal::RidSize]; };
 struct Blow { arsenal::Kick kick; int8_t rssi; uint8_t channel; };
+// A forged order or a flood of logins, for Deauth Alarm.
+struct Ruse { arsenal::Trick trick; int8_t rssi; uint8_t channel; };
+inline Queue<Ruse,8> ruses;
+inline volatile bool wantTricks=false;
 // A radio using a network name, for Fake AP.
 struct Called { uint8_t mac[6]; int8_t rssi; uint8_t channel; char name[33]; };
 inline Queue<Called,16> calls;
@@ -44,6 +48,19 @@ inline Queue<Called,16> calls;
 struct Spotted { uint8_t mac[6]; int8_t rssi; uint8_t channel; bool random; arsenal::Sign sign; };
 inline Queue<Spotted,16> spots;
 inline volatile bool wantCameras=false;
+// A camera, microphone or the like, for Room Check and Gadget Finder.
+struct Found { uint8_t mac[6]; int8_t rssi; uint8_t channel; arsenal::Thing thing; };
+inline Queue<Found,16> finds;
+inline volatile bool wantThings=false;
+// A camera sends hundreds of frames a second. Lets each radio through twice a second.
+inline bool rested(const uint8_t *mac,uint32_t now) {
+    static uint32_t who[32], when[32];
+    const uint32_t key=arsenal::hash(mac,6);
+    const int i=key%32;
+    if (who[i]==key && now-when[i]<500) return false;
+    who[i]=key; when[i]=now;
+    return true;
+}
 // Signal Finder on a radio that is no access point: the strongest frame it sent.
 inline volatile bool follow=false;
 inline uint8_t followed[6]{};
@@ -79,8 +96,9 @@ inline int count=0, at=0;
 inline unsigned dwell=250;
 inline uint32_t since=0;
 inline bool running=false;
+inline arsenal::Tricks tricks;                 // only the Wi-Fi task touches it while the sniffer runs
 inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
-    if (type!=WIFI_PKT_MGMT) return;
+    if (type!=WIFI_PKT_MGMT && !(type==WIFI_PKT_DATA && (live::follow || live::wantThings))) return;
     auto *packet=static_cast<wifi_promiscuous_pkt_t*>(data);
     int n=int(packet->rx_ctrl.sig_len)-4;     // without the checksum
     if (n<24) return;
@@ -90,6 +108,14 @@ inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
         if (!memcmp(f+10,live::followed,6) && packet->rx_ctrl.rssi>live::followRssi) live::followRssi=packet->rx_ctrl.rssi;
         return;
     }
+    if (live::wantThings) {
+        live::Found t{};
+        t.thing=arsenal::thingFrame(f,n);
+        if (t.thing==arsenal::Thing::None || !live::rested(f+10,millis())) return;
+        memcpy(t.mac,f+10,6); t.rssi=packet->rx_ctrl.rssi; t.channel=packet->rx_ctrl.channel;
+        live::finds.put(t);
+        return;
+    }
     if (live::wantCameras) {
         live::Spotted s{};
         s.sign=arsenal::cameraFrame(f,n);
@@ -97,6 +123,10 @@ inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
         memcpy(s.mac,f+10,6); s.rssi=packet->rx_ctrl.rssi; s.channel=packet->rx_ctrl.channel;
         live::spots.put(s);
         return;
+    }
+    if (live::wantTricks) {
+        live::Ruse r{};
+        if (tricks.hear(f,n,packet->rx_ctrl.channel,millis(),r.trick)) { r.rssi=packet->rx_ctrl.rssi; r.channel=packet->rx_ctrl.channel; live::ruses.put(r); }
     }
     live::Blow b{};
     if (arsenal::kick(f,n,b.kick)) {
@@ -124,8 +154,9 @@ inline void stop() {
 // Listens on each channel of the list in turn for `each` milliseconds. Wi-Fi
 // must be started, not connected and not scanning.
 inline bool start(const uint8_t *channels,int n,unsigned each) {
-    stop();
-    wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT};
+    stop(); tricks.clear();
+    // A device that has joined a network sends little but data frames.
+    wifi_promiscuous_filter_t filter{uint32_t(live::follow || live::wantThings?WIFI_PROMIS_FILTER_MASK_MGMT|WIFI_PROMIS_FILTER_MASK_DATA:WIFI_PROMIS_FILTER_MASK_MGMT)};
     esp_wifi_set_promiscuous_filter(&filter);
     esp_wifi_set_promiscuous_rx_cb(heard);
     if (esp_wifi_set_promiscuous(true)!=ESP_OK) return false;

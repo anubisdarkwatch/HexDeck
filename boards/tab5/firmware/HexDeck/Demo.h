@@ -151,11 +151,46 @@ void crowd() {
         else say(5000+beat*2+k,-46+wobble(2),{2,1,6,6,0x16,0x2C,0xFE,0xCD,k,1});
     }
 }
+void gadgets() {
+    struct Item { int from, every, rssi; uint8_t size, data[12]; };
+    static const Item items[]={{6,3,-54,8,{2,1,6,3,3,0x82,0x30,0}},{24,6,-63,9,{2,1,6,5,0xFF,0x53,0x0D,1,2}},{44,5,-77,9,{2,1,6,5,0xFF,0xAB,0x01,2,1}}};
+    int k=0;
+    for (auto &d:items) {
+        ++k;
+        if (beat<d.from || beat%d.every) continue;
+        live::Advert a{};
+        for (int i=0;i<6;++i) a.mac[i]=0xC0+k*23+i*19;
+        a.random=true; a.rssi=d.rssi+wobble(3); a.length=d.size; memcpy(a.payload,d.data,d.size);
+        live::offer(a);
+    }
+}
+void things() {
+    struct Item { int from, every, rssi, channel; arsenal::Thing thing; const char *mac; uint8_t size, data[9]; };
+    using arsenal::Thing;
+    static const Item items[]={{15,5,-71,6,Thing::Camera,"EC:71:DB:20:4E:91",0,{}},{30,7,-58,11,Thing::MaybeCamera,"10:5A:17:33:0C:E8",0,{}},
+        {45,6,-64,0,Thing::Speaker,"34:7E:5C:81:AA:02",9,{2,1,6,5,0xFF,0xA7,0x05,1,2}},{60,9,-77,0,Thing::Tracker,"C4:19:60:2B:E7:05",5,{4,0x16,0x5A,0xFD,0x15}},
+        {90,6,-49,6,Thing::Camera,"BC:51:FE:07:7D:36",0,{}}};
+    for (auto &d:items) {
+        if (beat<d.from || beat%d.every) continue;
+        if (d.channel) {
+            live::Found f{}; dualband::parseMac(d.mac,f.mac);
+            f.rssi=d.rssi+wobble(4); f.channel=d.channel; f.thing=d.thing;
+            live::finds.put(f);
+            continue;
+        }
+        live::Advert a{}; dualband::parseMac(d.mac,a.mac);
+        a.random=d.thing==Thing::Tracker; a.rssi=d.rssi+wobble(4); a.length=d.size; memcpy(a.payload,d.data,d.size);
+        live::offer(a);
+    }
+}
 void kicks() {
     if (beat%2) return;
     int t=(beat/2)%80, n=t==9||t==47?1:t>=20&&t<34?6+t%4:0;
     scannerSays("STAT %d %d %d",t%3?6:44,34+wobble(9),n);
     if (n && t%2) scannerSays("DEAUTH 6 %d D F4:F5:0B:5E:19:C2 F4:F5:0B:5E:19:C2 %s 7",-44+wobble(4),t%3?"ff:ff:ff:ff:ff:ff":"FC:FC:48:3B:90:0C");
+    if (t==5) scannerSays("TRICK 4 36 -55 F4:92:BF:31:7A:15 149");           // an access point that really moves
+    if (t>=52 && t<68 && t%5==2) scannerSays("TRICK 1 1 -48 F4:92:BF:31:7A:04 %d",120+(t-52)*31);
+    if (t>=62 && t<72 && t%5==2) scannerSays("TRICK 2 11 -50 F8:BC:0E:4C:90:12 3");
 }
 void meshes() {
     int i=beat%16;
@@ -180,7 +215,8 @@ void names() {
 void cameras() {
     struct Eye { int from, every, rssi, channel; arsenal::Sign sign; const char *mac; };
     static const Eye eyes[]={{8,3,-58,6,arsenal::Sign::Maker,"B4:1E:52:0A:7C:13"},{26,5,-71,0,arsenal::Sign::Battery,"C8:3F:26:91:0D:55"},
-        {40,7,-83,11,arsenal::Sign::Search,"14:5A:FC:62:18:E0"}};
+        {40,7,-83,11,arsenal::Sign::Search,"14:5A:FC:62:18:E0"},
+        {60,6,-66,0,arsenal::Sign::Police,"DA:31:7C:08:42:6F"}};
     for (auto &e:eyes) {
         if (beat<e.from || beat%e.every) continue;
         live::Spotted s{};
@@ -258,6 +294,11 @@ void feed(uint32_t now) {
     case Page::Spectrum: spectrum(); break;
     case Page::Fpv: video(); break;
     case Page::Crowd: crowd(); break;
+    case Page::Gadgets:
+        gadgets();
+        if (beat>70 && beat%4==1) { live::Found f{{0xDE,0xAD,0xBE,0xEF,0xDE,0xAD},int8_t(-69+wobble(3)),uint8_t(1+beat%11),arsenal::Thing::Pwnagotchi}; live::finds.put(f); }
+        break;
+    case Page::Room: things(); break;
     default: break;
     }
 }

@@ -58,6 +58,37 @@ int main() {
     assert(SD.content.at("/HEXINK/00000001/R000001.CSV")=="unchanged");
 }
 '''
+card = (Path(__file__).resolve().parents[1] / 'firmware/HexDeck/FieldCard.h').read_text()
+add = card[card.index('inline bool append('):card.index('class Card {')]
+growing = r'''
+#include <cassert>
+#include <map>
+#include <string>
+#include <vector>
+struct Disk { std::map<std::string,std::string> files; size_t room=100000; } disk;
+struct File {
+    std::string *to=nullptr; bool bad=false;
+    explicit operator bool() const { return to; }
+    size_t write(const uint8_t *p,size_t n) { size_t k=n<disk.room?n:disk.room; disk.room-=k; to->append(reinterpret_cast<const char*>(p),k); bad|=k<n; return k; }
+    void flush() {} int getWriteError() { return bad; } void close() {}
+};
+struct { bool exists(const char *p) { return disk.files.count(p); }
+    File open(const char *p,const char *mode) { assert(!strcmp(mode,"a")); return {disk.room?&disk.files[p]:nullptr}; } } SD;
+constexpr char WigleColumns[]="columns";
+''' + add + r'''
+int main() {
+    std::vector<std::string> rows(300,std::string(40,'x')); std::string all="first\ncolumns\n";
+    for (auto &r:rows) all+=r+"\n";
+    assert(append("/W","first",rows) && disk.files["/W"]==all);
+    assert(append("/W","first",{"y"}) && disk.files["/W"]==all+"y\n");
+    disk.room=100; assert(!append("/W","first",rows)); assert(!append("/W","first",rows));
+}
+'''
+growing = '#include <cstring>\n#include <cstdint>\n' + growing
+with tempfile.TemporaryDirectory() as dest:
+    exe = str(Path(dest) / 'growing')
+    subprocess.run(['g++','-std=c++17','-x','c++','-','-o',exe], input=growing, text=True, check=True)
+    subprocess.run([exe],check=True)
 with tempfile.TemporaryDirectory() as dest:
     exe = str(Path(dest) / 'storage')
     subprocess.run(['g++','-std=c++17','-x','c++','-','-o',exe],

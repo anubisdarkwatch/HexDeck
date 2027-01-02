@@ -357,27 +357,6 @@ inline void strip(Tool tool,int left,int top,int w,int h,uint32_t now) {
             return blend(black,x<tag?red:gold,level(1.f-(head-x)/(w*1.1f)));
         });
         break; }
-    case Tool::Camera: {
-        // An eye looks from side to side and blinks.
-        const float cx=w*.5f, cy=h*.5f, half=w*.30f;
-        const float look=std::sin(t*.9f)*w*.13f, lid=std::min(1.f,std::fabs(fraction(t*.21f)-.5f)*22);
-        paint(left,top,w,h,[&](int x,int y)->uint16_t {
-            const float u=(x-cx)/half, dy=std::fabs(y-cy);
-            if (std::fabs(u)>=1) {
-                // Light on both sides, like a lens being swept.
-                const float far=(std::fabs(x-cx)-half)/(w*.5f-half);
-                return dy<(Small?.8f:1.6f)?blend(black,gold,level((1-far)*.8f)):black;
-            }
-            const float open=h*.46f*(1-u*u)*std::max(.08f,lid), edge=open-dy;
-            if (edge<0) return black;
-            if (edge<(Small?1.3f:3)) return gold;
-            const float dx=x-cx-look, d=std::sqrt(dx*dx+dy*dy);
-            if (d<h*.09f) return light;
-            if (d<h*.24f) return blend(red,ruby,level(d/(h*.24f)));
-            if (d<h*.29f) return brass;
-            return blend(black,wine,9);
-        });
-        break; }
     case Tool::Drone: {
         // Lights cross the sky above the pyramids.
         const float base=h-1;
