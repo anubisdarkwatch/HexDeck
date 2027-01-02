@@ -67,6 +67,7 @@ void go(Step s,uint32_t now) { step=s; since=now; }
 void rest(uint32_t now,uint32_t ms) {
     if (ours) { ours=false; net::disconnect(); }
     go(Step::Rest,now); wait=ms;
+    if (ota::state!=State::Checking) ota::step(ota::Stage::None);
 }
 void stop() {
     if (!busy()) return;
@@ -94,6 +95,8 @@ void tick(uint32_t now,bool home) {
     switch (step) {
     case Step::Rest:
         if (spent<wait || unheard || ota::state!=State::Idle || today() || !automatic()) return;
+        if (ota::last().crashed) return;     // never crash again and again by itself
+        ota::step(ota::Stage::Check);
         go(Step::Radio,now);
         return;
     case Step::Radio:
@@ -218,6 +221,12 @@ void screen() {
     case State::Failed: label(18,150,ota::problem); break;
     default:
         label(18,150,online?darkwatch::fx::brief("Tap Check to look for a newer version.","Tap Check for a new version."):"Join a Wi-Fi network first.");
+#ifdef HEXDECK_OTA
+        if (ota::last().crashed) {
+            label(18,190,ota::last().what);
+            if (!darkwatch::fx::Small && !darkwatch::fx::Tiny) for (int i=0;i<3;++i) label(18,328+i*29,ota::last().code[i],1);
+        }
+#endif
         break;
     }
     if (busy()) return;
@@ -318,6 +327,9 @@ void tap(int x) {
         return;
     }
     if (!joined()) { net::note="Join a network, then open Settings, Update."; net::menu(); return; }
+#ifdef HEXDECK_LINK_AIR
+    if (ota::state==State::Available) airlink::pause();      // the download gets the radio to itself
+#endif
     ota::start(ota::state==State::Available?State::Installing:State::Checking);
     screen();
 #endif

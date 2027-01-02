@@ -188,7 +188,8 @@ int main(int argc,char **) {
     tools::setDemo(true); WiFi.link=WL_CONNECTED;
     settingsScreen(); run(50); updater::open(); run(300); pagesOf("update");
     ota::release={}; snprintf(ota::release.version,sizeof(ota::release.version),"9.9.9"); ota::state=ota::State::Available; run(300); shoot("update-new");
-    ota::state=ota::State::Installing; ota::percent=62; run(600); shoot("update-run"); ota::state=ota::State::Idle; run(300); toHome();
+    ota::state=ota::State::Installing; ota::percent=62; run(600); shoot("update-run"); ota::state=ota::State::Idle;
+    ota::tell({ota::Trail::Mark,ota::Stage::Download,37},"crash",ota::lastTry); updater::open(); run(300); shoot("update-crashed"); ota::lastTry=ota::Last{}; toHome();
 
     // The two buttons alone: open a tool, step through a list, choose, go home.
     while (darkwatch::carousel::place(darkwatch::carousel::at).tool!=Tool::Wifi) push(pocket::Next);

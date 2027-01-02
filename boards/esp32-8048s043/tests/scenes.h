@@ -393,6 +393,12 @@ static void scenes(std::function<void(const char*)> shoot) {
     update("update-run",ota::State::Installing,62,WL_CONNECTED);
     update("update-failed",ota::State::Failed,0,WL_CONNECTED);
 
+    ota::tell({ota::Trail::Mark,ota::Stage::Download,37},"Wi-Fi chip lost",ota::lastTry);
+    strcpy(ota::lastTry.code[0],"sdio_read_task 480a1b2c 4ff0c1d2 c5 v0");
+    for (int i=1;i<3;++i) strcpy(ota::lastTry.code[i],"480a1b2c 480a1b2c 480a1b2c 480a1b2c 480a1b2c 480a1b2c");
+    update("update-crashed",ota::State::Idle,0,WL_CONNECTED);
+    ota::lastTry=ota::Last{};
+
     // Auto-check: nothing goes out before it is on, one check a day after that.
     using updater::quiet::Step;
     auto &stage=updater::quiet::step;
@@ -432,6 +438,11 @@ static void scenes(std::function<void(const char*)> shoot) {
     // No such network here: try again in an hour, not at once.
     upTo(Step::Join); tick(26000); assert(stage==Step::Rest); int tries=net::slips; tick(3500000); assert(net::slips==tries);
     tick(200000); upTo(Step::Join); assert(net::slips==tries+1); updater::quiet::stop();
+    // After a crash in a check it stays quiet, until a check by hand went well.
+    assert(ota::stageNow==ota::Stage::None);
+    ota::lastTry.crashed=true; updater::quiet::soon(); for (int i=0;i<50;++i) tick(3600000); assert(stage==Step::Rest && net::slips==tries+1);
+    ota::lastTry.crashed=false; upTo(Step::Join); assert(ota::stageNow==ota::Stage::Check);
+    updater::quiet::stop(); assert(ota::stageNow==ota::Stage::None);
     // Off again: the login is gone.
     press(); assert(!updater::automatic() && prefs.kept["autocheck"].empty());
     updater::quiet::soon(); for (int i=0;i<9;++i) tick(15);

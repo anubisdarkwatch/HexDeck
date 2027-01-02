@@ -83,6 +83,10 @@ std::atomic<int> percent{0};
 std::atomic<const char*> problem{""};
 Release release{};
 void start(State what) { state=what; }
+Last lastTry;
+Last &last() { return lastTry; }
+Stage stageNow=Stage::None;
+void step(Stage s,int=0) { stageNow=s; }
 }
 #define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to GPIO17 and GPIO18. TX and RX can go either way round. Then take it where it can see the sky."
 #include "LongRange.h"

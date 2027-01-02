@@ -30,6 +30,9 @@ inline std::atomic<int> percent{0};
 inline std::atomic<const char*> problem{""};
 inline Release release{};
 inline void start(State s) { state=s; }
+inline Last lastTry;
+inline Last &last() { return lastTry; }
+inline void step(Stage,int=0) {}
 inline void settle(uint32_t) {}
 inline void undo() {}
 }

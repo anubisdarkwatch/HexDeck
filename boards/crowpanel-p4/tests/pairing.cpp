@@ -24,6 +24,7 @@ void button(int x,int width,const char *name,bool selected=false) { int left=Col
 #include "../firmware/HexDeck/Advertisement.h"
 #include "../firmware/HexDeck/Results.h"
 #include "../firmware/HexDeck/Tools.h"
+namespace airlink { void pause() {} }
 #include "../firmware/HexDeck/Updater.h"
 int main(int argc,char **argv) {
     std::vector<uint16_t> buf(W*H);
