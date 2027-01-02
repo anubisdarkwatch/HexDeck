@@ -1,4 +1,4 @@
-# HEXDECK 2.11.0 · Seeed Studio reTerminal Sticky (e-paper)
+# HEXDECK 2.12.0 · Seeed Studio reTerminal Sticky (e-paper)
 
 HEXDECK for the **reTerminal Sticky**: ESP32-S3 with 32 MB flash and 8 MB PSRAM, 3.97″ 800 × 480 e-paper, touch, three buttons, battery, clock and microSD. It replaces HexInk 1.0 and brings the board up to the tools of the other HEXDECK boards. **Experimental:** the display and touch navigation work on a real board. The tools, sound, card, sleep and updates over Wi-Fi have not been confirmed on hardware yet.
 
@@ -31,7 +31,7 @@ The ESP32-S3 has no Zigbee or 5 GHz radio, and every pin is in use, so a [C5 sca
 Manual install:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-reTerminal-Sticky-v2.11.0.bin
+esptool --chip esp32s3 --port /dev/ttyACM0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-reTerminal-Sticky-v2.12.0.bin
 ~~~
 
 A full install replaces the firmware and resets internal settings, HexInk's included. The microSD card is not touched. Later versions install [over Wi-Fi](../../README.md#updates-over-wi-fi).

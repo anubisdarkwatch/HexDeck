@@ -1,10 +1,10 @@
-# HEXDECK 2.11.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
+# HEXDECK 2.12.0 · Sunton ESP32-8048S043 / S050 / S070 (ESP32-S3)
 
 Experimental port to the low-cost Sunton **ESP32-8048S043C**, **ESP32-8048S050C** and **ESP32-8048S070C**: an ESP32-S3 with 16 MB flash and 8 MB octal PSRAM, a 4.3, 5 or 7-inch 800 × 480 RGB LCD, GT911 capacitive touch and a microSD slot. The S3 has its own Wi-Fi and Bluetooth LE radio, so unlike the P4 boards there is no co-processor firmware to match.
 
 ![Home screen on the 800 × 480 panel, rendered from the firmware](../../docs/assets/s3-menu.png)
 
-**2.11.0** brings no new tools to this board.
+**2.12.0** adds [Room Check](../../README.md#room-check), [Gadget Finder](../../README.md#gadget-finder), body cameras in [Camera Finder](../../README.md#camera-finder), a [WiGLE](../../README.md#field-logger) file and two more warnings in [Deauth Alarm](../../README.md#deauth-alarm). Long lists now have a **Page** control. None of it has run on this board yet.
 
 **2.10.0** adds more camera names in [Camera Finder](../../README.md#camera-finder), shown as *Maybe a camera*, and a clearer [Drone ID](../../README.md#drone-id) when an emergency looks spoofed.
 
@@ -47,7 +47,7 @@ The firmware compiles, the packaged image passes the same checks as the other bo
 Manual install with esptool:
 
 ~~~sh
-esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.11.0.bin   # or -8048S050- / -8048S070-
+esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 write-flash 0x0 ../../docs/firmware/HexDeck-ESP32-8048S043-v2.12.0.bin   # or -8048S050- / -8048S070-
 ~~~
 
 This image includes the bootloader at 0x0 (not 0x2000 as on the P4). A full install replaces the firmware and resets internal settings. The microSD card is not touched.

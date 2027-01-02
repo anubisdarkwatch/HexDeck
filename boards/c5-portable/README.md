@@ -1,4 +1,4 @@
-# HEXDECK 2.11.0 · portable C5
+# HEXDECK 2.12.0 · portable C5
 
 An ESP32-C5 board on a power bank becomes a pocket HEXDECK that needs no big screen. It opens a Wi-Fi network, and the phone, tablet or laptop that joins it shows the full HEXDECK in the browser. Nothing is installed on the phone and no internet is needed.
 

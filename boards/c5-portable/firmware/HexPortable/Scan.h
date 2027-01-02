@@ -2,7 +2,7 @@
 // Shared state between the scanner loop and the T-Dongle screen.
 #include <cstdint>
 
-constexpr const char *Version="2.11.0";
+constexpr const char *Version="2.12.0";
 constexpr int MaxNets=128;
 
 struct Net {

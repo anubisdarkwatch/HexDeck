@@ -27,7 +27,7 @@ A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead.
 | `SNIFF`, `SNIFF5` | Monitor mode, hopping both bands or 5 GHz only, 200 ms per channel | Deauth Alarm |
 | `NAMES`, `NAMES5` | As above, reporting which radio uses which network name (2.2) | Fake AP |
 | `CAMS` | As above, mostly on 2.4 GHz, reporting signs of licence plate and body cameras (2.3) | Camera Finder |
-| `ROOM` | 2.4 and 5 GHz, data frames too, reporting radios of camera, speaker and glasses makers, and Pwnagotchis (after 2.11) | Room Check, Gadget Finder |
+| `ROOM` | 2.4 and 5 GHz, data frames too, reporting radios of camera, speaker and glasses makers, and Pwnagotchis (2.12) | Room Check, Gadget Finder |
 | `RIDL` | As `RID`, taking turns with Bluetooth 5 long range (2.3) | Drone ID, on boards that cannot hear it themselves |
 | `RID` | Monitor mode, mostly channel 6, also 1, 11, 44 and 149 | Drone ID |
 | `TRACK` | Monitor mode on one channel, signal of one BSSID | Signal Finder at 5 GHz |
