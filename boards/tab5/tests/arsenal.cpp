@@ -141,6 +141,7 @@ int main() {
     assert(what({9,9,'F','l','i','p','p','e','r',' '})==Gadget::None && what({12,9,'F','l','i','p','p','e','r',' ','A','n','k'})==Gadget::Flipper);
     assert(what({2,1,6,5,0xFF,0xAB,0x01,2,1})==Gadget::Meta && what({3,3,0x5F,0xFD})==Gadget::Meta && what({5,0x16,0xB8,0xFE,1,2})==Gadget::Meta);
     assert(what({3,3,0x5F,0xFD,4,0xFF,0x53,0x0D,1})==Gadget::Frames && what({4,0xFF,0x53,0x0D,1,3,3,0x5F,0xFD})==Gadget::Frames);   // the surer sign wins
+    assert(what({5,0xFF,0x29,0x0E,1,2})==Gadget::None && what({3,3,0x8A,0x30})==Gadget::None && what({5,0xFF,0x8E,0x05,1,2})==Gadget::None);
     assert(what({3,0xFF,0xC2,0x03})==Gadget::Snap && what(phone)==Gadget::None && what({0x04,0x16,0x5A,0xFD,0x12})==Gadget::None && what({})==Gadget::None);
     assert(what({5,0xFF,0x4C,0,0x82,0x30})==Gadget::None && what({9,3,0x82,0x30})==Gadget::None);      // the numbers elsewhere, or cut off
 

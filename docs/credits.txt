@@ -765,7 +765,9 @@ SOFTWARE.
 The Bluetooth numbers Gadget Finder looks for (Arsenal.h) come from ESP32
 Marauder (https://github.com/justcallmekoko/ESP32Marauder), which credits
 https://github.com/NullPxl for those of smart glasses. It also showed the
-layout of WiGLE files and how channel and silence orders are abused. Marauder
+layout of WiGLE files and how channel and silence orders are abused. Two
+numbers were dropped after UberWatch (https://github.com/UberGuidoZ/UberWatch-CYD)
+showed that they belong to other products; none of its code is used. Marauder
 is under this license:
 
 MIT License

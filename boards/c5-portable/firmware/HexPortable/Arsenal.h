@@ -94,10 +94,9 @@ inline Gadget gadget(const uint8_t *p,int size) {
         case 8: case 9: if (n>=9 && !memcmp(d,"Flipper ",8)) take(Gadget::Flipper); break;
         case 0xFF:
             if (n<2) break;
-            switch (le16(d)) {
-            case 0x0E29: take(Gadget::Flipper); break;
+            switch (le16(d)) {                // not 0x0E29, the BUSY Bar desk sign, nor 0x058E, headsets
             case 0x0D53: take(Gadget::Frames); break;
-            case 0x01AB: case 0x058E: take(Gadget::Meta); break;
+            case 0x01AB: take(Gadget::Meta); break;
             case 0x03C2: take(Gadget::Snap); break;
             }
             break;
