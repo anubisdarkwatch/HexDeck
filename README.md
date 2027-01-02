@@ -229,12 +229,14 @@ Find smart glasses with a camera, Flipper Zeros and Pwnagotchis near you. Glasse
 
 #### Room Check
 Walk through a room for two minutes, and get a list of what may watch, listen or follow.
-- Lists cameras and voice recorders first, then smart speakers, trackers and smart glasses, then the *maybe* ones, each group with the strongest signal first. The number is the strongest the walk came across.
+- Lists cameras and voice recorders first, then smart speakers, trackers and smart glasses, then the *maybe* ones, each group with the strongest signal first. The number is the strongest the walk came across. Anything weaker than −85 dBm all the way reads *Weak: maybe next door*, goes to the end and raises no alarm.
+- **Page** at the bottom turns to the rest of a longer list, here and in the other tools.
+- On a board that leaves Wi-Fi to a C5 scanner, carry the scanner on the walk too, on a power bank: the Wi-Fi signals are measured where it is.
 - Cameras are told by the maker of their radio, over Wi-Fi also while they only send to a network they joined. It knows about 30 makers, such as Hikvision, Dahua, EZVIZ, Reolink, Arlo, Ring, Blink, Axis, Verkada and GoPro. Makers who sell much else too, such as Tuya and Wyze, read *Maybe a camera*.
 - Tap an entry to walk toward it with Signal Finder. Your list is kept for 15 minutes; **Start over** begins a new walk.
 - Most cameras use Wi-Fi. Boards with an ESP32 or ESP32-S3, such as the Suntons, CYDs, CoreS3, Sticky and the pocket board, listen to 2.4 GHz by themselves, and a C5 scanner newer than 2.11 adds 5 GHz. The Tab5, CrowPanel and portable C5 need that scanner for the Wi-Fi part. Without it, and always on the T-Display-P4, only Bluetooth is checked and the result says so.
 - **An empty list is no proof that a room is clean.** A camera that is off, wired or only records to a card sends nothing, many cheap ones carry a radio of a maker who is not on the list, and signals come through walls from next door.
-- Tested with made-up signals, not yet in a real room.
+- A first walk with a CrowPanel and a C5 scanner listed Blink, Amcrest, Ring and Arlo cameras. How near the numbers lead you is not measured yet.
 
 ### Defense
 

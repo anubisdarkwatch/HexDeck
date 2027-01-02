@@ -133,12 +133,15 @@ void page4(int count,int step) {
     int next=offset+step*Cards;
     if (next>=0 && next<count) { offset=next; textAt=0; }
 }
-// The controls of a tool that has one action. With large type only a few cards
-// fit, so there a third control turns the pages of the list.
+// The controls of a tool that has one action. A list with more cards than fit gets
+// a third control that turns its pages; with large type it is always there. What
+// stands left and right of it stays under the finger.
 int listed=0;
-void controls(const char *act,const char *act2=nullptr) {
-    listed=0;
-    if (!Large) {
+const char *acts[2]={};
+bool leafing=Large;              // the third control is there
+void controls(const char *act,const char *act2=nullptr,bool pages=Large) {
+    listed=0; acts[0]=act; acts[1]=act2; leafing=pages;
+    if (!leafing) {
         if (act2) { button(0,270,act); button(270,270,act2); button(540,260,"Home"); }
         else { button(0,400,act); button(400,400,"Home"); }
         return;
@@ -152,7 +155,8 @@ void paged(int n,bool two=false) {
     entries=n;
 #endif
     if (offset>=n) offset=0;
-    if (!Large) return;
+    if (Tiny) return;             // swipes turn them there
+    if (!leafing) { if (n<=Cards) return; controls(acts[0],acts[1],true); }
     int now=(offset/Cards+1)*100+std::max(1,(n+Cards-1)/Cards);
     if (now==(listed?listed:101)) return;
     listed=now;
@@ -762,7 +766,7 @@ void draw(uint32_t now,bool text) {
 void turn() {
     static const char *next[]={"Show position","Show pilot","Show message","Show flight"};
     view=(view+1)%4; textAt=0;
-    button(0,Large?300:400,next[view]);
+    acts[0]=next[view]; button(0,leafing?300:400,acts[0]);
 }
 }
 
@@ -1399,7 +1403,7 @@ void pick(int i) {
 }
 bool sureTap() {
     if (!home.name[0]) return false;
-    if (!sure) { sure=true; button(Large?200:270,Large?200:270,fx::brief("Tap to confirm","Sure?"),true); return true; }
+    if (!sure) { sure=true; button(leafing?200:270,leafing?200:270,leafing?"Sure?":"Tap to confirm",true); return true; }
     home={}; known={}; newcomers=0; save(); open();
     return true;
 }
@@ -2367,7 +2371,12 @@ bool walking=false;
 uint32_t startedAt=0, endedAt=0, listenedAt=0, covered=0;      // covered: how long a radio for Wi-Fi was there
 bool half() { return covered<Walk/2; }
 Turns turns;
-int rank(Thing t) { return t==Thing::Camera || t==Thing::Recorder?0:t==Thing::MaybeCamera || t==Thing::MaybeGlasses?2:1; }
+// So weak even at its strongest that it is hardly in this room.
+bool distant(const Seen &s) { return s.level<-85; }
+int rank(const Seen &s) {
+    const Thing t=s.thing;
+    return distant(s)?3:t==Thing::Camera || t==Thing::Recorder?0:t==Thing::MaybeCamera || t==Thing::MaybeGlasses?2:1;
+}
 // What a Bluetooth advert comes from.
 Seen name(const uint8_t *p,int n) {
     Seen s{}; s.brand=-1;
@@ -2401,7 +2410,7 @@ void note(const Seen &s) {
     while (i<count && memcmp(list[i].mac,s.mac,6)) ++i;
     if (i==count) {
         if (count==Max) {                 // the least telling and weakest goes, if it is less than this
-            auto worse=[](const Seen &a,const Seen &b) { return rank(a.thing)!=rank(b.thing)?rank(a.thing)>rank(b.thing):a.level<b.level; };
+            auto worse=[](const Seen &a,const Seen &b) { return rank(a)!=rank(b)?rank(a)>rank(b):a.level<b.level; };
             i=0;
             for (int k=1;k<Max;++k) if (worse(list[k],list[i])) i=k;
             if (!worse(list[i],s)) return;
@@ -2449,6 +2458,7 @@ void title(const Seen &s,char *out,int n) {
 }
 void why(const Seen &s,char *out,int n) {
     const char *b=s.brand<0?nullptr:arsenal::brands[s.brand].name;
+    if (distant(s)) { snprintf(out,n,"Weak: maybe next door"); return; }
     switch (s.thing) {
     case Thing::Camera: snprintf(out,n,s.channel?"On Wi-Fi channel %d":"Over Bluetooth",s.channel); break;
     case Thing::MaybeCamera: snprintf(out,n,b?"%s makes more":"Maker sells more",b); break;
@@ -2465,8 +2475,8 @@ void draw(uint32_t now,bool text) {
     int alarming=0;
     for (int i=0;i<count;++i) {
         const auto &s=list[i];
-        alarming+=s.thing==Thing::Camera || s.thing==Thing::Recorder;
-        dots[i]=blip(s.mac,6,arsenal::range(int(s.level)),rank(s.thing)==0?red:rank(s.thing)==1?light:gold,walking);
+        alarming+=!rank(s);
+        dots[i]=blip(s.mac,6,arsenal::range(int(s.level)),rank(s)==0?red:rank(s)==1?light:gold,walking);
     }
     fx::radar(BoxX,BoxY,Box,walking?sweep(now,3000):-1,{dots,count},fresh);
     if (!text) return;
@@ -2478,7 +2488,10 @@ void draw(uint32_t now,bool text) {
     } else snprintf(s,sizeof(s),half()?Tight?"%d found, no Wi-Fi":"%d found over Bluetooth, no Wi-Fi":Tight?"%d found. Done":"%d found. Done: tap one to find it",count);
     say(s,alarming?red:sand); warn(alarming);
     if (!count) {
-        empty(walking?fx::brief("Walk slowly through the room, close to shelves, lamps and sockets. Cameras, microphones and trackers that use radio show up here.",
+        const bool carry=!sniff::Native && dualband::canCheck();       // the add-on hears the Wi-Fi part
+        empty(walking && carry?fx::brief("Walk slowly through the room with the C5 scanner in your hand: it hears the Wi-Fi part. Go close to shelves, lamps and sockets.",
+                                "Walk slowly and carry the C5 scanner too: it hears the Wi-Fi part. Go close to lamps and sockets.")
+              :walking?fx::brief("Walk slowly through the room, close to shelves, lamps and sockets. Cameras, microphones and trackers that use radio show up here.",
                                 "Walk slowly, close to shelves, lamps and sockets. Cameras, microphones and trackers show up here.")
 #ifdef HEXDECK_NO_C5
                      :half()?"Nothing heard over Bluetooth. This board cannot check Wi-Fi, and most cameras use it."
@@ -2490,12 +2503,12 @@ void draw(uint32_t now,bool text) {
                                 "Nothing heard. That is no proof: cameras that are off, wired or record to a card stay silent."));
         return;
     }
-    std::sort(list,list+count,[](const Seen &a,const Seen &b) { return rank(a.thing)!=rank(b.thing)?rank(a.thing)<rank(b.thing):a.level>b.level; });
+    std::sort(list,list+count,[](const Seen &a,const Seen &b) { return rank(a)!=rank(b)?rank(a)<rank(b):a.level>b.level; });
     paged(count);
     for (int i=0;i<Cards;++i) {
         if (offset+i>=count) { card(i,nullptr); continue; }
         const auto &f=list[offset+i]; Card c{};
-        c.hot=rank(f.thing)==0;
+        c.hot=rank(f)==0;
         title(f,c.title,sizeof(c.title)); why(f,c.note,sizeof(c.note));
         snprintf(c.badge,sizeof(c.badge),"%d",int(std::lround(f.level)));
         card(i,&c);
@@ -2599,10 +2612,10 @@ void tap(int x,int y) {
 #endif
         return;
     }
-    if (Large && page==Page::Guard) {              // see controls()
+    if (leafing && page==Page::Guard) {              // see controls()
         if (x>=400 && x<600) { turnPage(); return; }
         x=x<200?0:x<400?300:700;
-    } else if (Large && (page==Page::Tracker || page==Page::Drone || page==Page::Zigbee || page==Page::Fake || page==Page::Cams || page==Page::Fpv || page==Page::Crowd || page==Page::Gadgets || page==Page::Room)) {
+    } else if (leafing && (page==Page::Tracker || page==Page::Pair || page==Page::Drone || page==Page::Zigbee || page==Page::Fake || page==Page::Cams || page==Page::Fpv || page==Page::Crowd || page==Page::Gadgets || page==Page::Room)) {
         if (x>=300 && x<550) { turnPage(); return; }
         x=x<300?0:700;
     }

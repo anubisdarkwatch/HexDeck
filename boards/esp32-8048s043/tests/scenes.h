@@ -204,8 +204,16 @@ static void scenes(std::function<void(const char*)> shoot) {
     tools::room::open(); run(600); assert(!tools::room::walking && tools::room::count==6);      // the list is still there
     tools::tap(100,440); assert(tools::room::walking && !tools::room::count);
     for (int k=0;k<40;++k) { thing(Thing::MaybeCamera,1,-90+k,{0x10,0x5A,0x17,1,2,k}); run(40); }
-    thing(Thing::Camera,1,-95,{0xEC,0x71,0xDB,1,2,3}); run(700);
-    assert(tools::room::count==tools::room::Max && l[0].thing==Thing::Camera && l[1].mac[5]==39); tools::stop(); }
+    thing(Thing::Camera,1,-80,{0xEC,0x71,0xDB,1,2,3}); run(700);
+    assert(tools::room::count==tools::room::Max && l[0].thing==Thing::Camera && l[1].mac[5]==39);
+    // More than one page: a third control turns them on every screen
+    if (!tools::Tiny) {
+        const int pages=(tools::room::Max+tools::Cards-1)/tools::Cards; shoot("room-pages"); assert(tools::leafing);
+        tools::tap(420,440); run(700); assert(tools::offset==tools::Cards && page==Page::Room); shoot("room-page2");
+        for (int i=1;i<pages;++i) { tools::tap(420,440); run(700); } assert(!tools::offset);
+    }
+    tools::room::start(); run(400); thing(Thing::Camera,1,-98,{0x00,0xB4,0x63,1,2,3}); run(700);
+    assert(tools::room::count==1 && !tools::warnings && tools::leafing==tools::Large); shoot("room-far"); tools::stop(); }
 
     // A burst of deauths heard by the C5
     snprintf(aps[0].name,33,"HomeNet"); snprintf(aps[0].address,18,"AA:BB:CC:00:11:22"); count=1;
