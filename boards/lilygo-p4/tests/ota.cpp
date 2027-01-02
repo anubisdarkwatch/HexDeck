@@ -47,6 +47,14 @@ int main() {
         assert(kept==5000);
     }
 
+    // What a restart leaves behind.
+    Last l{};
+    tell({Trail::Mark,Stage::Download,37},"crash",l); assert(l.crashed && !strcmp(l.what,"Last try: crash, download 37%"));
+    tell({Trail::Mark,Stage::Write,255},"it hung",l); assert(!strcmp(l.what,"Last try: it hung, writing 100%"));
+    tell({Trail::Mark,Stage::Check,0},"low power",l); assert(!strcmp(l.what,"Last check: low power"));
+    for (Trail t:{Trail{0,Stage::Check,0},Trail{Trail::Mark,Stage::None,0},Trail{Trail::Mark,Stage(9),0}}) { tell(t,"crash",l); assert(!l.crashed && !l.what[0]); }
+    tell({Trail::Mark,Stage::Check,0},nullptr,l); assert(!l.crashed);        // the power went off, or a normal start
+
     std::ifstream in("../../../docs/ota.txt");
     std::string published((std::istreambuf_iterator<char>(in)),{});
     assert(published.size()<2047);         // the boards read it into 2 KB

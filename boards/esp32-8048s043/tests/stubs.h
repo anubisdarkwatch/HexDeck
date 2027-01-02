@@ -41,6 +41,8 @@ struct {
     size_t putBytes(const char *k,const void *p,size_t n) { kept[k].assign(static_cast<const char*>(p),n); return n; }
     size_t getBytes(const char *k,void *p,size_t n) { auto &v=kept[k]; if (v.size()>n) return 0; memcpy(p,v.data(),v.size()); return v.size(); }
     void remove(const char *k) { kept.erase(k); }
+    size_t putBool(const char *k,bool v) { kept[k]=v?"1":"0"; return 1; }
+    bool getBool(const char *k,bool other) { auto i=kept.find(k); return i==kept.end()?other:i->second=="1"; }
 } prefs;
 bool prefsReady=true;
 bool bluetooth=false, failed=false;
@@ -83,6 +85,10 @@ std::atomic<int> percent{0};
 std::atomic<const char*> problem{""};
 Release release{};
 void start(State what) { state=what; }
+Last lastTry;
+Last &last() { return lastTry; }
+Stage stageNow=Stage::None;
+void step(Stage s,int=0) { stageNow=s; }
 }
 #define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to GPIO17 and GPIO18. TX and RX can go either way round. Then take it where it can see the sky."
 #include "LongRange.h"

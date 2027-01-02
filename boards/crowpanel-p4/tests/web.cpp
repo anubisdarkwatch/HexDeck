@@ -27,6 +27,7 @@ void button(int x,int width,const char *name,bool selected=false) { int left=Col
 #include "../firmware/HexDeck/Advertisement.h"
 #include "../firmware/HexDeck/Results.h"
 #include "../firmware/HexDeck/Tools.h"
+namespace airlink { void pause() {} }
 #include "../firmware/HexDeck/Updater.h"
 uint32_t esp_random() { static uint32_t v=99; return v=v*1103515245+12345; }
 namespace webui {
