@@ -161,6 +161,22 @@ static void scenes(std::function<void(const char*)> shoot) {
     run(600); tools::tap(600,120); assert(page==Page::Finder && !tools::finder::isBle && tools::finder::client && tools::finder::channel==6);
     renewed(); run(400); assert(!strncmp(dualband::mode,"TRACK ",6));
 
+    // Gadget Finder: nothing, glasses that may be something else, and a Flipper Zero
+    dualband::heardAt=0; tools::gadgets::open(); run(2500); shoot("gadget-empty");
+    auto gadget=[&](int k,int rssi,std::initializer_list<int> bytes) {
+        live::Advert a{}; for (int i=0;i<6;++i) a.mac[i]=0xC0+k*31+i*17; a.random=true; a.rssi=rssi;
+        for (int b:bytes) a.payload[a.length++]=b;
+        live::offer(a);
+    };
+    for (int t=0;t<6;++t) { gadget(1,-48,{2,1,6,5,0xFF,0xAB,0x01,2,1}); gadget(5,-60,{2,1,6}); run(300); }
+    assert(tools::gadgets::count==1 && !tools::warnings); shoot("gadget-maybe");
+    for (int t=0;t<6;++t) { gadget(2,-63,{2,1,6,3,3,0x82,0x30}); gadget(3,-71,{2,1,6,5,0xFF,0x53,0x0D,1,2}); gadget(4,-82,{3,0xFF,0xC2,0x03}); run(300); }
+    assert(tools::gadgets::count==4 && tools::warnings==2 && tools::gadgets::list[0].what==arsenal::Gadget::Flipper); shoot("gadget");
+    clockMs+=200000; run(600); shoot("gadget-later"); assert(tools::gadgets::count==4);
+    for (int k=5;k<30;++k) gadget(k,-70,{3,3,0x5F,0xFD}),run(40);
+    assert(tools::gadgets::count==tools::gadgets::Max); { int sure=0; for (auto &g:tools::gadgets::list) sure+=tools::gadgets::info(g).likely; assert(sure==2); }
+    run(600); tools::tap(600,120); assert(page==Page::Finder && tools::finder::isBle);
+
     // A burst of deauths heard by the C5
     snprintf(aps[0].name,33,"HomeNet"); snprintf(aps[0].address,18,"AA:BB:CC:00:11:22"); count=1;
     tools::deauth::open();
@@ -173,6 +189,15 @@ static void scenes(std::function<void(const char*)> shoot) {
         if (t==30) shoot("deauth-quiet");
     }
     shoot("deauth");
+    // The other three attacks, and a real change of channel
+    tools::deauth::open();
+    auto trick=[&](const char *what) { hello(); char s[96]; snprintf(s,sizeof(s),"HXS1 STAT 6 41 0"); dualband::handle(s,dualband::Port::Uart); snprintf(s,sizeof(s),"HXS1 TRICK %s",what); dualband::handle(s,dualband::Port::Uart); run(600); };
+    trick("4 36 -61 a4:2b:b0:44:55:66 149"); run(600); assert(!tools::warnings && !strcmp(tools::deauth::word,"ALL QUIET")); shoot("deauth-move");
+    trick("1 6 -47 aa:bb:cc:00:11:22 220"); run(600); assert(tools::warnings==1 && !strcmp(tools::deauth::word,"LOGIN FLOOD"));
+    trick("1 6 -47 aa:bb:cc:00:11:22 410"); assert(tools::deauth::logged==2);
+    trick("2 6 -47 aa:bb:cc:00:11:22 11"); trick("3 6 -49 aa:bb:cc:00:11:22 65535"); run(600); assert(tools::deauth::logged==3 && !strcmp(tools::deauth::word,"FAKE ORDERS")); shoot("deauth-orders");
+    for (int i=0;i<40;++i) { hello(); char s[]="HXS1 STAT 6 41 0"; dualband::handle(s,dualband::Port::Uart); run(450); }
+    assert(!tools::warnings && !strcmp(tools::deauth::word,"ALL QUIET"));
 
     // Zigbee and Thread
     tools::zigbee::open();
@@ -305,7 +330,7 @@ static void scenes(std::function<void(const char*)> shoot) {
         {"demo-deauth",tools::deauth::open,16000},{"demo-fake",tools::fake::open,24000},{"demo-guard",tools::guard::open,28000},
         {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000},{"demo-camera",tools::cams::open,46000},
         {"demo-spectrum",[]{ tools::spectrum::five=false; tools::spectrum::open(); },14000},{"demo-spectrum5",[]{ tools::spectrum::five=true; tools::spectrum::open(); },14000},
-        {"demo-crowd",tools::crowd::open,18000}};
+        {"demo-crowd",tools::crowd::open,18000},{"demo-gadget",tools::gadgets::open,14000},{"demo-orders",tools::deauth::open,28000}};
     for (auto &t:tour) { t.open(); run(t.ms); shoot(t.name); }
     assert(tools::tracker::count==4 && tools::drone::count==3 && tools::zigbee::count==3 && tools::guard::newcomers==1);
     assert(tools::crowd::here.level==2);

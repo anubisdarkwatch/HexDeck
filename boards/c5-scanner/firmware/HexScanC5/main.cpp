@@ -20,6 +20,7 @@
 // While it runs:
 //   scanner -> host   HXS1 STAT <channel> <frames> <deauths>
 //                     HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
+//                     HXS1 TRICK <1-4> <channel> <rssi> <bssid> <value>   see arsenal::Ploy
 //                     HXS1 NAME <channel> <rssi> <bssid> <ssid as hex>
 //                     HXS1 RID <mac> <rssi> <25-byte Remote ID message as hex> [L]   L: long-range Bluetooth
 //                     HXS1 CAM <sign> <channel> <rssi> <mac>

@@ -151,11 +151,27 @@ void crowd() {
         else say(5000+beat*2+k,-46+wobble(2),{2,1,6,6,0x16,0x2C,0xFE,0xCD,k,1});
     }
 }
+void gadgets() {
+    struct Item { int from, every, rssi; uint8_t size, data[12]; };
+    static const Item items[]={{6,3,-54,8,{2,1,6,3,3,0x82,0x30,0}},{24,6,-63,9,{2,1,6,5,0xFF,0x53,0x0D,1,2}},{44,5,-77,9,{2,1,6,5,0xFF,0xAB,0x01,2,1}}};
+    int k=0;
+    for (auto &d:items) {
+        ++k;
+        if (beat<d.from || beat%d.every) continue;
+        live::Advert a{};
+        for (int i=0;i<6;++i) a.mac[i]=0xC0+k*23+i*19;
+        a.random=true; a.rssi=d.rssi+wobble(3); a.length=d.size; memcpy(a.payload,d.data,d.size);
+        live::offer(a);
+    }
+}
 void kicks() {
     if (beat%2) return;
     int t=(beat/2)%80, n=t==9||t==47?1:t>=20&&t<34?6+t%4:0;
     scannerSays("STAT %d %d %d",t%3?6:44,34+wobble(9),n);
     if (n && t%2) scannerSays("DEAUTH 6 %d D F4:F5:0B:5E:19:C2 F4:F5:0B:5E:19:C2 %s 7",-44+wobble(4),t%3?"ff:ff:ff:ff:ff:ff":"FC:FC:48:3B:90:0C");
+    if (t==5) scannerSays("TRICK 4 36 -55 F4:92:BF:31:7A:15 149");           // an access point that really moves
+    if (t>=52 && t<68 && t%5==2) scannerSays("TRICK 1 1 -48 F4:92:BF:31:7A:04 %d",120+(t-52)*31);
+    if (t>=62 && t<72 && t%5==2) scannerSays("TRICK 2 11 -50 F8:BC:0E:4C:90:12 3");
 }
 void meshes() {
     int i=beat%16;
@@ -258,6 +274,7 @@ void feed(uint32_t now) {
     case Page::Spectrum: spectrum(); break;
     case Page::Fpv: video(); break;
     case Page::Crowd: crowd(); break;
+    case Page::Gadgets: gadgets(); break;
     default: break;
     }
 }

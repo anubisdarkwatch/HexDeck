@@ -42,6 +42,7 @@ const char *title() {
     case Page::Spectrum: return tools::spectrum::five?"SPECTRUM 5":"SPECTRUM 2.4";
     case Page::Fpv: return "FPV VIDEO";
     case Page::Crowd: return "CROWD ALARM";
+    case Page::Gadgets: return "GADGET FINDER";
     case Page::Home: break;
     }
     return "";

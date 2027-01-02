@@ -8,6 +8,22 @@
 #include "FieldFormat.h"
 
 namespace field {
+// One file that grows by a few lines each round. A round that could not be written
+// whole leaves at most a cut last line.
+inline bool append(const char *path,const std::string &first,const std::vector<std::string> &rows) {
+    const bool begun=SD.exists(path);
+    File f=SD.open(path,"a");
+    if (!f) return false;
+    std::string text;
+    bool ok=true;
+    auto flush=[&] { ok=ok && f.write(reinterpret_cast<const uint8_t*>(text.data()),text.size())==text.size(); text.clear(); };
+    if (!begun) text=first+"\n"+WigleColumns+"\n";
+    for (auto &r:rows) { text+=r; text+='\n'; if (text.size()>2000) flush(); }
+    flush();
+    f.flush(); ok=ok && !f.getWriteError();
+    f.close();
+    return ok;
+}
 class Card {
 public:
     bool mount() {

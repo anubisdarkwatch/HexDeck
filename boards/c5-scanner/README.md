@@ -103,6 +103,7 @@ host -> scanner   HXS1 SCAN <seq> <host name>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
+                  HXS1 TRICK <1-4> <channel> <rssi> <bssid> <value>         1 login flood (how many), 2 forged order to move (channel), 3 to be silent (ms), 4 an order that looks real (channel)
                   HXS1 NAME <channel> <rssi> <bssid> <ssid>        each pair once per 4 s
                   HXS1 RID <mac> <rssi> <25-byte message as hex> [L]      L: long-range Bluetooth
                   HXS1 CAM <sign> <channel> <rssi> <mac>           sign: see arsenal::Sign

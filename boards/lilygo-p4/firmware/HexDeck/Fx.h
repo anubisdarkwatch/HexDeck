@@ -413,6 +413,20 @@ inline void strip(Tool tool,int left,int top,int w,int h,uint32_t now) {
             return y>v*(h-1) && y<h*.72f?blend(black,gold,level(.75f-(y-v*(h-1))/h)):black;
         });
         break; }
+    case Tool::Gadget: {
+        // Spectacles with a light in one lens; a glint crosses them.
+        const float cx=w*.5f, cy=h*.5f, tall=h*.44f, half=std::min(w*.19f,h*.95f), out=half+h*.12f, round=tall*.7f;
+        const float glint=fraction(t*.30f)*w*1.5f-w*.25f; const bool lit=fraction(t*.55f)<.6f;
+        paint(left,top,w,h,[&](int x,int y)->uint16_t {
+            const float side=x<cx?-1.f:1.f, u=std::fabs(x-cx-side*out), v=std::fabs(y-cy);
+            const float a=std::max(0.f,u-half+round), b=std::max(0.f,v-tall+round), in=round-std::sqrt(a*a+b*b);
+            if (in<0) return std::fabs(y-cy+tall*.35f)<(Small?1.f:2.4f) && std::fabs(x-cx)<w*.49f?gold:black;
+            if (in<(Small?1.6f:4.f)) return gold;
+            if (side<0 && u+v<h*.20f) return u+v<h*.08f?light:lit?red:ruby;
+            const float g=std::fabs(x-y*.6f-glint);
+            return g<h*.22f?blend(wine,gold,level(1-g/(h*.22f))):blend(black,wine,8);
+        });
+        break; }
     default: break;
     }
 }

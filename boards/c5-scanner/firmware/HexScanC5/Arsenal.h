@@ -67,6 +67,46 @@ inline bool tracker(const uint8_t *p,int size,TrackerInfo &out) {
     return false;
 }
 
+// ---- gadgets worth knowing about ----
+// Smart glasses with a camera and Flipper Zeros, by the numbers their makers use in
+// Bluetooth adverts. The list comes from ESP32 Marauder and the people it credits;
+// see docs/credits.txt. "Likely" ones are used for little else.
+enum class Gadget : uint8_t { None, Flipper, Frames, Meta, Snap, Count };
+struct GadgetInfo { const char *what, *why; bool likely; };
+constexpr GadgetInfo gadgets[]={{"","",false},
+    {"Flipper Zero","Its own Bluetooth ID",true},    {"Smart glasses","Ray-Ban's maker",true},
+    {"Maybe glasses","Meta: could be a headset",false}, {"Maybe glasses","Snap: Spectacles?",false}};
+static_assert(sizeof(gadgets)/sizeof(*gadgets)==int(Gadget::Count),"one line per gadget");
+inline Gadget gadget(const uint8_t *p,int size) {
+    Gadget found=Gadget::None;
+    auto take=[&](Gadget g) { if (found==Gadget::None || (gadgets[int(g)].likely && !gadgets[int(found)].likely)) found=g; };
+    auto service=[&](int id) {
+        if (id>=0x3080 && id<=0x3083) take(Gadget::Flipper);       // the last digit is the colour of its case
+        else if (id==0xFD5F || id==0xFEB7 || id==0xFEB8) take(Gadget::Meta);
+    };
+    for (int at=0;at+1<size;) {
+        const int length=p[at], n=length-1;
+        if (!length || at+1+length>size) break;
+        const uint8_t *d=p+at+2;
+        switch (p[at+1]) {
+        case 2: case 3: for (int i=0;i+2<=n;i+=2) service(le16(d+i)); break;
+        case 0x16: if (n>=2) service(le16(d)); break;
+        case 8: case 9: if (n>=9 && !memcmp(d,"Flipper ",8)) take(Gadget::Flipper); break;
+        case 0xFF:
+            if (n<2) break;
+            switch (le16(d)) {
+            case 0x0E29: take(Gadget::Flipper); break;
+            case 0x0D53: take(Gadget::Frames); break;
+            case 0x01AB: case 0x058E: take(Gadget::Meta); break;
+            case 0x03C2: take(Gadget::Snap); break;
+            }
+            break;
+        }
+        at+=1+length;
+    }
+    return found;
+}
+
 // ---- drone Remote ID (ASTM F3411 / Open Drone ID) ----
 constexpr int RidSize=25;
 struct Drone {
@@ -189,6 +229,104 @@ inline bool kick(const uint8_t *f,int n,Kick &k) {
     k.disassoc=f[0]==0xA0;
     return true;
 }
+// ---- other ways to throw devices off a network ----
+// Three more attacks that need no password: a flood of made-up WPA3 logins, which
+// keeps an access point busy, and beacons in its name that send its devices to
+// another channel or tell them to be silent. Access points do give both orders
+// themselves, so what counts is what only a forger does.
+enum class Ploy : uint8_t { None, Logins, FakeMove, FakeQuiet, Move, Count };      // Move: an order that looks real
+struct Trick { Ploy ploy=Ploy::None; uint8_t ap[6]{}; uint16_t value=0; };        // logins counted, or the channel, or the silence in ms
+class Tricks {
+public:
+    static constexpr uint32_t Memory=12000;     // longer than one round of all channels
+    static constexpr int Flood=20, Senders=8;
+    // A Wi-Fi management frame without its checksum, heard on a channel. True when
+    // there is something to tell, at most every two seconds for one access point.
+    bool hear(const uint8_t *f,int n,int channel,uint32_t now,Trick &out) {
+        if (n<30) return false;
+        if (f[0]==0xB0) {
+            // The first message of a WPA3 login, sent to the access point. Its answer looks the same.
+            if (le16(f+24)!=3 || le16(f+26)!=1 || !memcmp(f+10,f+16,6)) return false;
+            auto &a=at(f+16,now);
+            if (!a.logins || now-a.loginsAt>=Memory) { a.logins=0; a.who=0; a.loginsAt=now; }     // a busy network has some all day
+            if (a.logins<65535) ++a.logins;
+            a.who|=1u<<(hash(f+10,6)>>27);
+            if (a.logins<Flood || (a.logins<2*Flood && bits(a.who)<Senders)) return false;
+            return tell(a,Ploy::Logins,a.logins,now,out);
+        }
+        if (f[0]==0xD0) {                        // the same orders outside a beacon
+            const bool plain=f[24]==0 && f[25]==4 && n>=31 && f[26]==37 && f[27]==3;
+            const bool wide=f[24]==4 && f[25]==4;
+            if (!plain && !wide) return false;
+            const int to=plain?f[29]:f[28];
+            if (!to || to==channel) return false;
+            auto &a=at(f+16,now);
+            a.target=to;
+            return tell(a,Ploy::Move,to,now,out);
+        }
+        if (f[0]!=0x80 || n<38) return false;
+        int to=0, count=0, home=channel, silence=0;
+        for (int i=36;i+2<=n;i+=2+f[i+1]) {
+            const int length=f[i+1]; const uint8_t *e=f+i+2;
+            if (i+2+length>n) break;
+            if (f[i]==3 && length==1) home=e[0];
+            else if (f[i]==37 && length==3) { to=e[1]; count=e[2]; }
+            else if (f[i]==60 && length==4 && !to) { to=e[2]; count=e[3]; }
+            else if (f[i]==40 && length==6) silence=le16(e+2);
+        }
+        if (to==home) to=0;                      // a change of width only
+        // Real silences are shorter than the time between two beacons.
+        if (silence>le16(f+32) && le16(f+32)) {
+            auto &a=at(f+16,now);
+            if (a.quiets<255) ++a.quiets;
+            if (a.quiets>=3) return tell(a,Ploy::FakeQuiet,uint16_t(std::min(65535,silence*1024/1000)),now,out);
+            return false;
+        }
+        if (!to) {
+            // Once the order is given, the real one repeats it until it leaves. If its
+            // beacons go on here without it, someone else gave it.
+            auto *a=find(f+16,now);
+            if (!a) return false;
+            if (a->target==home) { a->target=a->clashes=a->stuck=0; return false; }      // it has moved
+            a->clean=a->target!=0;
+            return false;
+        }
+        auto &a=at(f+16,now);
+        if ((a.clean || (a.target && a.target!=to)) && a.clashes<255) ++a.clashes;       // nor does it change its mind
+        // The real one also counts down.
+        a.stuck=a.target==to && a.countdown==count && count>1?std::min(a.stuck+1,250):0;
+        a.target=to; a.countdown=count; a.clean=false;
+        if (a.clashes>=2 || a.stuck>=4) return tell(a,Ploy::FakeMove,to,now,out);
+        return tell(a,Ploy::Move,to,now,out);
+    }
+    void clear() { for (auto &a:list) a=Ap{}; }
+private:
+    struct Ap { uint8_t mac[6]{}; bool used=false, clean=false; uint8_t target=0,countdown=0,clashes=0,stuck=0,quiets=0; uint16_t logins=0;
+                uint32_t who=0,last=0,loginsAt=0,toldAt=0; Ploy told=Ploy::None; };
+    Ap list[12];
+    static int bits(uint32_t v) { int n=0; for (;v;v&=v-1) ++n; return n; }
+    Ap *find(const uint8_t *mac,uint32_t now) {
+        for (auto &a:list) if (a.used && !memcmp(a.mac,mac,6)) return now-a.last<Memory?&a:nullptr;
+        return nullptr;
+    }
+    Ap &at(const uint8_t *mac,uint32_t now) {
+        auto *a=find(mac,now);
+        if (!a) {
+            a=&list[0];
+            for (auto &b:list) { if (b.used && !memcmp(b.mac,mac,6)) { a=&b; break; } if (a->used && (!b.used || int32_t(b.last-a->last)<0)) a=&b; }
+            *a=Ap{}; a->used=true; memcpy(a->mac,mac,6);
+        }
+        a->last=now;
+        return *a;
+    }
+    static bool tell(Ap &a,Ploy p,int value,uint32_t now,Trick &out) {
+        // A real-looking order is told once, a forged one for as long as it goes on.
+        if (a.told!=Ploy::None && (p==Ploy::Move || (a.told!=Ploy::Move && now-a.toldAt<2000))) return false;
+        a.told=p; a.toldAt=now;
+        out.ploy=p; out.value=uint16_t(value); memcpy(out.ap,a.mac,6);
+        return true;
+    }
+};
 // The network name in a beacon or an answer to a phone's question, and who sent
 // it. False for other frames and for hidden names. name holds 33 bytes.
 inline bool announce(const uint8_t *f,int n,uint8_t *mac,char *name) {

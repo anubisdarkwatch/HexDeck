@@ -406,6 +406,12 @@ inline bool parseLive(char *s,bool second=false) {
         if (!f[6] || !parseMac(f[3],b.kick.from) || !parseMac(f[4],b.kick.bssid) || !parseMac(f[5],b.kick.to)) return true;
         b.channel=atoi(f[0]); b.rssi=atoi(f[1]); b.kick.disassoc=*f[2]=='A'; b.kick.reason=atoi(f[6]);
         live::blows.put(b);
+    } else if (!strcmp(word,"TRICK")) {         // TRICK <ploy> <channel> <rssi> <bssid> <value>
+        live::Ruse r{};
+        const int ploy=f[4]?atoi(f[0]):0;
+        if (ploy<1 || ploy>=int(arsenal::Ploy::Count) || !parseMac(f[3],r.trick.ap)) return true;
+        r.trick.ploy=arsenal::Ploy(ploy); r.trick.value=uint16_t(atoi(f[4])); r.channel=atoi(f[1]); r.rssi=atoi(f[2]);
+        live::ruses.put(r);
     } else if (!strcmp(word,"RID")) {           // RID <mac> <rssi> <message hex> [L]   L: long range
         live::Rid r{};
         if (!f[2] || strlen(f[2])!=2*sizeof(r.message) || !parseMac(f[0],r.mac)) return true;

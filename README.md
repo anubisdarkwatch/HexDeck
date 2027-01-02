@@ -217,6 +217,14 @@ Look for Flock-style licence plate cameras near the road.
 - It only listens, and never connects to a camera. These cameras are mostly found in the US, sleep a lot and change over time, so an empty list does not mean there are none.
 - The signs come from the open-source [flock-you](https://github.com/colonelpanichacks/flock-you) project and the researchers it credits, and the looser names from [Scout](https://github.com/kernelpanic0x11/scout); see [credits](docs/credits.txt).
 
+#### Gadget Finder
+Find smart glasses with a camera and Flipper Zeros near you by their Bluetooth adverts. Uses the board's own Bluetooth, with no add-on.
+- Red entries are likely: *Flipper Zero* by its own ID, and *Smart glasses* by the number of Luxottica, who make Ray-Ban and Oakley Meta glasses.
+- *Maybe glasses* is a device with a number of Meta or Snap. It can just as well be a Quest headset.
+- Tap an entry to walk toward it with Signal Finder.
+- Glasses mostly advertise when they are switched on, paired or taken from their case, and a Flipper Zero only with its Bluetooth on. So an empty list does not mean there are none. Entries stay listed with the time they were last heard.
+- Tested with made-up adverts, not yet with real glasses or a real Flipper Zero.
+
 ### Defense
 
 #### Security Check
@@ -252,7 +260,10 @@ Warns when devices are being kicked off Wi-Fi.
 - Listens for deauthentication and disassociation frames and draws them on a live trace.
 - Names the network, the device told to leave, the channel, the signal and the reason code. Ten or more in ten seconds reads *Likely attack*.
 - Covers 2.4 GHz on the board's own radio and adds 5 GHz with a C5 scanner. The Tab5 needs the scanner for both bands.
-- It only listens. HEXDECK cannot send deauth frames.
+- Warns of two more attacks. *Login flood* is a burst of made-up WPA3 logins that keeps an access point busy. *Fake orders* are beacons in a network's name that send its devices to another channel or tell them to be silent.
+- An access point that really changes channel, as some do by themselves, is listed without an alarm. An order counts as forged when the real access point carries on as if nothing happened, when it never counts down, or when the silence is longer than any real one.
+- These two need a C5 scanner with the same version or newer for 5 GHz, and on the Tab5, CrowPanel and T-Display-P4 for 2.4 GHz too. They are tested with made-up frames, not yet with a real attack.
+- It only listens. HEXDECK cannot send any of these frames.
 
 #### Watch Mode
 Keep an eye on one access point or Bluetooth device.
@@ -280,6 +291,7 @@ Record survey rounds to microSD and see what changed.
 - **Scan + save** runs a Wi-Fi survey and a BLE scan, then writes one CSV file per round to a new session folder, `/HEXDECK/<session>/R000001.CSV`.
 - The first round is the baseline. Each later round marks every device *new* or *seen_again*, adds a *not_seen* row for each that disappeared, and shows the counts on screen.
 - With a GPS fix, every row also carries latitude, longitude, altitude and satellite count.
+- With a GPS fix, the session also gets `WIGLE.CSV`, one file that grows each round and can be uploaded to [wigle.net](https://wigle.net). HEXDECK never uploads it. Networks whose name ends in `_nomap` and Bluetooth addresses that keep changing are left out. The layout is tested, an upload is not yet.
 - Each file is read back and checked before the round counts as saved. **Auto** repeats a round every 60 seconds by default (adjustable).
 
 #### GPS

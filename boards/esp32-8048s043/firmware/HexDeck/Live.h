@@ -37,6 +37,10 @@ struct Advert { uint8_t mac[6]; bool random; int8_t rssi; uint8_t length, payloa
 enum Link : uint8_t { Bluetooth, Wifi, LongRange };
 struct Rid { uint8_t mac[6]; int8_t rssi; Link link; uint8_t message[arsenal::RidSize]; };
 struct Blow { arsenal::Kick kick; int8_t rssi; uint8_t channel; };
+// A forged order or a flood of logins, for Deauth Alarm.
+struct Ruse { arsenal::Trick trick; int8_t rssi; uint8_t channel; };
+inline Queue<Ruse,8> ruses;
+inline volatile bool wantTricks=false;
 // A radio using a network name, for Fake AP.
 struct Called { uint8_t mac[6]; int8_t rssi; uint8_t channel; char name[33]; };
 inline Queue<Called,16> calls;
@@ -79,6 +83,7 @@ inline int count=0, at=0;
 inline unsigned dwell=250;
 inline uint32_t since=0;
 inline bool running=false;
+inline arsenal::Tricks tricks;                 // only the Wi-Fi task touches it while the sniffer runs
 inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
     if (type!=WIFI_PKT_MGMT) return;
     auto *packet=static_cast<wifi_promiscuous_pkt_t*>(data);
@@ -97,6 +102,10 @@ inline void heard(void *data,wifi_promiscuous_pkt_type_t type) {
         memcpy(s.mac,f+10,6); s.rssi=packet->rx_ctrl.rssi; s.channel=packet->rx_ctrl.channel;
         live::spots.put(s);
         return;
+    }
+    if (live::wantTricks) {
+        live::Ruse r{};
+        if (tricks.hear(f,n,packet->rx_ctrl.channel,millis(),r.trick)) { r.rssi=packet->rx_ctrl.rssi; r.channel=packet->rx_ctrl.channel; live::ruses.put(r); }
     }
     live::Blow b{};
     if (arsenal::kick(f,n,b.kick)) {
@@ -124,7 +133,7 @@ inline void stop() {
 // Listens on each channel of the list in turn for `each` milliseconds. Wi-Fi
 // must be started, not connected and not scanning.
 inline bool start(const uint8_t *channels,int n,unsigned each) {
-    stop();
+    stop(); tricks.clear();
     wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT};
     esp_wifi_set_promiscuous_filter(&filter);
     esp_wifi_set_promiscuous_rx_cb(heard);

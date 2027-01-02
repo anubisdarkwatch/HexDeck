@@ -466,9 +466,30 @@ def crowd():
     return ic
 
 
+def gadget():
+    # A pair of spectacles that watches back: a lens with a ruby in it, under a winged sun.
+    ic = Icon()
+    for s in (-1, 1):
+        for k, (reach, drop) in enumerate(((84, 30), (72, 41), (56, 50))):
+            ic.gold(ic.mask(lambda d: poly(d, [(99 + s * 12, 26 + k * 4), (99 + s * reach, 20 + k * 11), (99 + s * (reach - 7), drop), (99 + s * 14, 38 + k * 4)])), 3)
+    ic.ruby(99, 32, 14, 5)
+    # The arms fold back behind the frame.
+    for s in (-1, 1):
+        ic.gold(ic.mask(lambda d: line(d, [(99 + s * 84, 96), (99 + s * 91, 128), (99 + s * 82, 166)], 8)), 3.4, dome=True)
+    ic.gold(ic.mask(lambda d: line(d, curve((80, 104), (99, 84), (118, 104)), 10)), 4, dome=True)
+    frame = lambda cx, g: (lambda d: d.rounded_rectangle([(cx - 42 + g) * S, (82 + g) * S, (cx + 42 - g) * S, (152 - g) * S], (30 - g) * S, fill=255))
+    for cx in (51, 147):
+        ic.gold(ic.mask(frame(cx, 0)), 6)
+        ic.enamel(ic.mask(frame(cx, 10)))
+        ic.gold(ic.mask(lambda d: (frame(cx, 13)(d), d.rounded_rectangle([(cx - 42 + 14.4) * S, 96.4 * S, (cx + 42 - 14.4) * S, 137.6 * S], 15.6 * S, fill=0))), 1)
+    ic.ruby(51, 117, 12, 4.5)
+    ic.glow(ic.mask(lambda d: (line(d, [(133, 127), (152, 104)], 3), line(d, [(146, 129), (161, 111)], 2.4))), 4, .8)
+    return ic
+
+
 ICONS = [('channel', channel), ('finder', finder), ('drone', drone), ('zigbee', bee), ('security', shield),
          ('tracker', scarab), ('deauth', alarm), ('lan', lan), ('gps', gps), ('guard', guard), ('fakeap', fakeap),
-         ('camera', camera), ('fpv', fpv), ('crowd', crowd)]
+         ('camera', camera), ('fpv', fpv), ('crowd', crowd), ('gadget', gadget)]
 if __name__ == '__main__':
     out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
     only = sys.argv[2:]

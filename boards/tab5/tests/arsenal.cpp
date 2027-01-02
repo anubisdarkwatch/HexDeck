@@ -135,6 +135,54 @@ int main() {
     f[0]=0xA0; f[1]=0x40; assert(kick(f.data(),26,k) && k.disassoc && !k.reason);
     f[0]=0x80; assert(!kick(f.data(),26,k) && !kick(f.data(),10,k));
 
+    // Gadgets
+    auto what=[](const Bytes &v) { return gadget(v.data(),v.size()); };
+    assert(what({2,1,6,3,3,0x82,0x30})==Gadget::Flipper && what({2,1,6,5,3,0x0F,0x18,0x81,0x30})==Gadget::Flipper);
+    assert(what({9,9,'F','l','i','p','p','e','r',' '})==Gadget::None && what({12,9,'F','l','i','p','p','e','r',' ','A','n','k'})==Gadget::Flipper);
+    assert(what({2,1,6,5,0xFF,0xAB,0x01,2,1})==Gadget::Meta && what({3,3,0x5F,0xFD})==Gadget::Meta && what({5,0x16,0xB8,0xFE,1,2})==Gadget::Meta);
+    assert(what({3,3,0x5F,0xFD,4,0xFF,0x53,0x0D,1})==Gadget::Frames && what({4,0xFF,0x53,0x0D,1,3,3,0x5F,0xFD})==Gadget::Frames);   // the surer sign wins
+    assert(what({3,0xFF,0xC2,0x03})==Gadget::Snap && what(phone)==Gadget::None && what({0x04,0x16,0x5A,0xFD,0x12})==Gadget::None && what({})==Gadget::None);
+    assert(what({5,0xFF,0x4C,0,0x82,0x30})==Gadget::None && what({9,3,0x82,0x30})==Gadget::None);      // the numbers elsewhere, or cut off
+
+    // Floods of WPA3 logins and forged orders
+    auto frame=[](int type,int from,int ap,Bytes body) { Bytes v(24); v[0]=type; v[4]=ap; v[9]=1; v[10]=from; v[15]=from*7; v[16]=ap; v[21]=1; if (from==ap) memcpy(v.data()+10,v.data()+16,6); v.insert(v.end(),body.begin(),body.end()); return v; };
+    Tricks tr; Trick say; uint32_t clock=1000;
+    auto hear=[&](const Bytes &v,int ch=6) { clock+=10; return tr.hear(v.data(),v.size(),ch,clock,say); };
+    const Bytes commit={3,0,1,0,0,0,19,0};
+    int told=0;
+    for (int i=0;i<19;++i) told+=hear(frame(0xB0,i+20,9,commit));
+    assert(!told && hear(frame(0xB0,60,9,commit)) && say.ploy==Ploy::Logins && say.value==20 && say.ap[0]==9);
+    for (int i=0;i<100;++i) told+=hear(frame(0xB0,i,9,commit));
+    assert(!told); clock+=2000; assert(hear(frame(0xB0,61,9,commit)) && say.value>100);                    // told again while it goes on
+    tr.clear();
+    for (int i=0;i<39;++i) told+=hear(frame(0xB0,20+i%4,9,commit));                                       // four phones trying hard
+    assert(!told && hear(frame(0xB0,20,9,commit))); tr.clear();
+    for (int i=0;i<200;++i) { clock+=900; told+=hear(frame(0xB0,i,9,commit)); } assert(!told);            // a busy network, a login a second
+    for (int i=0;i<100;++i) told+=hear(frame(0xB0,9,9,commit))+hear(frame(0xB0,i,9,{0,0,1,0,0,0,0,0}))+hear(frame(0xB0,i,9,{3,0,2,0,0,0,0,0}));
+    assert(!told);                                                                                       // answers, old logins, second messages
+    auto heardAp=[&](int ap,int ch,Bytes more={}) { Bytes b(12); b[8]=100; for (int v:{0,2,int('H'),int('i'),3,1,ch}) b.push_back(v); b.insert(b.end(),more.begin(),more.end()); return frame(0x80,ap,ap,b); };
+    // A real move: it counts down, goes, and is heard on the new channel.
+    tr.clear(); for (int i=0;i<20;++i) assert(!hear(heardAp(9,6)));
+    assert(hear(heardAp(9,6,{37,3,1,11,9})) && say.ploy==Ploy::Move && say.value==11);
+    for (int c=8;c>=0;--c) assert(!hear(heardAp(9,6,{37,3,1,11,c})));
+    for (int i=0;i<20;++i) assert(!hear(heardAp(9,11),11));
+    // Forged while the real one goes on: with the same channel, and with ever new ones.
+    for (int kind=0;kind<2;++kind) {
+        tr.clear(); told=0;
+        for (int i=0;i<4;++i) { hear(heardAp(9,6)); if (hear(heardAp(9,6,{37,3,1,kind?1+i:11,255})) && say.ploy==Ploy::FakeMove) ++told; }
+        assert(told==1);
+    }
+    tr.clear(); told=0; for (int i=0;i<8;++i) if (hear(heardAp(9,6,{60,4,1,81,11,50})) && say.ploy==Ploy::FakeMove) ++told;    // no countdown, and the real one unheard
+    assert(told==1);
+    tr.clear(); assert(!hear(heardAp(9,6,{37,3,0,6,3})));                                                  // only its width changes
+    assert(hear(frame(0xD0,9,9,{0,4,37,3,1,11,5})) && say.ploy==Ploy::Move && !hear(frame(0xD0,8,8,{4,9,0,0,0,0,0})));
+    // Silence: a radar check is short, a forged one is not.
+    tr.clear(); for (int i=0;i<20;++i) assert(!hear(heardAp(9,52,{40,6,1,5,30,0,0,0}),52));
+    told=0; for (int i=0;i<5;++i) told+=hear(heardAp(9,6,{40,6,1,5,0xFF,0xFF,0,100})); assert(told==1 && say.ploy==Ploy::FakeQuiet && say.value==65535);
+    // More access points than it remembers, and cut frames.
+    for (int i=0;i<60;++i) hear(heardAp(i+1,6,{37,3,1,11,9}));
+    { const auto b=heardAp(9,6,{37,3,1,11,9,40,6,1,5,9,9,9,9}); for (size_t n=0;n<b.size();++n) { Bytes part(b.begin(),b.begin()+n); tr.hear(part.data(),n,6,clock,say); part.resize(std::max<size_t>(n,1)); part[0]=0xD0; tr.hear(part.data(),n,6,clock,say); part[0]=0xB0; tr.hear(part.data(),n,6,clock,say); } }
+
     // 802.15.4: data frame, short addresses, PAN compression
     Bytes z={0x41,0x88,0x05,0x62,0x1A,0xFF,0xFF,0x34,0x12,0,0};
     Mesh m; assert(mesh(z.data(),z.size(),m) && m.pan==0x1A62 && m.source==0x1234 && !m.thread);
