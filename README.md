@@ -236,7 +236,7 @@ Walk through a room for two minutes, and get a list of what may watch, listen or
 - Tap an entry to walk toward it with Signal Finder. Your list is kept for 15 minutes; **Start over** begins a new walk.
 - Most cameras use Wi-Fi. Boards with an ESP32 or ESP32-S3, such as the Suntons, CYDs, CoreS3, Sticky and the pocket board, listen to 2.4 GHz by themselves, and a C5 scanner newer than 2.11 adds 5 GHz. The Tab5, CrowPanel and portable C5 need that scanner for the Wi-Fi part. Without it, and always on the T-Display-P4, only Bluetooth is checked and the result says so.
 - **An empty list is no proof that a room is clean.** A camera that is off, wired or only records to a card sends nothing, many cheap ones carry a radio of a maker who is not on the list, and signals come through walls from next door.
-- A first walk with a CrowPanel and a C5 scanner listed Blink, Amcrest, Ring and Arlo cameras. How near the numbers lead you is not measured yet.
+- A first walk on real hardware listed Blink, Amcrest, Ring and Arlo cameras. How near the numbers lead you is not measured yet.
 
 ### Defense
 
