@@ -11,7 +11,7 @@ here = Path(__file__).resolve().parent
 boards = here.parents[1] / 'boards'
 # Same order as the Tool list in Pages.h.
 names = ['wifi', 'ble', 'network', 'watch', 'logger', 'settings', 'channel', 'finder', 'drone',
-         'zigbee', 'security', 'tracker', 'deauth', 'lan', 'gps', 'guard', 'fakeap', 'camera', 'fpv', 'crowd', 'gadget']
+         'zigbee', 'security', 'tracker', 'deauth', 'lan', 'gps', 'guard', 'fakeap', 'camera', 'fpv', 'crowd', 'gadget', 'room']
 to565 = lambda c: ((c[0] >> 3) << 11) | ((c[1] >> 2) << 5) | (c[2] >> 3)
 def rows(v, per): return ',\n'.join('    ' + ','.join(map(str, v[i:i + per])) for i in range(0, len(v), per))
 pal, bits = [], []

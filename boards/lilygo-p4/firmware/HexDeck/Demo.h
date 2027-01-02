@@ -164,6 +164,25 @@ void gadgets() {
         live::offer(a);
     }
 }
+void things() {
+    struct Item { int from, every, rssi, channel; arsenal::Thing thing; const char *mac; uint8_t size, data[9]; };
+    using arsenal::Thing;
+    static const Item items[]={{15,5,-71,6,Thing::Camera,"EC:71:DB:20:4E:91",0,{}},{30,7,-58,11,Thing::MaybeCamera,"10:5A:17:33:0C:E8",0,{}},
+        {45,6,-64,0,Thing::Speaker,"34:7E:5C:81:AA:02",9,{2,1,6,5,0xFF,0xA7,0x05,1,2}},{60,9,-77,0,Thing::Tracker,"C4:19:60:2B:E7:05",5,{4,0x16,0x5A,0xFD,0x15}},
+        {90,6,-49,6,Thing::Camera,"BC:51:FE:07:7D:36",0,{}}};
+    for (auto &d:items) {
+        if (beat<d.from || beat%d.every) continue;
+        if (d.channel) {
+            live::Found f{}; dualband::parseMac(d.mac,f.mac);
+            f.rssi=d.rssi+wobble(4); f.channel=d.channel; f.thing=d.thing;
+            live::finds.put(f);
+            continue;
+        }
+        live::Advert a{}; dualband::parseMac(d.mac,a.mac);
+        a.random=d.thing==Thing::Tracker; a.rssi=d.rssi+wobble(4); a.length=d.size; memcpy(a.payload,d.data,d.size);
+        live::offer(a);
+    }
+}
 void kicks() {
     if (beat%2) return;
     int t=(beat/2)%80, n=t==9||t==47?1:t>=20&&t<34?6+t%4:0;
@@ -196,7 +215,8 @@ void names() {
 void cameras() {
     struct Eye { int from, every, rssi, channel; arsenal::Sign sign; const char *mac; };
     static const Eye eyes[]={{8,3,-58,6,arsenal::Sign::Maker,"B4:1E:52:0A:7C:13"},{26,5,-71,0,arsenal::Sign::Battery,"C8:3F:26:91:0D:55"},
-        {40,7,-83,11,arsenal::Sign::Search,"14:5A:FC:62:18:E0"}};
+        {40,7,-83,11,arsenal::Sign::Search,"14:5A:FC:62:18:E0"},
+        {60,6,-66,0,arsenal::Sign::Police,"DA:31:7C:08:42:6F"}};
     for (auto &e:eyes) {
         if (beat<e.from || beat%e.every) continue;
         live::Spotted s{};
@@ -274,7 +294,11 @@ void feed(uint32_t now) {
     case Page::Spectrum: spectrum(); break;
     case Page::Fpv: video(); break;
     case Page::Crowd: crowd(); break;
-    case Page::Gadgets: gadgets(); break;
+    case Page::Gadgets:
+        gadgets();
+        if (beat>70 && beat%4==1) { live::Found f{{0xDE,0xAD,0xBE,0xEF,0xDE,0xAD},int8_t(-69+wobble(3)),uint8_t(1+beat%11),arsenal::Thing::Pwnagotchi}; live::finds.put(f); }
+        break;
+    case Page::Room: things(); break;
     default: break;
     }
 }

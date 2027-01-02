@@ -767,8 +767,15 @@ Marauder (https://github.com/justcallmekoko/ESP32Marauder), which credits
 https://github.com/NullPxl for those of smart glasses. It also showed the
 layout of WiGLE files and how channel and silence orders are abused. Two
 numbers were dropped after UberWatch (https://github.com/UberGuidoZ/UberWatch-CYD)
-showed that they belong to other products; none of its code is used. Marauder
-is under this license:
+showed that they belong to other products; none of its code is used.
+
+The prefixes of camera, speaker and police video makers that Room Check and
+Camera Finder look for are from the public IEEE registry, by way of the npm
+package oui-data. The Bluetooth numbers are from the public lists of the
+Bluetooth SIG. How a Pwnagotchi announces itself is from the source of pwngrid
+(https://github.com/evilsocket/pwngrid); none of its code is used.
+
+Marauder is under this license:
 
 MIT License
 

@@ -61,7 +61,7 @@ int main(int argc,char **) {
 
     // Without data every tool explains itself.
     struct { Tool t; const char *n; } all[]={{Tool::Wifi,"wifi"},{Tool::Ble,"ble"},{Tool::Channel,"channel"},{Tool::Security,"security"},{Tool::Finder,"finder"},{Tool::Tracker,"tracker"},
-        {Tool::Drone,"drone"},{Tool::Camera,"camera"},{Tool::Fpv,"fpv"},{Tool::Crowd,"crowd"},{Tool::Gadget,"gadget"},{Tool::Deauth,"deauth"},{Tool::Zigbee,"zigbee"},{Tool::Guard,"guard"},{Tool::Fake,"fake"},{Tool::Lan,"lan"},{Tool::Gps,"gps"},
+        {Tool::Drone,"drone"},{Tool::Camera,"camera"},{Tool::Fpv,"fpv"},{Tool::Crowd,"crowd"},{Tool::Gadget,"gadget"},{Tool::Room,"room"},{Tool::Deauth,"deauth"},{Tool::Zigbee,"zigbee"},{Tool::Guard,"guard"},{Tool::Fake,"fake"},{Tool::Lan,"lan"},{Tool::Gps,"gps"},
         {Tool::Watch,"watch"},{Tool::Logger,"logger"},{Tool::Network,"network"}};
     assert(int(std::size(all))+1==darkwatch::carousel::Count);
     for (auto &a:all) { openTile(a.t); run(3500); pagesOf(std::string("none-")+a.n); }

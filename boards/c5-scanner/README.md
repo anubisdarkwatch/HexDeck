@@ -26,7 +26,8 @@ A HEXDECK 2.0 or later can ask the scanner to stop surveying and listen instead.
 | --- | --- | --- |
 | `SNIFF`, `SNIFF5` | Monitor mode, hopping both bands or 5 GHz only, 200 ms per channel | Deauth Alarm |
 | `NAMES`, `NAMES5` | As above, reporting which radio uses which network name (2.2) | Fake AP |
-| `CAMS` | As above, mostly on 2.4 GHz, reporting signs of licence plate cameras (2.3) | Camera Finder |
+| `CAMS` | As above, mostly on 2.4 GHz, reporting signs of licence plate and body cameras (2.3) | Camera Finder |
+| `ROOM` | 2.4 and 5 GHz, data frames too, reporting radios of camera, speaker and glasses makers, and Pwnagotchis (after 2.11) | Room Check, Gadget Finder |
 | `RIDL` | As `RID`, taking turns with Bluetooth 5 long range (2.3) | Drone ID, on boards that cannot hear it themselves |
 | `RID` | Monitor mode, mostly channel 6, also 1, 11, 44 and 149 | Drone ID |
 | `TRACK` | Monitor mode on one channel, signal of one BSSID | Signal Finder at 5 GHz |
@@ -90,7 +91,7 @@ That a C5 can receive such video at all was shown by [C5VRX](https://github.com/
 One message per line, `\n` terminated:
 
 ```
-scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv   every second
+scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv share room   every second
                   HXS1 STEP <channels done> <of>    (while a request waits)
                   HXS1 BEGIN <seq>
                   HXS1 AP <bssid> <channel> <rssi> <auth> <ssid> [w]   one per network; w: WPS on
@@ -99,7 +100,7 @@ scanner -> host   HXS1 HELLO <board> <version> 2.4+5 modes names cams wave fpv  
 host -> scanner   HXS1 SCAN <seq> <host name>
                   HXS1 HI <host name>                              keeps a Bluetooth link open
                   HXS1 SHARE <0-4>                                 of several scanners: 1 takes 2.4 GHz, 2 5 GHz, 3 and 4 its lower and upper half, 0 all; holds for 15 s
-                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|WAVE|WAVE5|FPV|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
+                  HXS1 MODE SCAN|SNIFF|SNIFF5|NAMES|NAMES5|CAMS|ROOM|WAVE|WAVE5|FPV|RID|RIDL|ZIGBEE|TRACK <bssid> <channel>
 while listening:
 scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 DEAUTH <channel> <rssi> <D|A> <from> <bssid> <to> <reason>
@@ -107,6 +108,7 @@ scanner -> host   HXS1 STAT <channel> <frames> <deauths>
                   HXS1 NAME <channel> <rssi> <bssid> <ssid>        each pair once per 4 s
                   HXS1 RID <mac> <rssi> <25-byte message as hex> [L]      L: long-range Bluetooth
                   HXS1 CAM <sign> <channel> <rssi> <mac>           sign: see arsenal::Sign
+                  HXS1 THING <kind> <channel> <rssi> <mac>         kind: see arsenal::Thing
                   HXS1 ZB <channel> <frames> <energy dBm>
                   HXS1 ZN <pan> <channel> <source> <rssi> <T|Z>    Thread or Zigbee
                   HXS1 TRK <rssi>

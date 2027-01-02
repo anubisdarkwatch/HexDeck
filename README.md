@@ -209,21 +209,32 @@ Find item trackers near you: AirTags and other Find My items, Tile, Galaxy Smart
 - Tags change their address from time to time, so a missing alert is no proof that nothing is following you.
 
 #### Camera Finder
-Look for Flock-style licence plate cameras near the road.
+Look for Flock-style licence plate cameras near the road, and for police body cameras.
 - Listens for the maker's own address, the camera's network name, the way it searches for Wi-Fi, and the Bluetooth of its battery and of Raven sound sensors.
 - Red entries read *Flock camera*, *Camera battery* or *Raven sensor*: the sign is specific to the maker, so it is likely one. *Maybe a camera* means a radio with the same parts, which many other devices also use, or a name that fits: `FlockCam`, `PigVision`, `FS-` and a number, `RWLS-`, or the brands Axon, WatchGuard and Genetec. Other things can have such names too. The looser names are new since 2.9.0, on the HEXDECK and on the C5 scanner.
+- *Axon police gear* is likely something by Axon, formerly Taser: a body camera, but also a holster sensor, a Taser or a car system. *Maybe body camera* is a network named like an Axon body camera, or a radio of another police video maker (Utility, WatchGuard Video, Digital Ally, Digital Barriers, Zepcam, PRO-VISION or VIEVU). Axon's Bluetooth needs no add-on; the rest is on Wi-Fi and needs a C5 scanner newer than 2.11 where a scanner does the listening. Not yet tried on real gear.
 - Tap an entry to walk toward it with Signal Finder.
 - The board's own radio covers 2.4 GHz Wi-Fi and Bluetooth, and a C5 scanner with version 2.3 adds 5 GHz. The Tab5 needs the scanner for the Wi-Fi part. The T-Display-P4 hears only the Bluetooth part.
 - It only listens, and never connects to a camera. These cameras are mostly found in the US, sleep a lot and change over time, so an empty list does not mean there are none.
 - The signs come from the open-source [flock-you](https://github.com/colonelpanichacks/flock-you) project and the researchers it credits, and the looser names from [Scout](https://github.com/kernelpanic0x11/scout); see [credits](docs/credits.txt).
 
 #### Gadget Finder
-Find smart glasses with a camera and Flipper Zeros near you by their Bluetooth adverts. Uses the board's own Bluetooth, with no add-on.
+Find smart glasses with a camera, Flipper Zeros and Pwnagotchis near you. Glasses and Flippers are heard over the board's own Bluetooth, with no add-on.
 - Red entries are likely: *Flipper Zero* by its own ID, and *Smart glasses* by the number of Luxottica, who make Ray-Ban and Oakley Meta glasses.
-- *Maybe glasses* is a device with a number of Meta or Snap. It can just as well be a Quest headset.
+- *Pwnagotchi*, also red, is a small gadget that collects Wi-Fi logins. It announces itself to others of its kind over Wi-Fi, from one address they all share, so several show up as one. The Tab5, CrowPanel and portable C5 need a C5 scanner newer than 2.11 to hear it, and the T-Display-P4 cannot.
+- *Maybe glasses* is a device with a number of Meta, Snap or Vuzix. It can just as well be a Quest headset.
 - Tap an entry to walk toward it with Signal Finder.
 - Glasses mostly advertise when they are switched on, paired or taken from their case, and a Flipper Zero only with its Bluetooth on. So an empty list does not mean there are none. Entries stay listed with the time they were last heard.
-- Tested with made-up adverts, not yet with real glasses or a real Flipper Zero.
+- Tested with made-up adverts, not yet with real glasses, a real Flipper Zero or a real Pwnagotchi.
+
+#### Room Check
+Walk through a room for two minutes, and get a list of what may watch, listen or follow.
+- Lists cameras and voice recorders first, then smart speakers, trackers and smart glasses, then the *maybe* ones, each group with the strongest signal first. The number is the strongest the walk came across.
+- Cameras are told by the maker of their radio, over Wi-Fi also while they only send to a network they joined. It knows about 30 makers, such as Hikvision, Dahua, EZVIZ, Reolink, Arlo, Ring, Blink, Axis, Verkada and GoPro. Makers who sell much else too, such as Tuya and Wyze, read *Maybe a camera*.
+- Tap an entry to walk toward it with Signal Finder. Your list is kept for 15 minutes; **Start over** begins a new walk.
+- Most cameras use Wi-Fi. Boards with an ESP32 or ESP32-S3, such as the Suntons, CYDs, CoreS3, Sticky and the pocket board, listen to 2.4 GHz by themselves, and a C5 scanner newer than 2.11 adds 5 GHz. The Tab5, CrowPanel and portable C5 need that scanner for the Wi-Fi part. Without it, and always on the T-Display-P4, only Bluetooth is checked and the result says so.
+- **An empty list is no proof that a room is clean.** A camera that is off, wired or only records to a card sends nothing, many cheap ones carry a radio of a maker who is not on the list, and signals come through walls from next door.
+- Tested with made-up signals, not yet in a real room.
 
 ### Defense
 

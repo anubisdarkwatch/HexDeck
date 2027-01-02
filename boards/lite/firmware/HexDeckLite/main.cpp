@@ -40,7 +40,7 @@ constexpr int Rows = 2, RowTop = 104, RowStep = 150, RowTall = 140, RowWide = 80
 constexpr int Rows = 5, RowTop = 138, RowStep = 55, RowTall = 50, RowWide = 548;
 #endif
 enum class Page { Home, Scanning, List, Detail, TouchTest, Logger, Network, Keyboard, Join, Lan, Ping, Services, Chart, Watch, Settings, Update,
-                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Gadgets, Web };
+                  Finder, Tracker, Drone, Deauth, Zigbee, Security, Hosts, Gps, Guard, Fake, Cams, Pair, Spectrum, Fpv, Crowd, Gadgets, Room, Web };
 Page page = Page::Home;
 bool bluetooth = false;
 int fieldPage = 0, fieldPages = 1, homePage = 0;
@@ -1036,6 +1036,7 @@ void openTool(Tool tool) {
     case Tool::Fpv: tools::fpv::open(); break;
     case Tool::Crowd: tools::crowd::open(); break;
     case Tool::Gadget: tools::gadgets::open(); break;
+    case Tool::Room: tools::room::open(); break;
     default: break;
     }
 }

@@ -43,6 +43,7 @@ const char *title() {
     case Page::Fpv: return "FPV VIDEO";
     case Page::Crowd: return "CROWD ALARM";
     case Page::Gadgets: return "GADGET FINDER";
+    case Page::Room: return "ROOM CHECK";
     case Page::Home: break;
     }
     return "";

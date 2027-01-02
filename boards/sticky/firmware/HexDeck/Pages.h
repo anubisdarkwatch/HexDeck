@@ -3,7 +3,7 @@
 // are in the 800 x 480 logical space, so drawing and touch share one layout.
 #include <cstdint>
 enum class Tool : uint8_t { Wifi, Ble, Network, Watch, Logger, Settings, Channel, Finder, Drone,
-                            Zigbee, Security, Tracker, Deauth, Lan, Gps, Guard, Fake, Camera, Fpv, Crowd, Gadget, None };   // order of ToolIcons.h
+                            Zigbee, Security, Tracker, Deauth, Lan, Gps, Guard, Fake, Camera, Fpv, Crowd, Gadget, Room, None };   // order of ToolIcons.h
 namespace pages {
 struct Entry { Tool tool; const char *title, *note1, *note2; };
 struct Group { const char *name; int count; Entry tools[6]; };
@@ -11,8 +11,8 @@ constexpr int Groups=4;
 constexpr Group groups[Groups]={
     {"SURVEY",5,{{Tool::Wifi,"WI-FI SURVEY","",""},{Tool::Ble,"BLE EXPLORER","",""},{Tool::Channel,"CHANNEL MAP","",""},
                  {Tool::Finder,"SIGNAL FINDER","Walk toward one","network or device"},{Tool::Zigbee,"ZIGBEE SCAN","Smart home and","Thread networks"}}},
-    {"DETECT",5,{{Tool::Drone,"DRONE ID","",""},{Tool::Fpv,"FPV VIDEO","",""},{Tool::Tracker,"TRACKER FINDER","",""},
-                 {Tool::Camera,"CAMERA FINDER","Roadside cameras","that read plates"},{Tool::Gadget,"GADGET FINDER","Smart glasses and","Flipper Zeros"}}},
+    {"DETECT",6,{{Tool::Drone,"DRONE ID","",""},{Tool::Fpv,"FPV VIDEO","",""},{Tool::Tracker,"TRACKER FINDER","",""},
+                 {Tool::Camera,"CAMERA FINDER","",""},{Tool::Gadget,"GADGET FINDER","",""},{Tool::Room,"ROOM CHECK","",""}}},
     {"DEFENSE",6,{{Tool::Security,"SECURITY CHECK","",""},{Tool::Guard,"HOME GUARD","",""},
                   {Tool::Fake,"FAKE AP","",""},{Tool::Crowd,"CROWD ALARM","",""},
                   {Tool::Deauth,"DEAUTH ALARM","",""},{Tool::Watch,"WATCH MODE","",""}}},

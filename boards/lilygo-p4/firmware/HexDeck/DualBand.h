@@ -61,6 +61,7 @@ inline uint32_t wiredAt=0;           // last HELLO over a wire: it goes before B
 inline bool modes=false;             // the scanner takes MODE commands
 inline bool names=false;             // MODE NAMES among them
 inline bool cams=false;              // MODE CAMS and long-range Remote ID
+inline bool room=false;              // MODE ROOM: cameras, microphones and the like
 inline bool wave=false;              // MODE WAVE: the spectrum
 inline bool fpv=false;               // MODE FPV: analog video
 inline bool split=false;             // it can share the work with others: SHARE
@@ -274,7 +275,7 @@ struct Slot {
     volatile int code=0, tries=0, lasted=0, rssi=0;
     Line line;
     // From its last HELLO.
-    char board[24]=""; uint32_t heardAt=0; bool can[6]{};
+    char board[24]=""; uint32_t heardAt=0; bool can[7]{};
     int track=0; uint32_t trackAt=0;       // how strong it hears the target of MODE TRACK
     uint8_t ring[HEXDECK_LINK_RING];
     std::atomic<uint32_t> head{0}, tail{0};
@@ -440,6 +441,12 @@ inline bool parseLive(char *s,bool second=false) {
         if (sign<1 || sign>=int(arsenal::Sign::Count) || !parseMac(f[3],s.mac)) return true;
         s.sign=arsenal::Sign(sign); s.channel=atoi(f[1]); s.rssi=atoi(f[2]);
         if (s.channel) live::spots.put(s);
+    } else if (!strcmp(word,"THING")) {         // THING <kind> <channel> <rssi> <mac>
+        live::Found t{};
+        const int kind=f[3]?atoi(f[0]):0;
+        if (kind<1 || kind>=int(arsenal::Thing::Count) || !parseMac(f[3],t.mac)) return true;
+        t.thing=arsenal::Thing(kind); t.channel=atoi(f[1]); t.rssi=atoi(f[2]);
+        if (t.channel) live::finds.put(t);
     } else if (!strcmp(word,"WV")) {            // WV <2|5> <gain> <levels>
         Sweep w;
         if (!f[2] || strlen(f[2])!=Levels) return true;
@@ -468,7 +475,7 @@ inline void lead(int slot) {
     auto &s=air::slots[slot];
     snprintf(scanner,sizeof(scanner),"%s",s.board);
     heardAt=s.heardAt; scannerPort=airPort(slot);
-    modes=s.can[0]; names=s.can[1]; cams=s.can[2]; wave=s.can[3]; fpv=s.can[4]; split=s.can[5];
+    modes=s.can[0]; names=s.can[1]; cams=s.can[2]; wave=s.can[3]; fpv=s.can[4]; split=s.can[5]; room=s.can[6];
 }
 // The wireless scanners that are there and know how to share. The work is
 // divided when the leading one is among them.
@@ -550,8 +557,8 @@ inline void handle(char *s,Port port) {
             auto &a=air::slots[me];
             snprintf(a.board,sizeof(a.board),"%.*s",n,name);
             a.heardAt=millis();
-            const char *const words[]={" modes"," names"," cams"," wave"," fpv"," share"};
-            for (int i=0;i<6;++i) a.can[i]=strstr(name,words[i])!=nullptr;
+            const char *const words[]={" modes"," names"," cams"," wave"," fpv"," share"," room"};
+            for (int i=0;i<7;++i) a.can[i]=strstr(name,words[i])!=nullptr;
             if (wiredAt && millis()-wiredAt<4000) return;
             // The first of them leads until it is gone.
             if (scannerPort!=port && wireless(scannerPort) && near(slotOf(scannerPort))) return;
@@ -567,6 +574,7 @@ inline void handle(char *s,Port port) {
         modes=strstr(name," modes")!=nullptr;
         names=strstr(name," names")!=nullptr;
         cams=strstr(name," cams")!=nullptr;
+        room=strstr(name," room")!=nullptr;
         wave=strstr(name," wave")!=nullptr;
         fpv=strstr(name," fpv")!=nullptr;
         split=false;
@@ -727,6 +735,7 @@ inline void service() {
 inline bool present() { return pretend || (heardAt && millis()-heardAt<(wireless(scannerPort)?12000u:4000u)); }
 inline bool canListen() { return pretend || (present() && modes); }
 inline bool canName() { return pretend || (present() && names); }
+inline bool canCheck() { return pretend || (present() && room); }
 inline bool canSpot() { return pretend || (present() && cams); }
 inline bool canWave() { return pretend || (present() && wave); }
 inline bool canFpv() { return pretend || (present() && fpv); }

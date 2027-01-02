@@ -177,6 +177,36 @@ static void scenes(std::function<void(const char*)> shoot) {
     assert(tools::gadgets::count==tools::gadgets::Max); { int sure=0; for (auto &g:tools::gadgets::list) sure+=tools::gadgets::info(g).likely; assert(sure==2); }
     run(600); tools::tap(600,120); assert(page==Page::Finder && tools::finder::isBle);
 
+    // A Pwnagotchi calls over Wi-Fi, and its address is no Bluetooth one.
+    auto thing=[&](arsenal::Thing t,int channel,int rssi,std::initializer_list<int> mac) { live::Found f{}; int i=0; for (int b:mac) f.mac[i++]=b; f.rssi=rssi; f.channel=channel; f.thing=t; live::finds.put(f); };
+    tools::gadgets::open(); run(400); gadget(4,-82,{3,0xFF,0xC2,0x03});
+    thing(arsenal::Thing::Camera,6,-40,{0xEC,0x71,0xDB,1,2,3}); thing(arsenal::Thing::Pwnagotchi,11,-66,{0xDE,0xAD,0xBE,0xEF,0xDE,0xAD}); run(600);
+    assert(tools::gadgets::count==2 && tools::warnings==1 && tools::gadgets::list[0].what==arsenal::Gadget::Pwnagotchi); shoot("gadget-pwn");
+    tools::tap(600,120); assert(page==Page::Finder && !tools::finder::isBle && tools::finder::channel==11);
+
+    // Room Check: an empty room without a radio for Wi-Fi, then a room with much in it
+    { using arsenal::Thing;
+    dualband::heardAt=0; tools::room::open(); run(2500); shoot("room-empty"); assert(tools::room::walking);
+    run(tools::room::Walk); assert(!tools::room::walking && !tools::room::count && !tools::warnings); shoot("room-none");
+    tools::room::start(); run(400);
+    for (int t=0;t<400;++t) {
+        char now[]="HXS1 HELLO XIAO-ESP32C5 2.12.0 2.4+5 modes names cams wave fpv share room"; dualband::handle(now,dualband::Port::Uart);
+        if (t%4==0) { thing(Thing::MaybeCamera,11,-44,{0x10,0x5A,0x17,1,2,3}); gadget(8,-52,{2,1,6,5,0xFF,0xAB,0x01,2,1}); }
+        if (t%5==0) { thing(Thing::Camera,6,t==150?-51:-72,{0xEC,0x71,0xDB,1,2,3}); gadget(9,-60,{5,0xFF,0xA7,0x05,1,2}); }
+        if (t%7==0) { gadget(7,-77,{4,0x16,0x5A,0xFD,0x15}); gadget(5,-60,{2,1,6}); gadget(6,-80,{5,0xFF,0xB2,0x0F,1,2}); }
+        run(300);
+        if (t==100) { shoot("room-walk"); assert(!strcmp(dualband::mode,"ROOM")); }
+    }
+    run(900); assert(!tools::room::walking && !tools::room::half() && tools::room::count==6 && tools::warnings==2); shoot("room");
+    auto &l=tools::room::list;
+    assert(l[0].thing==Thing::Camera && std::lround(l[0].level)==-51 && !strcmp(arsenal::brands[l[0].brand].name,"Reolink") && l[1].thing==Thing::Recorder && l[2].thing==Thing::Speaker && l[5].thing==Thing::MaybeGlasses);
+    tools::tap(600,120); assert(page==Page::Finder && !tools::finder::isBle && tools::finder::channel==6);
+    tools::room::open(); run(600); assert(!tools::room::walking && tools::room::count==6);      // the list is still there
+    tools::tap(100,440); assert(tools::room::walking && !tools::room::count);
+    for (int k=0;k<40;++k) { thing(Thing::MaybeCamera,1,-90+k,{0x10,0x5A,0x17,1,2,k}); run(40); }
+    thing(Thing::Camera,1,-95,{0xEC,0x71,0xDB,1,2,3}); run(700);
+    assert(tools::room::count==tools::room::Max && l[0].thing==Thing::Camera && l[1].mac[5]==39); tools::stop(); }
+
     // A burst of deauths heard by the C5
     snprintf(aps[0].name,33,"HomeNet"); snprintf(aps[0].address,18,"AA:BB:CC:00:11:22"); count=1;
     tools::deauth::open();
@@ -330,11 +360,11 @@ static void scenes(std::function<void(const char*)> shoot) {
         {"demo-deauth",tools::deauth::open,16000},{"demo-fake",tools::fake::open,24000},{"demo-guard",tools::guard::open,28000},
         {"demo-lan",tools::hosts::open,9000},{"demo-security",tools::audit::open,3000},{"demo-gps",tools::gps::open,3000},{"demo-camera",tools::cams::open,46000},
         {"demo-spectrum",[]{ tools::spectrum::five=false; tools::spectrum::open(); },14000},{"demo-spectrum5",[]{ tools::spectrum::five=true; tools::spectrum::open(); },14000},
-        {"demo-crowd",tools::crowd::open,18000},{"demo-gadget",tools::gadgets::open,14000},{"demo-orders",tools::deauth::open,28000}};
+        {"demo-crowd",tools::crowd::open,18000},{"demo-gadget",tools::gadgets::open,16000},{"demo-room",tools::room::open,30000},{"demo-orders",tools::deauth::open,28000}};
     for (auto &t:tour) { t.open(); run(t.ms); shoot(t.name); }
     assert(tools::tracker::count==4 && tools::drone::count==3 && tools::zigbee::count==3 && tools::guard::newcomers==1);
     assert(tools::crowd::here.level==2);
-    assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6 && tools::cams::count==3);
+    assert(tools::guard::alarms()==1 && tools::fake::roster.list[tools::fake::order[0]].most==6 && demo::adverts()==6 && tools::cams::count==4 && tools::room::count==5);
     tools::setDemo(false);
     assert(kept==prefs.kept && !count && !arp::found && !live::gps.valid && !dualband::canListen());
 

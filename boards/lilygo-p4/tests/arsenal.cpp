@@ -145,6 +145,48 @@ int main() {
     assert(what({3,0xFF,0xC2,0x03})==Gadget::Snap && what(phone)==Gadget::None && what({0x04,0x16,0x5A,0xFD,0x12})==Gadget::None && what({})==Gadget::None);
     assert(what({5,0xFF,0x4C,0,0x82,0x30})==Gadget::None && what({9,3,0x82,0x30})==Gadget::None);      // the numbers elsewhere, or cut off
 
+    assert(what({3,3,0x45,0xFE})==Gadget::Snap && what({3,0xFF,0x0C,0x06})==Gadget::Vuzix);
+    // Two more signals of trackers that belong to somebody else
+    { TrackerInfo t; Bytes tile{4,0x16,0x84,0xFD,2}, chipolo{4,0x16,0x65,0xFE,1}; assert(tracker(tile.data(),5,t) && !strcmp(t.name,"Tile") && tracker(chipolo.data(),5,t) && strstr(t.name,"Chipolo")); }
+
+    // Body cameras
+    {
+        auto seen=[](const Bytes &v) { return cameraAdvert(v.data(),v.size()); };
+        assert(seen({5,0xFF,0x4D,0x03,1,2})==Sign::Police && seen({3,3,0x81,0xFC})==Sign::Police && seen({4,0x16,0x6B,0xFE,1})==Sign::Police && seen({3,3,0x82,0xFC})==Sign::None);
+        auto ap=[](std::initializer_list<int> mac,const char *name) {
+            Bytes v(36); v[0]=0x80; int i=10; for (int b:mac) v[i++]=b;
+            v.push_back(0); v.push_back(strlen(name)); for (const char *p=name;*p;++p) v.push_back(*p);
+            return cameraFrame(v.data(),v.size());
+        };
+        assert(ap({0,0x25,0xDF,1,2,3},"x")==Sign::PoliceRadio && ap({0,0x1D,0x96,1,2,3},"x")==Sign::BodyMaker && ap({0xFC,1,0x9E,1,2,3},"x")==Sign::BodyMaker && ap({0,9,0xBC,1,2,3},"x")==Sign::BodyMaker);
+        assert(ap({2,0,0,1,2,3},"AB3-X60A1B2C")==Sign::BodyName && ap({2,0,0,1,2,3},"AB3-X6")==Sign::None && ap({2,0,0,1,2,3},"AB5-X60A1B2C")==Sign::None && ap({2,0,0,1,2,3},"AB3-home net")==Sign::None && ap({2,0,0,1,2,3},"Nile Cafe")==Sign::None);
+        assert(std::is_sorted(std::begin(bodyRadios),std::end(bodyRadios)));
+        for (int i=1;i<int(Sign::Count);++i) assert(strlen(signs[i].what)>4 && strlen(signs[i].why)>4);
+    }
+
+    // Room Check: who made the radio
+    {
+        assert(std::is_sorted(std::begin(brandRadios),std::end(brandRadios)));
+        for (size_t i=0;i<std::size(brandRadios);++i) assert((brandRadios[i]&255)<std::size(brands) && (!i || brandRadios[i]>>8!=brandRadios[i-1]>>8));
+        for (size_t b=0;b<std::size(brands);++b) { bool used=false; for (uint32_t r:brandRadios) used|=(r&255)==b; assert(used); }
+        auto by=[](std::initializer_list<int> m) { uint8_t a[6]{}; int i=0; for (int b:m) a[i++]=b; int b=brandOf(a); return b<0?"":brands[b].name; };
+        assert(!strcmp(by({0xEC,0x71,0xDB,1,2,3}),"Reolink") && !strcmp(by({0x00,0x02,0xD1,1,2,3}),"Vivotek") && !strcmp(by({0xFC,0x9C,0x98,1,2,3}),"Arlo") && !strcmp(by({0x00,0x0E,0x58,1,2,3}),"Sonos"));
+        assert(!*by({0xEE,0x71,0xDB,1,2,3}) && !*by({0,0,0,0,0,0}) && !*by({0xFC,0xFF,0xFF,1,2,3}));
+        auto of=[](const Bytes &v) { int b=brandOfAdvert(v.data(),v.size()); return b<0?"":brands[b].name; };
+        assert(!strcmp(of({2,1,6,3,0xFF,0x25,0x0E}),"Hikvision") && !strcmp(of({3,3,0x3A,0xFD}),"Verkada") && !strcmp(of({3,3,0xA6,0xFE}),"GoPro") && !strcmp(of({3,0xFF,0xB2,0x0F}),"PLAUD") && !strcmp(of({4,0x16,0x07,0xFE,1}),"Sonos"));
+        assert(!*of({2,1,6,3,0xFF,0x4C,0}) && !*of({9,0xFF,0x25,0x0E}) && !*of({}) && !*of({0}) && !*of({2,0xFF,0x25}));
+        // A camera that joined a network sends data, not beacons.
+        Bytes d(40); d[0]=0x88; d[1]=0x41; d[10]=0xEC; d[11]=0x71; d[12]=0xDB; d[15]=9;
+        assert(thingFrame(d.data(),40)==Thing::Camera && thingFrame(d.data(),23)==Thing::None);
+        d[0]=0xB4; assert(thingFrame(d.data(),40)==Thing::None);                       // control frames may have no sender
+        Bytes p(36); p[0]=0x80; uint8_t shared[]={0xDE,0xAD,0xBE,0xEF,0xDE,0xAD}; memcpy(p.data()+10,shared,6);
+        assert(thingFrame(p.data(),36)==Thing::None);
+        for (int b:{0,1,120,222,3,123,34,110}) p.push_back(b);
+        assert(thingFrame(p.data(),p.size())==Thing::Pwnagotchi);
+        for (size_t n=0;n<p.size();++n) thingFrame(Bytes(p.begin(),p.begin()+n).data(),n);
+        p[15]=0xAE; assert(thingFrame(p.data(),p.size())==Thing::None);
+    }
+
     // Floods of WPA3 logins and forged orders
     auto frame=[](int type,int from,int ap,Bytes body) { Bytes v(24); v[0]=type; v[4]=ap; v[9]=1; v[10]=from; v[15]=from*7; v[16]=ap; v[21]=1; if (from==ap) memcpy(v.data()+10,v.data()+16,6); v.insert(v.end(),body.begin(),body.end()); return v; };
     Tricks tr; Trick say; uint32_t clock=1000;

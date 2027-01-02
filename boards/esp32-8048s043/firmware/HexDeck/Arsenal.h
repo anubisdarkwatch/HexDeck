@@ -47,7 +47,7 @@ inline bool tracker(const uint8_t *p,int size,TrackerInfo &out) {
         }
         return false;   // the two-byte form comes from anyone's iPhone or Mac
     }
-    if (field(p,size,0x16,0xFEED,n) || field(p,size,0x16,0xFEEC,n)) { out.name="Tile"; return true; }
+    if (field(p,size,0x16,0xFEED,n) || field(p,size,0x16,0xFEEC,n) || field(p,size,0x16,0xFD84,n)) { out.name="Tile"; return true; }
     if (auto d=field(p,size,0x16,0xFD5A,n)) {
         int state=n?d[0]&7:0;
         out.name="Galaxy SmartTag"; out.away=state>=1 && state<=3;
@@ -63,7 +63,7 @@ inline bool tracker(const uint8_t *p,int size,TrackerInfo &out) {
         out.name="Tracker tag"; out.away=n>=2 && !(d[1]&1);
         return true;
     }
-    if (field(p,size,0x16,0xFE33,n)) { out.name="Chipolo"; return true; }
+    if (field(p,size,0x16,0xFE33,n) || field(p,size,0x16,0xFE65,n)) { out.name="Chipolo"; return true; }
     return false;
 }
 
@@ -71,11 +71,12 @@ inline bool tracker(const uint8_t *p,int size,TrackerInfo &out) {
 // Smart glasses with a camera and Flipper Zeros, by the numbers their makers use in
 // Bluetooth adverts. The list comes from ESP32 Marauder and the people it credits;
 // see docs/credits.txt. "Likely" ones are used for little else.
-enum class Gadget : uint8_t { None, Flipper, Frames, Meta, Snap, Count };
+enum class Gadget : uint8_t { None, Flipper, Frames, Meta, Snap, Vuzix, Pwnagotchi, Count };
 struct GadgetInfo { const char *what, *why; bool likely; };
 constexpr GadgetInfo gadgets[]={{"","",false},
     {"Flipper Zero","Its own Bluetooth ID",true},    {"Smart glasses","Ray-Ban's maker",true},
-    {"Maybe glasses","Meta: could be a headset",false}, {"Maybe glasses","Snap: Spectacles?",false}};
+    {"Maybe glasses","Meta: could be a headset",false}, {"Maybe glasses","Snap: Spectacles?",false},
+    {"Maybe glasses","Vuzix: some have cameras",false}, {"Pwnagotchi","Says so over Wi-Fi",true}};
 static_assert(sizeof(gadgets)/sizeof(*gadgets)==int(Gadget::Count),"one line per gadget");
 inline Gadget gadget(const uint8_t *p,int size) {
     Gadget found=Gadget::None;
@@ -83,6 +84,7 @@ inline Gadget gadget(const uint8_t *p,int size) {
     auto service=[&](int id) {
         if (id>=0x3080 && id<=0x3083) take(Gadget::Flipper);       // the last digit is the colour of its case
         else if (id==0xFD5F || id==0xFEB7 || id==0xFEB8) take(Gadget::Meta);
+        else if (id==0xFE45) take(Gadget::Snap);
     };
     for (int at=0;at+1<size;) {
         const int length=p[at], n=length-1;
@@ -98,6 +100,7 @@ inline Gadget gadget(const uint8_t *p,int size) {
             case 0x0D53: take(Gadget::Frames); break;
             case 0x01AB: take(Gadget::Meta); break;
             case 0x03C2: take(Gadget::Snap); break;
+            case 0x060C: take(Gadget::Vuzix); break;
             }
             break;
         }
@@ -374,12 +377,13 @@ template<class Each> int wifiRemoteId(const uint8_t *f,int n,Each each) {
 }
 
 // ---- roadside cameras ----
-// Signs that a number-plate camera of the Flock kind is near. The addresses and
+// Signs that a number-plate camera of the Flock kind, or a body camera, is near. The addresses and
 // patterns come from the flock-you project and the people it credits, the looser
 // names from Scout; see docs/credits.txt. "Likely" signs are specific to the maker. "Possible" ones
 // also fit other devices with the same radio parts or a similar name. Scanners
 // send the number of a sign, so new ones go at the end; older boards skip those.
-enum class Sign : uint8_t { None, Maker, Name, Pattern, Battery, Raven, Search, Serial, Named, Axon, WatchGuard, Genetec, Count };
+enum class Sign : uint8_t { None, Maker, Name, Pattern, Battery, Raven, Search, Serial, Named, Axon, WatchGuard, Genetec,
+                            Police, PoliceRadio, BodyName, BodyMaker, Count };
 struct SignInfo { const char *what, *why; bool likely; };
 constexpr SignInfo signs[]={{"","",false},
     {"Flock camera","Maker's own address",true},      {"Flock camera","Camera's network name",true},
@@ -387,13 +391,18 @@ constexpr SignInfo signs[]={{"","",false},
     {"Raven sensor","Its Bluetooth services",true},   {"Maybe a camera","Same radio, searching",false},
     {"Maybe a camera","Battery-like Bluetooth",false},
     {"Maybe a camera","Name fits Flock",false},       {"Maybe a camera","Name says Axon",false},
-    {"Maybe a camera","Name says WatchGuard",false},  {"Maybe a camera","Name says Genetec",false}};
+    {"Maybe a camera","Name says WatchGuard",false},  {"Maybe a camera","Name says Genetec",false},
+    {"Axon police gear","Its Bluetooth ID",true},     {"Axon police gear","Maker's own address",true},
+    {"Maybe body camera","Name like Axon's",false},   {"Maybe body camera","Police video maker",false}};
 static_assert(sizeof(signs)/sizeof(*signs)==int(Sign::Count),"one line per sign");
 constexpr uint32_t cameraRadios[]={            // sorted
     0x00037F,0x00F48D,0x083A88,0x145AFC,0x14B5CD,0x24B2B9,0x385B44,0x3C71BF,0x3C9180,0x4827EA,0x5800E3,
     0x588E81,0x5C93A2,0x646E69,0x700894,0x70C94E,0x744CA1,0x803049,0x826BF2,0x9035EA,0x940853,0x943469,
     0x9C2F9D,0xA4CF12,0xB81EA4,0xB83532,0xC03532,0xD03957,0xD8F3BC,0xE00AF6,0xE04F43,0xE4AAEA,0xE8D0FC,
     0xEC1BBD,0xF082C0,0xF46ADD,0xF8A2D6};
+// Registered to makers of body cameras and police car video: Utility (BodyWorn), WatchGuard
+// Video, Digital Ally, Digital Barriers, Zepcam, PRO-VISION and VIEVU. Sorted.
+constexpr uint32_t bodyRadios[]={0x0009BC,0x0016ED,0x001D96,0x0023BD,0x002439,0x48468D,0x9C83BF,0xFC019E};
 inline bool hex(char c) { return (c>='0' && c<='9') || (c>='A' && c<='F') || (c>='a' && c<='f'); }
 inline bool digits(const char *s,int n) { for (int i=0;i<n;++i) if (s[i]<'0' || s[i]>'9') return false; return !s[n]; }
 // Where part, in small letters, stands in s; nullptr when it does not.
@@ -409,6 +418,12 @@ inline Sign cameraName(const char *s) {
         const char *p=s+3;
         while (hex(*p)) ++p;
         if (!*p) return Sign::Named;
+    }
+    // Axon's body cameras: AB2-, AB3- or AB4- and a serial number.
+    if (!strncmp(s,"AB",2) && s[2]>='2' && s[2]<='4' && s[3]=='-' && strlen(s)>=8) {
+        const char *p=s+4;
+        while (isupper(uint8_t(*p)) || isdigit(uint8_t(*p))) ++p;
+        if (!*p) return Sign::BodyName;
     }
     if (within(s,"watchguard")) return Sign::WatchGuard;
     if (within(s,"genetec") || within(s,"autovu")) return Sign::Genetec;
@@ -433,6 +448,8 @@ inline Sign cameraFrame(const uint8_t *f,int n) {
     const uint8_t *from=f+10;
     uint32_t maker=uint32_t(from[0])<<16|from[1]<<8|from[2];
     if (maker==0xB41E52) return Sign::Maker;
+    if (maker==0x0025DF) return Sign::PoliceRadio;
+    if (std::binary_search(std::begin(bodyRadios),std::end(bodyRadios),maker)) return Sign::BodyMaker;
     uint8_t mac[6]; char name[33];
     if (announce(f,n,mac,name)) {
         if (strncmp(name,"Flock",5) || !strncasecmp(name,"flockcam",8)) return cameraName(name);
@@ -462,16 +479,129 @@ inline Sign cameraAdvert(const uint8_t *p,int size) {
             else if (Sign s=cameraName(name);s!=Sign::None) found=s;
             break; }
         case 2: case 3:
-            for (int i=0;i+2<=n;i+=2) { int id=le16(d+i); if (id>=0x3100 && id<=0x3500 && !(id&0xFF)) return Sign::Raven; }
+            for (int i=0;i+2<=n;i+=2) {
+                int id=le16(d+i);
+                if (id>=0x3100 && id<=0x3500 && !(id&0xFF)) return Sign::Raven;
+                if (id==0xFC81 || id==0xFE6B || id==0xFE6C) return Sign::Police;
+            }
             break;
+        case 0x16: if (n>=2) { int id=le16(d); if (id==0xFC81 || id==0xFE6B || id==0xFE6C) return Sign::Police; } break;
         case 6: case 7:
             for (int i=0;i+16<=n;i+=16) if (!memcmp(d+i,service,16)) return Sign::Battery;
             break;
-        case 0xFF: if (n>=2 && le16(d)==0x09C8) found=Sign::Serial; break;
+        case 0xFF:
+            if (n>=2 && le16(d)==0x034D) return Sign::Police;       // Taser, now Axon
+            if (n>=2 && le16(d)==0x09C8) found=Sign::Serial;
+            break;
         }
         at+=1+length;
     }
     return found;
+}
+
+// ---- what may watch or listen in a room ----
+// Cameras, microphones and the like by who made their radio. The prefixes are those the
+// public IEEE list has for these makers, the Bluetooth numbers those of the Bluetooth
+// SIG. "Maybe" ones come from makers who sell much else too. Scanners send the number
+// of a thing, so new ones go at the end.
+enum class Thing : uint8_t { None, Camera, MaybeCamera, Speaker, Recorder, Pwnagotchi, MaybeGlasses, Glasses, Tracker, Count };
+struct Brand { const char *name; Thing thing; };
+constexpr Brand brands[]={
+    {"Hikvision",Thing::Camera},{"Dahua",Thing::Camera},{"EZVIZ",Thing::Camera},{"Uniview",Thing::Camera},
+    {"Tiandy",Thing::Camera},{"Reolink",Thing::Camera},{"Amcrest",Thing::Camera},{"Lorex",Thing::Camera},
+    {"Swann",Thing::Camera},{"Arlo",Thing::Camera},{"Ring",Thing::Camera},{"Blink",Thing::Camera},
+    {"Axis",Thing::Camera},{"Hanwha",Thing::Camera},{"Vivotek",Thing::Camera},{"Verkada",Thing::Camera},
+    {"Avigilon",Thing::Camera},{"GeoVision",Thing::Camera},{"Mobotix",Thing::Camera},{"Night Owl",Thing::Camera},
+    {"Zmodo",Thing::Camera},{"i-PRO",Thing::Camera},{"Yi",Thing::Camera},{"GoPro",Thing::Camera},
+    {"Insta360",Thing::Camera},{"Wyze",Thing::MaybeCamera},{"Nest",Thing::MaybeCamera},{"Imilab",Thing::MaybeCamera},
+    {"Netatmo",Thing::MaybeCamera},{"Bosch Security",Thing::MaybeCamera},{"Tuya",Thing::MaybeCamera},{"Sonos",Thing::Speaker},
+    {"PLAUD",Thing::Recorder},{"Luxottica",Thing::MaybeGlasses},{"Snap",Thing::MaybeGlasses},{"Vuzix",Thing::MaybeGlasses}};
+constexpr uint32_t brandRadios[]={             // the prefix, then the number of its brand; sorted
+    0x0001311D,0x0002D10E,0x0003C512,0x0004631D,0x000E581F,0x0013E211,0x001F5407,0x00337A1E,0x00408C0C,0x00651E06,0x00B4630A,
+    0x00BC9900,0x04031200,0x04416917,0x04574717,0x045C0614,0x04EECD00,0x083BC100,0x0853B102,0x08541100,0x08A18900,0x08CC8100,
+    0x08EDED01,0x0C75D200,0x0CA64C02,0x1012FB00,0x105A171E,0x10D5611E,0x14A78B01,0x14BA8803,0x1868CB00,0x1869D81E,0x187F880A,
+    0x18802500,0x18B4301A,0x18DE501E,0x1C90FF1E,0x202C0501,0x20BBBC02,0x20F1B21E,0x240F9B00,0x2428FD00,0x242BD60A,0x2432AE00,
+    0x24484500,0x24526A01,0x2474F717,0x24B10500,0x2857BE00,0x2C1DBB1E,0x2CA59C00,0x2CAA8E19,0x2CB4711E,0x30487D1E,0x30DDAA01,
+    0x34096200,0x343EA40A,0x347E5C1F,0x34C6DD02,0x381F8D1E,0x382CE51E,0x38420B1F,0x38471221,0x38A5C91E,0x38AF2901,0x38F25D02,
+    0x3C0B591E,0x3C1BF800,0x3CA0700B,0x3CDA6D04,0x3CE36B01,0x3CEF8C01,0x40123301,0x407AA401,0x40ACBF00,0x40B57000,0x4419B600,
+    0x4447CC00,0x44A64200,0x44B4230D,0x48626409,0x48785B00,0x48A6B81F,0x48EA6303,0x4C11BF01,0x4C1F8600,0x4C62DF00,0x4C99E801,
+    0x4CA9191E,0x4CBD8F00,0x4CF5DC00,0x508A061E,0x508BB91E,0x50E4670A,0x50E53800,0x542A1B1F,0x542B5713,0x548C8100,0x54C41500,
+    0x54D60D02,0x54E0190A,0x5803FB00,0x5850ED00,0x5870C616,0x588FCF02,0x5C345B00,0x5C475E0A,0x5CAAFD1F,0x5CF51A01,0x607EA41B,
+    0x6099D123,0x60F6201F,0x6416661A,0x64244D02,0x649A630A,0x64DB8B00,0x64F2FB02,0x64FD2901,0x68572D1E,0x686DBC00,0x6C1C7101,
+    0x6CF17E03,0x701AD510,0x7089761E,0x70AD430B,0x70EE501C,0x7413480B,0x743FC200,0x74AB930B,0x74C92901,0x74CA601F,0x7828CA1F,
+    0x78A6A002,0x78C1AE02,0x78DF721B,0x7C78B219,0x7CF6661E,0x80482C19,0x80489F00,0x804AF21F,0x80647C1E,0x807C6200,0x80AA1C21,
+    0x80BEAF00,0x80F5AE00,0x84945900,0x849A4000,0x84E3421E,0x88263F03,0x88DE3900,0x8C1D550D,0x8C22D200,0x8CE74800,0x8CE9B401,
+    0x9002A901,0x90486C0A,0x949F3E1F,0x94E1AC00,0x94EC1302,0x94F8271B,0x98594921,0x988B0A00,0x989DE500,0x98A40E22,0x98DA9223,
+    0x98DF8200,0x98F11200,0x98F9CC01,0x9C06CF20,0x9C146301,0x9C76130A,0x9C8ECD06,0xA0603206,0xA092081E,0xA0BD1D01,0xA0FF0C00,
+    0xA4116209,0xA4143700,0xA4290200,0xA44BD900,0xA4A45900,0xA4D5C200,0xA880551E,0xA8AB181E,0xA8CA8701,0xA8DDBC1E,0xAC04AA17,
+    0xAC1C2602,0xAC9FC30A,0xACB92F00,0xACCB5100,0xACCC8E0C,0xACF8781E,0xB0FF0D00,0xB4101C1B,0xB44C3B01,0xB4717E00,0xB4A38200,
+    0xB8060D1E,0xB888801B,0xB8A44F0C,0xB8E9371F,0xBC297800,0xBC325F01,0xBC351E1E,0xBC516C04,0xBC51FE08,0xBC5E3300,0xBC9B5E00,
+    0xBCAD2800,0xBCBAC200,0xC0395A01,0xC0517E00,0xC056E300,0xC06DED00,0xC0F8531E,0xC42F9000,0xC438751F,0xC4790503,0xC482E11E,
+    0xC4AAC401,0xC4DBAD0A,0xC819D80B,0xC8A70200,0xCC13F300,0xCC3BFB0A,0xCC8CBF1E,0xD032E71E,0xD03F2719,0xD082E81E,0xD082EB1E,
+    0xD42DC515,0xD4326017,0xD4430E01,0xD4A6511E,0xD4D91917,0xD4E85300,0xD81F121E,0xD8968517,0xD8C80C1E,0xD8D6681E,0xD8FC921E,
+    0xDC07F800,0xDCD26A00,0xE02EFE01,0xE0508B01,0xE0A7000F,0xE0BAAD00,0xE0CA3C00,0xE0DF1300,0xE4246C01,0xE430220D,0xE4AEE41E,
+    0xE4D58B00,0xE4E66C04,0xE827250C,0xE8A0ED00,0xEC71DB05,0xEC97E002,0xECA97100,0xECC89C00,0xF0558218,0xF074C10B,0xF0C88B19,
+    0xF0F6C11F,0xF4701802,0xF4B1C201,0xF4DD9E17,0xF8172D1E,0xF84DFC00,0xF85C241F,0xF8CE0701,0xFC242202,0xFC3CD71E,0xFC5F4901,
+    0xFC671F1E,0xFC9C9809,0xFC9FFD00,0xFCB69D01};
+// The brand of an address, or -1. An address that the device made up has none.
+inline int brandOf(const uint8_t *mac) {
+    if (mac[0]&3) return -1;
+    const uint32_t key=uint32_t(mac[0])<<24|uint32_t(mac[1])<<16|uint32_t(mac[2])<<8;
+    auto at=std::lower_bound(std::begin(brandRadios),std::end(brandRadios),key);
+    return at!=std::end(brandRadios) && (*at&0xFFFFFF00u)==key?int(*at&255):-1;
+}
+inline int brandOfCompany(int id) {
+    switch (id) {
+        case 0x0C19: return 9;
+        case 0x0E25: return 0;
+        case 0x05A1: return 22;
+        case 0x02F2: return 23;
+        case 0x0D5B: return 12;
+        case 0x10D7: return 24;
+        case 0x05A7: return 31;
+        case 0x0FB2: return 32;
+        default: return -1;
+    }
+}
+inline int brandOfService(int id) {
+    switch (id) {
+        case 0xFD3A: case 0xFD3B: case 0xFC2C: return 15;
+        case 0xFEA5: case 0xFEA6: return 23;
+        case 0xFC2D: case 0xFC2E: case 0xFC2F: case 0xFC30: return 24;
+        case 0xFE07: return 31;
+        default: return -1;
+    }
+}
+inline int brandOfAdvert(const uint8_t *p,int size) {
+    for (int at=0;at+1<size;) {
+        const int length=p[at], n=length-1;
+        if (!length || at+1+length>size) break;
+        const uint8_t *d=p+at+2;
+        int b=-1;
+        switch (p[at+1]) {
+        case 2: case 3: for (int i=0;i+2<=n && b<0;i+=2) b=brandOfService(le16(d+i)); break;
+        case 0x16: if (n>=2) b=brandOfService(le16(d)); break;
+        case 0xFF: if (n>=2) b=brandOfCompany(le16(d)); break;
+        }
+        if (b>=0) return b;
+        at+=1+length;
+    }
+    return -1;
+}
+// A Pwnagotchi tells others of its kind about itself: beacons from an address all of
+// them share, with its words in element 222 (pwngrid, wifi/defines.go).
+inline bool pwnagotchi(const uint8_t *f,int n) {
+    static const uint8_t shared[6]={0xDE,0xAD,0xBE,0xEF,0xDE,0xAD};
+    if (n<38 || f[0]!=0x80 || memcmp(f+10,shared,6)) return false;
+    for (int at=36;at+2<=n;at+=2+f[at+1]) if (f[at]==222) return true;
+    return false;
+}
+// What sent a Wi-Fi frame: a management or data frame, without its checksum.
+inline Thing thingFrame(const uint8_t *f,int n) {
+    if (n<24 || (f[0]&3) || (f[0]&0x0C)==4) return Thing::None;
+    if (pwnagotchi(f,n)) return Thing::Pwnagotchi;
+    const int b=brandOf(f+10);
+    return b<0?Thing::None:brands[b].thing;
 }
 
 // ---- 802.15.4 ----

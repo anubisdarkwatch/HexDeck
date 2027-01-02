@@ -357,27 +357,6 @@ inline void strip(Tool tool,int left,int top,int w,int h,uint32_t now) {
             return blend(black,x<tag?red:gold,level(1.f-(head-x)/(w*1.1f)));
         });
         break; }
-    case Tool::Camera: {
-        // An eye looks from side to side and blinks.
-        const float cx=w*.5f, cy=h*.5f, half=w*.30f;
-        const float look=std::sin(t*.9f)*w*.13f, lid=std::min(1.f,std::fabs(fraction(t*.21f)-.5f)*22);
-        paint(left,top,w,h,[&](int x,int y)->uint16_t {
-            const float u=(x-cx)/half, dy=std::fabs(y-cy);
-            if (std::fabs(u)>=1) {
-                // Light on both sides, like a lens being swept.
-                const float far=(std::fabs(x-cx)-half)/(w*.5f-half);
-                return dy<(Small?.8f:1.6f)?blend(black,gold,level((1-far)*.8f)):black;
-            }
-            const float open=h*.46f*(1-u*u)*std::max(.08f,lid), edge=open-dy;
-            if (edge<0) return black;
-            if (edge<(Small?1.3f:3)) return gold;
-            const float dx=x-cx-look, d=std::sqrt(dx*dx+dy*dy);
-            if (d<h*.09f) return light;
-            if (d<h*.24f) return blend(red,ruby,level(d/(h*.24f)));
-            if (d<h*.29f) return brass;
-            return blend(black,wine,9);
-        });
-        break; }
     case Tool::Drone: {
         // Lights cross the sky above the pyramids.
         const float base=h-1;
@@ -411,20 +390,6 @@ inline void strip(Tool tool,int left,int top,int w,int h,uint32_t now) {
             if (u<.10f) return y>=v*(h-1)-(Small?1:2)?red:blend(black,red,2);
             if (d<(Small?1:2)) return light;
             return y>v*(h-1) && y<h*.72f?blend(black,gold,level(.75f-(y-v*(h-1))/h)):black;
-        });
-        break; }
-    case Tool::Gadget: {
-        // Spectacles with a light in one lens; a glint crosses them.
-        const float cx=w*.5f, cy=h*.5f, tall=h*.44f, half=std::min(w*.19f,h*.95f), out=half+h*.12f, round=tall*.7f;
-        const float glint=fraction(t*.30f)*w*1.5f-w*.25f; const bool lit=fraction(t*.55f)<.6f;
-        paint(left,top,w,h,[&](int x,int y)->uint16_t {
-            const float side=x<cx?-1.f:1.f, u=std::fabs(x-cx-side*out), v=std::fabs(y-cy);
-            const float a=std::max(0.f,u-half+round), b=std::max(0.f,v-tall+round), in=round-std::sqrt(a*a+b*b);
-            if (in<0) return std::fabs(y-cy+tall*.35f)<(Small?1.f:2.4f) && std::fabs(x-cx)<w*.49f?gold:black;
-            if (in<(Small?1.6f:4.f)) return gold;
-            if (side<0 && u+v<h*.20f) return u+v<h*.08f?light:lit?red:ruby;
-            const float g=std::fabs(x-y*.6f-glint);
-            return g<h*.22f?blend(wine,gold,level(1-g/(h*.22f))):blend(black,wine,8);
         });
         break; }
     default: break;
