@@ -199,11 +199,13 @@ void scope(int x,int y,int w,int h) {
     darkwatch::paint(x,y,w,h,[&](int u,int v) { return darkwatch::framePixel(u,v,w,h); });
 }
 void stopFinder();
+namespace finder { void hush(); }
 namespace spectrum { void drop(); }
 void stopGuard();
 // Ends whatever the open tool was listening to.
 void stop() {
     stopFinder();
+    finder::hush();
     stopGuard();
     ble::unlisten();
     sniff::stop();
@@ -283,10 +285,46 @@ void sample(int rssi,uint32_t now) {
     best=std::max(best,level);
     heardAt=now;
 }
+// Beeps that come faster and higher the stronger the signal is, so nobody has
+// to watch the screen on the way. A board with a loudspeaker defines
+// HEXDECK_TONE(hz,ms), which must not wait, and HEXDECK_TONE_END.
+struct Beep { unsigned every, hz; };
+inline Beep beep(float dbm) {
+    const float near=std::clamp((dbm+95)/55,0.f,1.f);      // -95 dBm: once a second; -40: ten times
+    return {unsigned(1000*std::pow(.1f,near)),unsigned(400*std::pow(4.5f,near))};
+}
+#ifdef HEXDECK_TONE
+constexpr bool Sounds=true;
+constexpr char SoundKey[]="finderSound";
+bool sound=false; uint32_t beepAt=0;
+void hush() { if (beepAt) { beepAt=0; HEXDECK_TONE_END; } }
+void remember() { static bool read=false; if (!read && prefsReady) { read=true; sound=prefs.getBool(SoundKey,false); } }
+void turnSound() { sound=!sound; if (!sound) hush(); if (prefsReady) prefs.putBool(SoundKey,sound); }
+void chirp(uint32_t now,bool lost) {
+    if (!sound || lost || now-heardAt>3000) return;        // silence: nothing heard just now
+    const Beep b=beep(level);
+    if (beepAt && now-beepAt<b.every) return;
+    beepAt=now?now:1;
+    HEXDECK_TONE(b.hz,std::min(60u,b.every/2));
+}
+#else
+constexpr bool Sounds=false, sound=false;
+void hush() {}
+void remember() {}
+void turnSound() {}
+void chirp(uint32_t,bool) {}
+#endif
+constexpr int BleLeft=Sounds?220:260, SoundLeft=Sounds?440:520, HomeLeft=Sounds?620:520;
+void keys() {
+    button(0,BleLeft,Sounds && Small?"Wi-Fi":"Wi-Fi target"); button(BleLeft,SoundLeft-BleLeft,Sounds && Small?"BLE":"BLE target");
+    if (Sounds) button(SoundLeft,HomeLeft-SoundLeft,"Sound",sound);
+    button(HomeLeft,800-HomeLeft,"Home");
+}
 void open() {
     stop();
+    remember();
     frame(Page::Finder,Tiny && address[0]?name:"SIGNAL FINDER",Tool::Finder);
-    button(0,260,"Wi-Fi target"); button(260,260,"BLE target"); button(520,280,"Home");
+    keys();
     number=1; feel[0]=0;
     if (!address[0] || Tiny) return;
     scope(ColX,ScopeY,ColW,ScopeH);
@@ -460,6 +498,7 @@ void draw(uint32_t now) {
         return;
     }
     bool lost=now-heardAt>6000;
+    chirp(now,lost);
     float value=lost?0:std::clamp((level+100)/65.f,.02f,1.f);
     shown+=(value-shown)*ease(.3f);
     constexpr int GaugeX=Tiny?4:BoxX, Gauge=Tiny?194:Box;
@@ -2621,7 +2660,9 @@ void tap(int x,int y) {
     }
     switch (page) {
     case Page::Finder:
-        if (x<520) { bluetooth=x>=260; scan(); } else home();
+        if (finder::Sounds && x>=finder::SoundLeft && x<finder::HomeLeft) { finder::turnSound(); finder::keys(); }
+        else if (x<finder::SoundLeft) { bluetooth=x>=finder::BleLeft; scan(); }
+        else home();
         return;
     case Page::Tracker: if (x<400) { tracker::count=0; textAt=0; } else home(); return;
     case Page::Drone: if (x<400) drone::turn(); else home(); return;

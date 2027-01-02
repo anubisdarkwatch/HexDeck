@@ -16,6 +16,10 @@ s3::Canvas panel;
 #include "../firmware/HexDeck/Version.h"
 using namespace darkwatch;
 struct ColorDisplay { static int px(int v) { return v*W/800; } static int py(int v) { return v*H/480; } };
+// A board with a loudspeaker: what Signal Finder would have played.
+static unsigned tones=0, toneHz=0, toneEnds=0;
+#define HEXDECK_TONE(hz,ms) (assert((ms)>=30 && (ms)<=60),++tones,toneHz=(hz))
+#define HEXDECK_TONE_END (++toneEnds)
 #include "stubs.h"
 #include "label.inc" // label() cut from main.cpp by run.sh
 void header(const char *t) { darkwatch::heading(t,page==Page::Detail); }

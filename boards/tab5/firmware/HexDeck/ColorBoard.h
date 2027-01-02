@@ -23,8 +23,12 @@ constexpr char TouchName[]="Tab5 capacitive touch";
 #define HEXDECK_WEB                      // the screen in a browser, see WebUi.h
 #define HEXDECK_GPS_HINT "Wire a 3.3 V serial GPS to Port A (G53 and G54). TX and RX can go either way round. Then take it where it can see the sky."
 #define HEXDECK_LINK_POWER M5.Power.setExtOutput(true,(m5::ext_port_mask_t)(m5::ext_PA|m5::ext_USB))
+// Beeps in Signal Finder. M5Unified plays them in a task of its own.
+#define HEXDECK_TONE(hz,ms) M5.Speaker.tone(hz,ms)
+#define HEXDECK_TONE_END M5.Speaker.end()
 inline bool beginPanel() {
     M5.begin();
+    M5.Speaker.setVolume(110);
     if (panel.width()<panel.height()) panel.setRotation(1);
     SPI.begin(43,39,44,CardCS);
     panel.setTextWrap(false);

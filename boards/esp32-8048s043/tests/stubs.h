@@ -41,6 +41,8 @@ struct {
     size_t putBytes(const char *k,const void *p,size_t n) { kept[k].assign(static_cast<const char*>(p),n); return n; }
     size_t getBytes(const char *k,void *p,size_t n) { auto &v=kept[k]; if (v.size()>n) return 0; memcpy(p,v.data(),v.size()); return v.size(); }
     void remove(const char *k) { kept.erase(k); }
+    size_t putBool(const char *k,bool v) { kept[k]=v?"1":"0"; return 1; }
+    bool getBool(const char *k,bool other) { auto i=kept.find(k); return i==kept.end()?other:i->second=="1"; }
 } prefs;
 bool prefsReady=true;
 bool bluetooth=false, failed=false;

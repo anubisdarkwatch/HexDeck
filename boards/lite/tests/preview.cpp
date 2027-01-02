@@ -29,6 +29,10 @@ struct Panel {
 #include "Ota.h"
 #include "Version.h"
 using namespace darkwatch;
+// A board with a loudspeaker: what Signal Finder would have played.
+static unsigned tones=0, toneHz=0, toneEnds=0;
+#define HEXDECK_TONE(hz,ms) (assert((ms)>=30 && (ms)<=60),++tones,toneHz=(hz))
+#define HEXDECK_TONE_END (++toneEnds)
 #include "../../esp32-8048s043/tests/stubs.h"
 // label(), header() and button() as in main.cpp.
 int px(int v){return v*W/800;} int py(int v){return v*H/480;}

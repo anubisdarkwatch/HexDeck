@@ -37,6 +37,29 @@ static void scenes(std::function<void(const char*)> shoot) {
     }
     shoot("finder");
     assert(!strncmp(dualband::mode,"TRACK A4:2B",11));
+#ifdef HEXDECK_TONE
+    // Off until asked for, then faster and higher the nearer it is, and silent
+    // when the signal, the switch or the screen goes.
+    {
+        auto at=[&](int rssi,unsigned &hz) {
+            for (int i=0;i<20;++i) { tools::finder::sample(rssi,clockMs); run(200); }
+            const unsigned before=tones;
+            for (int i=0;i<20;++i) { tools::finder::sample(rssi,clockMs); run(200); }
+            hz=toneHz; return tones-before;
+        };
+        unsigned low=0, high=0;
+        assert(!tones); tools::tap(530,450); assert(page==Page::Finder && tools::finder::sound);
+        const unsigned far=at(-88,low), near=at(-45,high);
+        printf("finder beeps in 4 s: %u at %u Hz far, %u at %u Hz near\n",far,low,near,high);
+        assert(far>=3 && far<=8 && near>=16 && near<=45 && high>low*2);
+        shoot("finder-sound");
+        run(4000); unsigned n=tones; run(4000); assert(tones==n);              // not heard any more
+        at(-60,low); n=tones; const unsigned ends=toneEnds;
+        tools::tap(530,450); assert(!tools::finder::sound && toneEnds==ends+1); at(-60,low); assert(tones==n);
+        tools::tap(530,450); at(-60,low); tools::finder::open(); assert(toneEnds==ends+2 && tools::finder::sound);
+        tools::tap(530,450);
+    }
+#endif
 
     // Trackers, one of them close for twelve minutes
     tools::tracker::open(); run(400);

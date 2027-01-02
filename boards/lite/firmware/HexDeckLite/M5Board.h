@@ -77,8 +77,12 @@ inline void clock(char *dst,size_t bytes) {
              d.year,d.month,d.date,t.hours,t.minutes,t.seconds);
 }
 }
+// Beeps in Signal Finder. M5Unified plays them in a task of its own.
+#define HEXDECK_TONE(hz,ms) M5.Speaker.tone(hz,ms)
+#define HEXDECK_TONE_END M5.Speaker.end()
 inline bool beginPanel() {
     M5.begin();
+    M5.Speaker.setVolume(110);
     if (panel.width()<panel.height()) panel.setRotation(1);
     panel.setSwapBytes(true);
     panel.setBrightness(160);

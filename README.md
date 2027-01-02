@@ -173,6 +173,7 @@ Find a quiet Wi-Fi channel.
 Walk toward one Wi-Fi access point or Bluetooth device.
 - Pick a target in Wi-Fi Survey, BLE Explorer or Tracker Finder, then tap **Find signal**.
 - A large gauge shows the signal as it changes, with a hint such as *Getting warmer* or *Right here*, a trace of the last readings and the best one so far.
+- On the Tab5 and CoreS3 a **Sound** button turns on beeps that come faster and higher as you get closer, so you can walk without watching the screen. It is off at first and keeps your choice. New since 2.12 and not yet heard on a real board.
 - Finding a 5 GHz network needs the C5 scanner.
 - With three C5 scanners linked to a CrowPanel or Tab5, a map shows roughly where a Wi-Fi network is between them. [How to place them](boards/c5-scanner/#several-scanners).
 
